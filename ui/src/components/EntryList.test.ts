@@ -14,6 +14,7 @@ function setup(entries: EntrySummary[], selectedId: string | null = null) {
     oncopyusername: vi.fn(),
     oncopypassword: vi.fn(),
     oncontextmenu: vi.fn(),
+    onfavorite: vi.fn(),
   };
   const result = render(EntryList, { props });
   return { props, result, user: userEvent.setup() };
@@ -127,9 +128,26 @@ describe('EntryList (US-04)', () => {
       const animations = watchAnimations();
       await result.rerender({ entries: entries.filter((e) => e.id !== 'e0002') });
       expect(animations()).toEqual([
+        // A copy of the deleted row fades away while the rows below close the gap.
+        [undefined, undefined],
         ['e0003', 'translateY(52px)'],
         ['e0004', 'translateY(52px)'],
       ]);
+      expect(rows().map((r) => r.dataset.entryId)).toEqual(['e0000', 'e0001', 'e0003', 'e0004']);
+    });
+
+    it('the leaving copy collapses in step with the rows sliding up, so they never overlap', async () => {
+      const entries = many.slice(0, 3);
+      const { result } = setup(entries);
+      const spy = vi.spyOn(Element.prototype, 'animate');
+      await result.rerender({ entries: [entries[0], entries[2]] });
+      const [ghost, slide] = spy.mock.calls;
+      expect(ghost[0]).toEqual([
+        { opacity: 1, clipPath: 'inset(0 0 0 0)' },
+        { opacity: 0, clipPath: 'inset(0 0 100% 0)' },
+      ]);
+      const { duration, easing } = slide[1] as KeyframeAnimationOptions;
+      expect(ghost[1]).toMatchObject({ duration, easing });
     });
 
     it('moves a renamed entry to its new place', async () => {
@@ -175,6 +193,24 @@ describe('EntryList (US-04)', () => {
       await Promise.resolve();
       expect(document.querySelectorAll('.ghost')).toHaveLength(0);
     });
+  });
+});
+
+describe('EntryList favorites (US-13)', () => {
+  it('the heart sets favorite without selecting or opening the row (AC 1, AC 2)', async () => {
+    const { props, user } = setup([summary(1), summary(2, { favorite: true })]);
+    const [first, second] = rows();
+    const animate = vi.spyOn(Element.prototype, 'animate');
+    const heart = within(first).getByTestId('entry-favorite');
+    expect(heart).toHaveAccessibleName('Add to favorites');
+    await user.click(heart);
+    expect(props.onfavorite).toHaveBeenCalledWith('e0001', true);
+    expect(animate.mock.contexts[0]).toBe(heart.querySelector('svg'));
+    await user.click(within(second).getByTestId('entry-favorite'));
+    expect(props.onfavorite).toHaveBeenLastCalledWith('e0002', false);
+    expect(animate).toHaveBeenCalledTimes(1);
+    expect(props.onselect).not.toHaveBeenCalled();
+    expect(props.onopen).not.toHaveBeenCalled();
   });
 });
 

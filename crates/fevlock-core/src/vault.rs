@@ -157,6 +157,11 @@ impl UnlockedVault {
         self.payload.entries.len()
     }
 
+    /// The count next to *Favorites* in the sidebar (US-13).
+    pub fn favorite_count(&self) -> usize {
+        self.payload.entries.iter().filter(|e| e.favorite).count()
+    }
+
     /// `true` if there are changes that are not yet written to disk.
     pub fn is_dirty(&self) -> bool {
         self.dirty
@@ -715,6 +720,9 @@ mod tests {
         let favs = v.summaries(View::Favorites);
         assert_eq!(favs.len(), 1);
         assert_eq!(favs[0].id, a);
+        assert_eq!(v.favorite_count(), 1);
+        v.set_favorite(a, false).unwrap();
+        assert_eq!(v.favorite_count(), 0);
     }
 
     #[test]

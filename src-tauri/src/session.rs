@@ -148,6 +148,7 @@ pub struct VaultOverview {
     pub name: String,
     pub file_name: String,
     pub entry_count: usize,
+    pub favorite_count: usize,
     pub groups: Vec<GroupInfo>,
     pub save_state: SaveState,
     pub save_problem: Option<SaveProblem>,
@@ -468,6 +469,7 @@ impl Session {
             name: open.vault.name().to_owned(),
             file_name: file_name(&open.path),
             entry_count: open.vault.entry_count(),
+            favorite_count: open.vault.favorite_count(),
             groups: open.vault.groups(),
             save_state: if open.vault.is_dirty() {
                 SaveState::NotSaved
@@ -602,6 +604,12 @@ impl Session {
             open.deleted.push((deleted, now));
             Ok(None)
         })
+    }
+
+    /// The heart (US-13). Takes the wanted state, not a toggle, so quick clicks end
+    /// where the last one did. Saved at once (AC 4) unless nothing changed.
+    pub fn set_favorite(&mut self, id: Uuid, favorite: bool) -> Result<ChangeResult, CommandError> {
+        self.change(|open| open.vault.set_favorite(id, favorite).map(|_| None))
     }
 
     /// "Undo" in the toast (US-08 AC 3): the entry comes back with all its fields.
@@ -1220,6 +1228,49 @@ mod tests {
         assert_eq!(result.overview.save_state, SaveState::Saved);
         s.update_entry(id, input("GitHub", set("hunter2"))).unwrap();
         assert_eq!(nonce_on_disk(&path), before, "US-07 AC 8");
+    }
+
+    #[test]
+    fn favorites_are_saved_at_once_and_counted() {
+        let dir = TempDir::new().unwrap();
+        let mut s = session(&dir);
+        let path = create(&mut s, &dir, "V");
+        let id = add(&mut s, "GitHub");
+        add(&mut s, "Netflix");
+        let modified = s.entry_detail(id).unwrap().summary.modified;
+
+        let result = s.set_favorite(id, true).unwrap();
+        assert_eq!(result.overview.favorite_count, 1);
+        assert_eq!(result.overview.save_state, SaveState::Saved);
+        let favorites = s.list_entries(View::Favorites).unwrap();
+        assert_eq!(favorites.len(), 1);
+        assert!(favorites[0].favorite);
+        assert_eq!(
+            s.entry_detail(id).unwrap().summary.modified,
+            modified,
+            "a favorite is not an edit"
+        );
+
+        let before = nonce_on_disk(&path);
+        s.set_favorite(id, true).unwrap();
+        assert_eq!(nonce_on_disk(&path), before, "no change, no write");
+
+        assert_eq!(reopen(&mut s).overview.favorite_count, 1, "saved (AC 4)");
+        assert_eq!(
+            s.set_favorite(id, false).unwrap().overview.favorite_count,
+            0
+        );
+        assert_eq!(reopen(&mut s).overview.favorite_count, 0);
+
+        assert_eq!(
+            s.set_favorite(Uuid::new_v4(), true).unwrap_err().code,
+            ErrorCode::EntryNotFound
+        );
+        s.lock();
+        assert_eq!(
+            s.set_favorite(id, true).unwrap_err().code,
+            ErrorCode::NoVaultOpen
+        );
     }
 
     #[test]

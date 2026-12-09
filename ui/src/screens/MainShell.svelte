@@ -339,6 +339,48 @@
     }
   }
 
+  // ----- Favorites (US-13) -----------------------------------------------------------
+
+  /** Favorite changes go to Rust one after another, so the last click always wins. */
+  let favoriteQueue: Promise<unknown> = Promise.resolve();
+
+  /** The heart changes at once (US-15 AC 3); in *Favorites* a removed row leaves (AC 5). */
+  function showFavorite(id: string, favorite: boolean) {
+    const patch = <T extends EntrySummary>(list: T[]): T[] =>
+      list.map((e) => (e.id === id ? { ...e, favorite } : e));
+    entries =
+      view.kind === 'favorites' && !favorite ? entries.filter((e) => e.id !== id) : patch(entries);
+    if (results) results = patch(results);
+    if (detail?.id === id) detail = { ...detail, favorite };
+  }
+
+  function setFavorite(id: string, favorite: boolean) {
+    // Back on in *Favorites* (from the panel): the row returns once Rust has it.
+    const returns = view.kind === 'favorites' && favorite && !entries.some((e) => e.id === id);
+    showFavorite(id, favorite);
+    const request = favoriteQueue.then(() => change(() => api.setFavorite(id, favorite)));
+    favoriteQueue = request.catch(() => {});
+    void request.then(
+      async (result) => {
+        applyResult(result);
+        if (returns) {
+          flash(id);
+          await loadEntries();
+        }
+      },
+      async (e) => {
+        showError(e);
+        // Show what Rust really has.
+        await refresh();
+        if (detail?.id === id) await loadDetail(id);
+      },
+    );
+  }
+
+  function isFavorite(id: string): boolean {
+    return shown.find((e) => e.id === id)?.favorite ?? (detail?.id === id && detail.favorite);
+  }
+
   // ----- Clipboard (US-09) -----------------------------------------------------------
 
   async function copy(id: string, what: 'username' | 'password') {
@@ -365,9 +407,15 @@
 
   // The id is captured here: choosing an item closes the menu (menu = null) first.
   function menuItemsFor(id: string): MenuItem[] {
+    const favorite = isFavorite(id);
     return [
       { label: 'Copy username', testid: 'menu-copy-username', run: () => void copy(id, 'username') },
       { label: 'Copy password', testid: 'menu-copy-password', run: () => void copy(id, 'password') },
+      {
+        label: favorite ? 'Remove from favorites' : 'Add to favorites',
+        testid: 'menu-favorite',
+        run: () => setFavorite(id, !favorite),
+      },
       { label: 'Edit', testid: 'menu-edit', run: () => void openEdit(id) },
       { label: 'Delete', testid: 'menu-delete', run: () => void remove(id), danger: true },
     ];
@@ -518,6 +566,7 @@
           onclick={() => setView({ kind: 'favorites' })}
         >
           <span>Favorites</span>
+          <span class="count" data-testid="sidebar-favorites-count">{overview.favoriteCount}</span>
         </button>
       </li>
     </ul>
@@ -608,6 +657,7 @@
           oncopyusername={(id) => void copy(id, 'username')}
           oncopypassword={(id) => void copy(id, 'password')}
           oncontextmenu={(id, x, y) => (menu = { id, x, y })}
+          onfavorite={setFavorite}
         />
       {/if}
     </div>
@@ -647,6 +697,7 @@
               groupName={overview.groups.find((g) => g.id === entry.groupId)?.name ?? ''}
               onedit={() => void openEdit(entry.id)}
               ondelete={() => void remove(entry.id)}
+              onfavorite={(favorite) => setFavorite(entry.id, favorite)}
               onclose={() => closePanel()}
               oncopied={copied}
               onerror={(message) => toasts.show({ kind: 'error', message, duration: 4000 })}

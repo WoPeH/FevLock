@@ -12,6 +12,7 @@ function setup(entry: Detail, handlers = {}) {
     groupName: 'Work',
     onedit: vi.fn(),
     ondelete: vi.fn(),
+    onfavorite: vi.fn(),
     onclose: vi.fn(),
     oncopied: vi.fn(),
     onerror: vi.fn(),
@@ -21,6 +22,30 @@ function setup(entry: Detail, handlers = {}) {
 }
 
 const FULL = detailOf(summary(1, { title: 'GitHub' }), { notes: 'Recovery codes in the safe' });
+
+describe('EntryDetail favorite (US-13)', () => {
+  it('turns favorite on with a pop (AC 1, AC 2)', async () => {
+    const { props, user } = setup(FULL);
+    const heart = screen.getByTestId('detail-favorite');
+    expect(heart).toHaveAttribute('aria-pressed', 'false');
+    const animate = vi.spyOn(Element.prototype, 'animate');
+    await user.click(heart);
+    expect(props.onfavorite).toHaveBeenCalledWith(true);
+    expect(animate.mock.contexts[0]).toBe(heart.querySelector('svg'));
+    expect((animate.mock.calls[0][0] as Keyframe[])[1].transform).toBe('scale(1.35)');
+  });
+
+  it('turns favorite off without a pop', async () => {
+    const { props, user } = setup({ ...FULL, favorite: true });
+    const heart = screen.getByTestId('detail-favorite');
+    expect(heart).toHaveAttribute('aria-pressed', 'true');
+    expect(heart).toHaveAccessibleName('Remove from favorites');
+    const animate = vi.spyOn(Element.prototype, 'animate');
+    await user.click(heart);
+    expect(props.onfavorite).toHaveBeenCalledWith(false);
+    expect(animate).not.toHaveBeenCalled();
+  });
+});
 
 describe('EntryDetail (US-06)', () => {
   afterEach(() => vi.useRealTimers());

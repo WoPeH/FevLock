@@ -293,6 +293,16 @@ pub async fn delete_entry<R: Runtime>(
     with_session(app, move |s| s.delete_entry(id, Instant::now())).await
 }
 
+/// The heart in the list, the details panel and the menu (US-13).
+#[tauri::command]
+pub async fn set_favorite<R: Runtime>(
+    app: AppHandle<R>,
+    id: Uuid,
+    favorite: bool,
+) -> Result<ChangeResult, CommandError> {
+    with_session(app, move |s| s.set_favorite(id, favorite)).await
+}
+
 #[tauri::command]
 pub async fn undo_delete<R: Runtime>(
     app: AppHandle<R>,

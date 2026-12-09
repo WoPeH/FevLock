@@ -3,8 +3,9 @@
   // and below) are in the DOM, so 1,000 entries scroll at 60 fps (AC 7).
   //
   // Rows move only for real changes to the list (US-15): after an add, a delete, an
-  // undo or a rename, rows slide from their old place to the new one, and a new row
-  // gets a short highlight (`addedId`).
+  // undo, a rename or a removed favorite, rows slide from their old place to the new
+  // one. A new row gets a short highlight (`addedId`); a row that goes fades away
+  // while the rows below close the gap (a copy of it, as the real row is gone).
   //
   // There are deliberately no Svelte transitions or `animate:` on the rows. Those also
   // fire when rows enter or leave the window while scrolling, and made rows lag
@@ -20,14 +21,15 @@
   import { avatarColour, avatarLetter } from '../lib/avatar';
   import { highlightParts } from '../lib/highlight';
   import { relativeTime } from '../lib/time';
-  import { prefersReducedMotion } from '../lib/motion';
+  import { popHeart, prefersReducedMotion } from '../lib/motion';
 
   const ROW_HEIGHT = 52;
   const OVERSCAN = 8;
   /** Used until the real height is known (and in tests, where layout is 0). */
   const FALLBACK_HEIGHT = 800;
   const EASE_OUT = 'cubic-bezier(0.215, 0.61, 0.355, 1)';
-  const EASE_IN = 'cubic-bezier(0.55, 0.055, 0.675, 0.19)';
+  /** Rows sliding to a new place, and rows collapsing out of the way of those. */
+  const SLIDE = { duration: 200, easing: EASE_OUT };
 
   /** A row, with match positions while a search is shown (US-11 AC 4). */
   type ListEntry = EntrySummary & { titleRanges?: Range16[]; usernameRanges?: Range16[] };
@@ -43,6 +45,8 @@
     oncopyusername: (id: string) => void;
     oncopypassword: (id: string) => void;
     oncontextmenu: (id: string, x: number, y: number) => void;
+    /** The heart (US-13): the wanted state. */
+    onfavorite: (id: string, favorite: boolean) => void;
   }
 
   let {
@@ -55,6 +59,7 @@
     oncopyusername,
     oncopypassword,
     oncontextmenu,
+    onfavorite,
   }: Props = $props();
 
   let viewport: HTMLDivElement;
@@ -164,6 +169,8 @@
   let previous: ListEntry[] = [];
   /** Old index per id, when the last change should animate. */
   let moves: Map<string, number> | null = null;
+  /** Copies of the rows on screen that the last small change removed. */
+  let leaving: Ghost[] = [];
   /** `undefined` until the first render, so the first list does not animate. */
   let previousKey: string | null | undefined = undefined;
 
@@ -220,6 +227,30 @@
     return Math.min(max, Math.max(0, index * ROW_HEIGHT - (visibleHeight - ROW_HEIGHT) / 2));
   }
 
+  function fadeOut(ghosts: Ghost[], scrollTo: number) {
+    for (const ghost of ghosts) {
+      Object.assign(ghost.node.style, {
+        position: 'absolute',
+        top: `${scrollTo + ghost.y}px`,
+        left: `${ghost.left}px`,
+        width: `${ghost.width}px`,
+        pointerEvents: 'none',
+      });
+      viewport.append(ghost.node);
+      // The copy collapses from the bottom exactly as fast as the row below slides up
+      // into its place (same duration and easing), so the two never overlap. A plain
+      // fade left both rows visible in one spot for a moment.
+      const animation = ghost.node.animate(
+        [
+          { opacity: 1, clipPath: 'inset(0 0 0 0)' },
+          { opacity: 0, clipPath: 'inset(0 0 100% 0)' },
+        ],
+        { ...SLIDE, fill: 'forwards' },
+      );
+      animation.onfinish = animation.oncancel = () => ghost.node.remove();
+    }
+  }
+
   function animateFilter(from: NonNullable<typeof filtering>, next: ListEntry[]) {
     const to = new Map(next.map((e, i) => [e.id, i]));
     for (const row of viewport.querySelectorAll<HTMLElement>('[data-entry-id]')) {
@@ -230,28 +261,10 @@
       if (before === undefined) {
         row.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 150, easing: EASE_OUT });
       } else if (before !== y) {
-        row.animate([{ transform: `translateY(${before - y}px)` }, { transform: 'none' }], {
-          duration: 200,
-          easing: EASE_OUT,
-        });
+        row.animate([{ transform: `translateY(${before - y}px)` }, { transform: 'none' }], SLIDE);
       }
     }
-    for (const ghost of from.ghosts) {
-      Object.assign(ghost.node.style, {
-        position: 'absolute',
-        top: `${from.scrollTo + ghost.y}px`,
-        left: `${ghost.left}px`,
-        width: `${ghost.width}px`,
-        pointerEvents: 'none',
-      });
-      viewport.append(ghost.node);
-      const fadeOut = ghost.node.animate([{ opacity: 1 }, { opacity: 0 }], {
-        duration: 120,
-        easing: EASE_IN,
-        fill: 'forwards',
-      });
-      fadeOut.onfinish = fadeOut.oncancel = () => ghost.node.remove();
-    }
+    fadeOut(from.ghosts, from.scrollTo);
   }
 
   /** Add, delete, undo or rename: at most one id came or went. Not a view switch. */
@@ -268,6 +281,7 @@
     const key = filterKey;
     untrack(() => {
       moves = null;
+      leaving = [];
       filtering = null;
       const keyChanged = previousKey !== undefined && key !== previousKey;
       previousKey = key;
@@ -281,6 +295,7 @@
         scrollTop = scrollTo;
       } else if (isSmallChange(previous, next)) {
         moves = new Map(previous.map((e, i) => [e.id, i]));
+        if (viewport && !prefersReducedMotion()) leaving = snapshot(previous, next).ghosts;
       }
       previous = next;
     });
@@ -292,7 +307,9 @@
     untrack(() => {
       const from = moves;
       const filter = filtering;
+      const ghosts = leaving;
       moves = null;
+      leaving = [];
       filtering = null;
       if (!viewport) return;
       if (filter) {
@@ -301,6 +318,7 @@
         return;
       }
       if (!from || prefersReducedMotion()) return;
+      fadeOut(ghosts, viewport.scrollTop);
       const to = new Map(next.map((e, i) => [e.id, i]));
       for (const row of viewport.querySelectorAll<HTMLElement>('[data-entry-id]')) {
         const id = row.dataset.entryId as string;
@@ -310,10 +328,7 @@
         const dy = (before - after) * ROW_HEIGHT;
         // A row that comes from far away just appears in its new place.
         if (Math.abs(dy) > visibleHeight) continue;
-        row.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], {
-          duration: 200,
-          easing: EASE_OUT,
-        });
+        row.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], SLIDE);
       }
     });
   });
@@ -368,16 +383,26 @@
         {/if}
       </span>
       <span class="domain" data-testid="entry-domain">{entry.domain}</span>
-      <span
+      <button
+        type="button"
         class="heart"
         class:on={entry.favorite}
+        tabindex="-1"
+        aria-pressed={entry.favorite}
+        aria-label={entry.favorite ? 'Remove from favorites' : 'Add to favorites'}
+        title={entry.favorite ? 'Remove from favorites' : 'Add to favorites'}
         data-testid="entry-favorite"
         data-favorite={entry.favorite}
-        title={entry.favorite ? 'Favorite' : undefined}
+        onpointerdown={(event) => event.preventDefault()}
+        onclick={(event) => {
+          // Only the heart: the row is not selected or opened.
+          event.stopPropagation();
+          if (!entry.favorite) popHeart(event.currentTarget);
+          onfavorite(entry.id, !entry.favorite);
+        }}
       >
         <Icon name="heart" size={14} filled={entry.favorite} />
-        <span class="visually-hidden">{entry.favorite ? 'Favorite' : ''}</span>
-      </span>
+      </button>
       <span class="modified" data-testid="entry-modified">{relativeTime(entry.modified, now)}</span>
     </div>
   {/each}
@@ -483,15 +508,48 @@
   }
 
   .heart {
+    position: relative;
     display: grid;
     place-items: center;
+    width: 24px;
+    height: 24px;
+    margin: 0 -2px;
+    padding: 0;
+    border: none;
+    border-radius: var(--radius-sm);
+    background: transparent;
     color: var(--text-muted);
     opacity: 0.35;
+    cursor: pointer;
+    transition:
+      opacity var(--dur-fast) var(--ease-out),
+      color var(--dur-fast) var(--ease-out),
+      background-color var(--dur-fast) var(--ease-out);
   }
 
-  .heart.on {
+  .row:hover .heart {
+    opacity: 0.7;
+  }
+
+  .heart:hover {
+    background: var(--bg-hover);
     color: var(--text);
     opacity: 1;
+  }
+
+  .heart.on,
+  .row:hover .heart.on {
+    color: var(--text);
+    opacity: 1;
+  }
+
+  /* US-13 AC 6: a 48 × 48 touch target without changing the row's layout. */
+  @media (pointer: coarse) {
+    .heart::after {
+      content: '';
+      position: absolute;
+      inset: -12px;
+    }
   }
 
   @media (prefers-reduced-motion: reduce) {

@@ -105,6 +105,7 @@ pub fn run() {
             commands::update_entry,
             commands::delete_entry,
             commands::undo_delete,
+            commands::set_favorite,
             commands::copy_username,
             commands::copy_password,
             commands::open_entry_url,

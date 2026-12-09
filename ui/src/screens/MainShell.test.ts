@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { emit } from '@tauri-apps/api/event';
 import MainShell from './MainShell.svelte';
 import { OVERVIEW, detailOf, fakeBackend, fail, summary, type Handler } from '../test/ipc';
-import type { EntryInput, EntrySummary, SearchHit, VaultOverview } from '../lib/api';
+import type { EntryInput, EntrySummary, SearchHit, VaultOverview, View } from '../lib/api';
 
 /** Like the Rust core: titles only here, ignoring case, with the match positions. */
 function searchIn(entries: EntrySummary[], query: string): SearchHit[] {
@@ -21,10 +21,14 @@ function searchIn(entries: EntrySummary[], query: string): SearchHit[] {
 function setup(options: { entries?: EntrySummary[]; overview?: VaultOverview; handlers?: Record<string, Handler> } = {}) {
   let entries = options.entries ?? [summary(1, { title: 'GitHub' }), summary(2, { title: 'Netflix' })];
   let nextId = 100;
-  const overview = (): VaultOverview => ({ ...OVERVIEW, entryCount: entries.length });
+  const overview = (): VaultOverview => ({
+    ...OVERVIEW,
+    entryCount: entries.length,
+    favoriteCount: entries.filter((e) => e.favorite).length,
+  });
   const calls = fakeBackend(
     {
-      list_entries: () => entries,
+      list_entries: ({ view }) => ((view as View).kind === 'favorites' ? entries.filter((e) => e.favorite) : entries),
       search_entries: ({ query }) => searchIn(entries, query as string),
       entry_detail: ({ id }) => detailOf(entries.find((e) => e.id === id)!),
       add_entry: ({ entry }) => {
@@ -40,6 +44,10 @@ function setup(options: { entries?: EntrySummary[]; overview?: VaultOverview; ha
       },
       delete_entry: ({ id }) => {
         entries = entries.filter((e) => e.id !== id);
+        return { overview: overview(), id: null };
+      },
+      set_favorite: ({ id, favorite }) => {
+        entries = entries.map((e) => (e.id === id ? { ...e, favorite: favorite as boolean } : e));
         return { overview: overview(), id: null };
       },
       undo_delete: ({ id }) => {
@@ -375,5 +383,83 @@ describe('MainShell search (US-11)', () => {
     await user.click(screen.getByTestId('sidebar-group'));
     expect(screen.getByTestId('search-input')).toHaveValue('');
     expect(screen.getByTestId('list-title')).toHaveTextContent('General');
+  });
+});
+
+describe('MainShell favorites (US-13)', () => {
+  const heartOf = async (title: string) => within(await row(title)).getByTestId('entry-favorite');
+
+  it('the row heart saves at once and updates the count (AC 1, AC 4)', async () => {
+    const { calls, props, user } = setup();
+    await user.click(await heartOf('Netflix'));
+    expect(await heartOf('Netflix')).toHaveAttribute('aria-pressed', 'true');
+    await waitFor(() => expect(props.onoverview).toHaveBeenCalledWith(expect.objectContaining({ favoriteCount: 1 })));
+    expect(calls.find((c) => c.cmd === 'set_favorite')?.args).toEqual({ id: 'e0002', favorite: true });
+    expect(screen.queryByTestId('panel')).not.toBeInTheDocument();
+  });
+
+  it('shows the favorite count in the sidebar', () => {
+    setup({ overview: { ...OVERVIEW, favoriteCount: 7 } });
+    expect(screen.getByTestId('sidebar-favorites-count')).toHaveTextContent('7');
+  });
+
+  it('the details heart and the list heart stay in step', async () => {
+    const { user } = setup();
+    await user.click(await row('GitHub'));
+    await user.click(await screen.findByTestId('detail-favorite'));
+    expect(screen.getByTestId('detail-favorite')).toHaveAttribute('aria-pressed', 'true');
+    expect(await heartOf('GitHub')).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('in Favorites, a removed favorite leaves the list and the panel stays (AC 3, AC 5)', async () => {
+    const { user } = setup({
+      entries: [summary(1, { title: 'GitHub', favorite: true }), summary(2, { title: 'Netflix', favorite: true }), summary(3, { title: 'Zoom' })],
+    });
+    await user.click(screen.getByTestId('sidebar-favorites'));
+    await waitFor(() => expect(screen.getAllByTestId('entry-row')).toHaveLength(2));
+    await user.click(await row('GitHub'));
+    await user.click(await screen.findByTestId('detail-favorite'));
+    await waitFor(() => expect(screen.getAllByTestId('entry-row')).toHaveLength(1));
+    expect(screen.getByTestId('detail-title')).toHaveTextContent('GitHub');
+    expect(screen.getByTestId('detail-favorite')).toHaveAttribute('aria-pressed', 'false');
+    // A second click brings it back.
+    await user.click(screen.getByTestId('detail-favorite'));
+    expect(screen.getByTestId('detail-favorite')).toHaveAttribute('aria-pressed', 'true');
+    await waitFor(() => expect(screen.getAllByTestId('entry-row')).toHaveLength(2));
+  });
+
+  it('sets favorite from the right-click menu', async () => {
+    const { calls, user } = setup({ entries: [summary(1, { title: 'GitHub', favorite: true })] });
+    await user.pointer({ keys: '[MouseRight]', target: await row('GitHub') });
+    const item = within(screen.getByTestId('context-menu')).getByTestId('menu-favorite');
+    expect(item).toHaveTextContent('Remove from favorites');
+    await user.click(item);
+    await waitFor(() => expect(calls.find((c) => c.cmd === 'set_favorite')?.args).toEqual({ id: 'e0001', favorite: false }));
+  });
+
+  it('changes the heart back and says why when saving fails', async () => {
+    const { user } = setup({ handlers: { set_favorite: fail('EntryNotFound', 'This entry no longer exists') } });
+    await user.click(await heartOf('GitHub'));
+    expect(await screen.findByTestId('toast')).toHaveTextContent('This entry no longer exists');
+    await waitFor(async () => expect(await heartOf('GitHub')).toHaveAttribute('aria-pressed', 'false'));
+  });
+
+  it('sends quick clicks one after another, so the last one wins', async () => {
+    const pending: (() => void)[] = [];
+    const sent: boolean[] = [];
+    const { user } = setup({
+      handlers: {
+        set_favorite: ({ favorite }) => {
+          sent.push(favorite as boolean);
+          return new Promise((resolve) => pending.push(() => resolve({ overview: OVERVIEW, id: null })));
+        },
+      },
+    });
+    await user.click(await heartOf('GitHub'));
+    await user.click(await heartOf('GitHub'));
+    expect(await heartOf('GitHub')).toHaveAttribute('aria-pressed', 'false');
+    expect(sent).toEqual([true]);
+    pending[0]();
+    await waitFor(() => expect(sent).toEqual([true, false]));
   });
 });

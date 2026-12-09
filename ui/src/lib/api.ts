@@ -64,6 +64,8 @@ export interface VaultOverview {
   name: string;
   fileName: string;
   entryCount: number;
+  /** The count next to *Favorites* (US-13). */
+  favoriteCount: number;
   groups: GroupInfo[];
   saveState: SaveState;
   saveProblem: SaveProblem | null;
@@ -210,6 +212,8 @@ export const api = {
   updateEntry: (id: string, entry: EntryInput) => call<ChangeResult>('update_entry', { id, entry }),
   deleteEntry: (id: string) => call<ChangeResult>('delete_entry', { id }),
   undoDelete: (id: string) => call<ChangeResult>('undo_delete', { id }),
+  /** The wanted state, not a toggle (US-13). Saved at once. */
+  setFavorite: (id: string, favorite: boolean) => call<ChangeResult>('set_favorite', { id, favorite }),
 
   copyUsername: (id: string) => call<void>('copy_username', { id }),
   copyPassword: (id: string) => call<void>('copy_password', { id }),

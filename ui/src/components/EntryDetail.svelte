@@ -9,6 +9,7 @@
   import { api, toCommandError, type EntryDetail } from '../lib/api';
   import { avatarColour, avatarLetter } from '../lib/avatar';
   import { fullTime } from '../lib/time';
+  import { popHeart } from '../lib/motion';
 
   const DOTS = '••••••••';
 
@@ -17,12 +18,14 @@
     groupName: string;
     onedit: () => void;
     ondelete: () => void;
+    /** The heart (US-13): the wanted state. */
+    onfavorite: (favorite: boolean) => void;
     onclose: () => void;
     oncopied: (what: 'username' | 'password') => void;
     onerror: (message: string) => void;
   }
 
-  let { entry, groupName, onedit, ondelete, onclose, oncopied, onerror }: Props = $props();
+  let { entry, groupName, onedit, ondelete, onfavorite, onclose, oncopied, onerror }: Props = $props();
 
   let revealed = $state<string | null>(null);
   let copied = $state<'username' | 'password' | null>(null);
@@ -73,6 +76,22 @@
     </span>
     <h2 id="detail-title" data-testid="detail-title">{entry.title}</h2>
     <div class="actions">
+      <button
+        type="button"
+        class="icon-btn heart"
+        class:on={entry.favorite}
+        aria-pressed={entry.favorite}
+        aria-label={entry.favorite ? 'Remove from favorites' : 'Add to favorites'}
+        title={entry.favorite ? 'Remove from favorites' : 'Add to favorites'}
+        data-testid="detail-favorite"
+        data-favorite={entry.favorite}
+        onclick={(event) => {
+          if (!entry.favorite) popHeart(event.currentTarget);
+          onfavorite(!entry.favorite);
+        }}
+      >
+        <Icon name="heart" filled={entry.favorite} />
+      </button>
       <button type="button" class="icon-btn" title="Edit (Ctrl+E)" aria-label="Edit" data-testid="detail-edit" onclick={onedit}>
         <Icon name="edit" />
       </button>
@@ -290,8 +309,22 @@
     color: var(--text);
   }
 
-  .icon-btn.done {
+  .icon-btn.done,
+  .heart.on {
     color: var(--text);
+  }
+
+  /* US-13 AC 6: a 48 × 48 touch target without changing the layout. */
+  @media (pointer: coarse) {
+    .heart {
+      position: relative;
+    }
+
+    .heart::after {
+      content: '';
+      position: absolute;
+      inset: -8px;
+    }
   }
 
   .link {

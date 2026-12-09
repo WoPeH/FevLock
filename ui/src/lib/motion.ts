@@ -25,6 +25,19 @@ export function cardOut(node: Element): TransitionConfig {
     : scale(node, { start: 0.96, opacity: 0, duration: 180, easing: cubicIn });
 }
 
+/**
+ * The heart "pops" when favorite is turned on (US-13 AC 2): it scales up and back.
+ * Only the icon moves, not the button's hover background. Nothing with reduce motion.
+ */
+export function popHeart(button: Element): void {
+  if (prefersReducedMotion()) return;
+  const icon = button.querySelector('svg') ?? button;
+  icon.animate(
+    [{ transform: 'scale(1)' }, { transform: 'scale(1.35)', offset: 0.4 }, { transform: 'scale(1)' }],
+    { duration: 250, easing: 'cubic-bezier(0.215, 0.61, 0.355, 1)' },
+  );
+}
+
 export function viewIn(node: Element): TransitionConfig {
   return fade(node, { duration: 220, easing: cubicOut });
 }

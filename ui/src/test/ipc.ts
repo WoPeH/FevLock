@@ -45,6 +45,7 @@ export const OVERVIEW: VaultOverview = {
   name: 'Personal',
   fileName: 'Personal.fevlock',
   entryCount: 0,
+  favoriteCount: 0,
   groups: [{ id: 'g1', name: 'General', entryCount: 0, isDefault: true }],
   saveState: 'saved',
   saveProblem: null,

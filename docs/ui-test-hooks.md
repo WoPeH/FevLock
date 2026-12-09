@@ -5,7 +5,7 @@ the ids are part of the app's contract and only change together with this docume
 Inputs also have real `<label>`s, errors use `role="alert"`, dialogs use `role="alertdialog"`,
 and the list is a `listbox` of `option`s, so role/label queries work too.
 
-Covered so far: US-01 to US-11 and US-17 (desktop).
+Covered so far: US-01 to US-11, US-13 and US-17 (desktop).
 
 Each section ends with **Worth a UI test**: behaviour that the component tests only cover
 with a faked Rust side, so a real end-to-end test adds value.
@@ -108,6 +108,7 @@ unlock again and check the dialog appears and restores the change (US-17 AC 4).
 |---------------|---------|
 | `sidebar-all` | *All entries*. The active view has `aria-current="page"` |
 | `sidebar-favorites` | *Favorites* |
+| `sidebar-favorites-count` | Number of favorites in the vault |
 | `sidebar-group` | One per group, default group first; attribute `data-group-id` |
 | `sidebar-new-entry` | **+ New entry** (Ctrl+N does the same) |
 | `sidebar-lock` | **Lock** (Ctrl+L does the same) |
@@ -124,7 +125,7 @@ unlock again and check the dialog appears and restores the change (US-17 AC 4).
 | `entry-list` | The list (`role="listbox"`, focusable). Keyboard shortcuts work while it has focus |
 | `entry-row` | A row (`role="option"`); attributes `data-entry-id`, `aria-selected` |
 | `entry-title` / `entry-username` / `entry-domain` / `entry-modified` | Row parts. `entry-username` is absent when empty. In search results the matched text is wrapped in `<mark>`, so match on `textContent`, not on a single text node |
-| `entry-favorite` | Heart; attribute `data-favorite` = `true` \| `false` (display only until US-13) |
+| `entry-favorite` | Heart button (US-13): "Add to favorites" / "Remove from favorites", `aria-pressed`, attribute `data-favorite` = `true` \| `false`. Clicking it does not select or open the row, and it never takes focus from the list |
 | `list-empty` | "No entries yet" empty state |
 | `list-add-entry` | **Add entry** in the empty state |
 
@@ -133,12 +134,29 @@ To reach a row far down, scroll `entry-list` or use the keyboard (↓, PageDown,
 expect all rows to exist. Rows are 52 px high.
 
 A new or restored row gets the class `added` for about 1 s (highlight) and fades in. After
-an add, delete, undo or rename, the rows on screen slide to their new places in 200 ms; a
-deleted row disappears at once and the rows below close the gap. Nothing moves while
-scrolling.
+an add, delete, undo, rename or a favorite removed in *Favorites*, the rows on screen slide
+to their new places in 200 ms. A row that goes collapses from the bottom and fades in the
+same 200 ms (a copy with the class `ghost` and no test ids), in step with the rows below
+closing the gap, so two rows never show in one spot. Nothing moves while scrolling.
 
 **Worth a UI test:** smooth scrolling with 1,000 entries (AC 7); ↑/↓/Home/End/Enter (AC 5);
 sort order after renaming an entry (US-07 AC 9).
+
+## Favorites (US-13)
+
+- The hearts in the list, the details panel and the menu all set the same flag. The heart
+  changes at once; the vault is saved right after (`set_favorite`). If saving fails, the
+  heart changes back and an error toast appears.
+- Turning favorite **on** makes the heart "pop" (scale 1 → 1.35 → 1 in 250 ms, the icon
+  only); turning it off does not. No pop with "reduce motion".
+- In *Favorites*, a removed favorite leaves the list at once; the details panel stays on that
+  entry, and its heart brings the row back.
+- Quick clicks are sent one after another, so the last click is what is saved.
+- A favorite is not an edit: the entry's modified time does not change.
+- On touch screens (`pointer: coarse`) each heart has a 48 × 48 hit area.
+
+**Worth a UI test:** the favorite survives lock and unlock (AC 4); the row leaves *Favorites*
+with the animation (AC 5).
 
 ## Search (US-11)
 
@@ -155,8 +173,8 @@ sort order after renaming an entry (US-07 AC 9).
 - Clicking a sidebar item, or adding an entry, clears the search. Edits, deletes and undo
   keep it and run it again.
 - Motion on a new query: rows that stay slide to their new place (200 ms), new ones fade in
-  (150 ms), and ones that drop out fade away (120 ms, as copies with the class `ghost` and
-  no test ids). A new query starts at the top of the list; clearing the search scrolls the
+  (150 ms), and ones that drop out collapse and fade (200 ms, as copies with the class
+  `ghost` and no test ids). A new query starts at the top of the list; clearing the search scrolls the
   selected row into the middle.
 - Search runs in Rust (`search_entries`): 1,000 entries take about 1 ms in a release build
   (`cargo test -p fevlock-core --release --test performance -- --ignored --nocapture`).
@@ -177,6 +195,7 @@ query on screen (AC 10); results appear within 50 ms of a key press (AC 7).
 | `detail-notes` | Notes |
 | `detail-group` | Group name |
 | `detail-created` / `detail-modified` | "Created …" / "Modified …" |
+| `detail-favorite` | Heart button, like `entry-favorite` |
 | `detail-edit` / `detail-delete` / `detail-close` | Header buttons |
 
 Fields that are empty are not rendered; their wrappers are `detail-username-field`,
@@ -233,7 +252,7 @@ that is on (AC 6), over many regenerations.
 | `data-testid` | Element |
 |---------------|---------|
 | `context-menu` | The menu (`role="menu"`; ↑/↓ move, Esc closes) |
-| `menu-copy-username` / `menu-copy-password` / `menu-edit` / `menu-delete` | Items |
+| `menu-copy-username` / `menu-copy-password` / `menu-favorite` / `menu-edit` / `menu-delete` | Items. `menu-favorite` reads "Add to favorites" or "Remove from favorites" |
 
 ## Toasts (US-08, US-09)
 
