@@ -624,6 +624,11 @@ impl Session {
         self.change(|open| open.vault.rename_group(id, name).map(|_| None))
     }
 
+    /// Dragging a row onto a group (AC 9). Saved at once.
+    pub fn move_entry(&mut self, id: Uuid, group_id: Uuid) -> Result<ChangeResult, CommandError> {
+        self.change(|open| open.vault.move_entry(id, group_id).map(|_| None))
+    }
+
     /// Its entries move to the default group (AC 5); the default group itself can't
     /// be deleted (AC 6).
     pub fn delete_group(&mut self, id: Uuid) -> Result<ChangeResult, CommandError> {
@@ -1377,6 +1382,30 @@ mod tests {
         assert_eq!(names, ["Personal", &"x".repeat(64)], "saved at once");
         s.lock();
         assert_eq!(s.add_group("New").unwrap_err().code, ErrorCode::NoVaultOpen);
+    }
+
+    #[test]
+    fn move_entry_saves_at_once() {
+        let dir = TempDir::new().unwrap();
+        let mut s = session(&dir);
+        let path = create(&mut s, &dir, "V");
+        let id = add(&mut s, "GitHub");
+        let work = s.add_group("Work").unwrap().id.unwrap();
+
+        let result = s.move_entry(id, work).unwrap();
+        assert_eq!(group_named(&result.overview, "Work").entry_count, 1);
+        assert_eq!(group_named(&result.overview, "General").entry_count, 0);
+        assert_eq!(result.overview.save_state, SaveState::Saved);
+        let before = nonce_on_disk(&path);
+        s.move_entry(id, work).unwrap();
+        assert_eq!(nonce_on_disk(&path), before, "same group, no write");
+
+        reopen(&mut s);
+        assert_eq!(s.entry_detail(id).unwrap().summary.group_id, work);
+        assert_eq!(
+            s.move_entry(id, Uuid::new_v4()).unwrap_err().code,
+            ErrorCode::GroupNotFound
+        );
     }
 
     #[test]

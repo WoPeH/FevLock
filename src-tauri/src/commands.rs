@@ -312,6 +312,16 @@ pub async fn rename_group<R: Runtime>(
     with_session(app, move |s| s.rename_group(id, &name)).await
 }
 
+/// Dragging a row onto a group (US-12 AC 9).
+#[tauri::command]
+pub async fn move_entry<R: Runtime>(
+    app: AppHandle<R>,
+    id: Uuid,
+    group_id: Uuid,
+) -> Result<ChangeResult, CommandError> {
+    with_session(app, move |s| s.move_entry(id, group_id)).await
+}
+
 #[tauri::command]
 pub async fn delete_group<R: Runtime>(
     app: AppHandle<R>,

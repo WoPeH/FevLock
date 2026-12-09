@@ -219,6 +219,8 @@ export const api = {
   /** US-12. Returns the new group's id in `id`. Rust checks the name rules (TD-04). */
   addGroup: (name: string) => call<ChangeResult>('add_group', { name }),
   renameGroup: (id: string, name: string) => call<ChangeResult>('rename_group', { id, name }),
+  /** Dragging a row onto a group (US-12 AC 9). */
+  moveEntry: (id: string, groupId: string) => call<ChangeResult>('move_entry', { id, groupId }),
   /** Its entries move to the default group. */
   deleteGroup: (id: string) => call<ChangeResult>('delete_group', { id }),
   /** The wanted state, not a toggle (US-13). Saved at once. */

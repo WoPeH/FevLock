@@ -118,3 +118,9 @@ p {
     animation: none;
   }
 }
+
+/* While an entry is dragged onto a group (US-12 AC 9). */
+html.dragging-entry,
+html.dragging-entry * {
+  cursor: grabbing !important;
+}

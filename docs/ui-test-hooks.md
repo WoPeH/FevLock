@@ -5,7 +5,7 @@ the ids are part of the app's contract and only change together with this docume
 Inputs also have real `<label>`s, errors use `role="alert"`, dialogs use `role="alertdialog"`,
 and the list is a `listbox` of `option`s, so role/label queries work too.
 
-Covered so far: US-01 to US-13 and US-17 (desktop); US-12 without drag and drop yet.
+Covered so far: US-01 to US-13 and US-17 (desktop).
 
 Each section ends with **Worth a UI test**: behaviour that the component tests only cover
 with a faked Rust side, so a real end-to-end test adds value.
@@ -264,6 +264,7 @@ that is on (AC 6), over many regenerations.
 |---------------|---------|
 | `delete-group-dialog` | "Delete "<name>"?" with how many entries move to the default group |
 | `delete-group-confirm` / `delete-group-cancel` | **Delete group** / **Cancel** (Esc = Cancel) |
+| `drag-label` | The title label that follows the pointer while a row is dragged |
 
 - The name field: `Enter` saves, `Esc` cancels (and does nothing else). Clicking away saves
   what was typed, or cancels if the field is empty or the name is unchanged. If Rust rejects
@@ -276,8 +277,22 @@ that is on (AC 6), over many regenerations.
   shown; the selection and the details panel stay. A toast says "Group deleted" or "Group
   deleted. N entries moved to <default group>".
 
+**Dragging a row onto a group (AC 9, desktop):** press the left mouse button on a row (not
+on its heart) and move more than 5 px; smaller moves stay a click. The row dims (class
+`dragged`), `drag-label` follows the pointer, and the group under it gets the class
+`drop-target` (never the entry's own group). Groups are found by the attribute
+`data-drop-group` on `sidebar-group`. Releasing over a group moves the entry (`move_entry`,
+saved at once, modified time updated) and shows "Moved to <group>"; in the old group's view
+the row collapses out. Releasing anywhere else, `Esc` (which does nothing else) or leaving
+the window cancels. A drag that ends on its own row does not open it. While that entry is
+open in the edit form, a drop only says "Save or cancel the edit first".
+
+Drags use mouse events, not HTML drag and drop, so automation must send real mouse
+down/move/up (for example WebdriverIO `dragAndDrop` with intermediate moves, or Playwright
+`mouse.down/move/up`), not synthetic `dragstart`/`drop` events.
+
 **Worth a UI test:** group changes survive lock and unlock; the moved entries keep all their
-fields (AC 5).
+fields (AC 5); a drag onto each group, and a cancelled drag (AC 9).
 
 ## Toasts (US-08, US-09)
 
@@ -340,7 +355,7 @@ vault (AC 9).
 | `↑` `↓` `PageUp` `PageDown` `Home` `End` | Move the selection | Entry list has focus |
 | `↓` | Select the first result and focus the list | Search field has focus |
 | `Enter` | Open details / submit the focused form | |
-| `Esc` | In the search field with text: clear the search. In a group name field: cancel it. Otherwise: close menu → close generator → cancel form → close panel → clear the search; Cancel in dialogs; Back on the create screen | |
+| `Esc` | While dragging a row: cancel the drag. In the search field with text: clear the search. In a group name field: cancel it. Otherwise: close menu → close generator → cancel form → close panel → clear the search; Cancel in dialogs; Back on the create screen | |
 | F5, Ctrl+R, Ctrl+P, Ctrl +/−/0, Ctrl+wheel, right-click outside rows | Do nothing (webview defaults are off) | |
 
 Shortcuts other than Esc do nothing while a dialog is open.

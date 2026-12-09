@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import EntryList from './EntryList.svelte';
@@ -211,6 +211,94 @@ describe('EntryList favorites (US-13)', () => {
     expect(animate).toHaveBeenCalledTimes(1);
     expect(props.onselect).not.toHaveBeenCalled();
     expect(props.onopen).not.toHaveBeenCalled();
+  });
+});
+
+describe('EntryList dragging onto a group (US-12 AC 9)', () => {
+  /** A stand-in for a sidebar group under the pointer (jsdom has no layout). */
+  function dropTarget(groupId: string) {
+    const target = document.createElement('button');
+    target.dataset.dropGroup = groupId;
+    document.body.append(target);
+    Object.defineProperty(document, 'elementFromPoint', { value: () => target, configurable: true });
+    return target;
+  }
+
+  afterEach(() => {
+    Reflect.deleteProperty(document, 'elementFromPoint');
+    document.querySelectorAll('[data-drop-group]').forEach((n) => n.remove());
+  });
+
+  function setupDraggable() {
+    const onmove = vi.fn();
+    const { props, result } = setup([summary(1), summary(2)]);
+    void result.rerender({ onmove });
+    return { props, onmove };
+  }
+
+  async function drag(from: HTMLElement, path: [number, number][]) {
+    await fireEvent.mouseDown(from, { button: 0, clientX: 10, clientY: 10 });
+    for (const [x, y] of path) await fireEvent.mouseMove(window, { clientX: x, clientY: y });
+  }
+
+  it('a small move is still a click; past 5 px it drags and the row dims', async () => {
+    const { onmove } = setupDraggable();
+    dropTarget('g2');
+    const [first] = rows();
+    await drag(first, [[12, 12]]);
+    expect(first).not.toHaveClass('dragged');
+    await fireEvent.mouseMove(window, { clientX: 40, clientY: 80 });
+    expect(first).toHaveClass('dragged');
+    await fireEvent.mouseUp(window, { clientX: 40, clientY: 80 });
+    expect(onmove).toHaveBeenCalledWith('e0001', 'g2');
+    expect(first).not.toHaveClass('dragged');
+  });
+
+  it('a drop on its own group or on nothing does not move', async () => {
+    const { onmove } = setupDraggable();
+    dropTarget('g1');
+    await drag(rows()[0], [[40, 80]]);
+    await fireEvent.mouseUp(window, { clientX: 40, clientY: 80 });
+    Reflect.deleteProperty(document, 'elementFromPoint');
+    await drag(rows()[0], [[40, 80]]);
+    await fireEvent.mouseUp(window, { clientX: 40, clientY: 80 });
+    expect(onmove).not.toHaveBeenCalled();
+  });
+
+  it('Esc cancels the drag and nothing else', async () => {
+    const { onmove } = setupDraggable();
+    dropTarget('g2');
+    const windowEsc = vi.fn();
+    window.addEventListener('keydown', windowEsc);
+    await drag(rows()[0], [[40, 80]]);
+    await fireEvent.keyDown(window, { key: 'Escape' });
+    window.removeEventListener('keydown', windowEsc);
+    expect(rows()[0]).not.toHaveClass('dragged');
+    await fireEvent.mouseUp(window, { clientX: 40, clientY: 80 });
+    expect(onmove).not.toHaveBeenCalled();
+    expect(windowEsc).not.toHaveBeenCalled();
+  });
+
+  it('a drag that ends on its own row does not also open it', async () => {
+    const { props } = setupDraggable();
+    const [first] = rows();
+    await drag(first, [[40, 80]]);
+    await fireEvent.mouseUp(first, { clientX: 40, clientY: 80 });
+    await fireEvent.click(first);
+    expect(props.onopen).not.toHaveBeenCalled();
+    // The next real click works again.
+    await new Promise((r) => setTimeout(r, 0));
+    await fireEvent.click(first);
+    expect(props.onopen).toHaveBeenCalledWith('e0001');
+  });
+
+  it('pressing the heart never starts a drag', async () => {
+    const { onmove } = setupDraggable();
+    dropTarget('g2');
+    await drag(within(rows()[0]).getByTestId('entry-favorite'), [[40, 80]]);
+    expect(rows()[0]).not.toHaveClass('dragged');
+    await fireEvent.mouseUp(window, { clientX: 40, clientY: 80 });
+    expect(onmove).not.toHaveBeenCalled();
   });
 });
 

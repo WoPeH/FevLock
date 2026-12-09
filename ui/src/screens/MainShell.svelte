@@ -35,6 +35,8 @@
   import { isEditable } from '../lib/shortcuts';
   import { CLIPBOARD_MS, toasts, UNDO_MS } from '../lib/toasts.svelte';
   import { prefersReducedMotion } from '../lib/motion';
+  import { entryDrag } from '../lib/entryDrag.svelte';
+  import { avatarColour, avatarLetter } from '../lib/avatar';
 
   interface Props {
     overview: VaultOverview;
@@ -409,6 +411,24 @@
     }
   }
 
+  /** A row dropped on a group (AC 9). In that group's old view the row leaves. */
+  async function moveEntry(id: string, groupId: string) {
+    const name = overview.groups.find((g) => g.id === groupId)?.name ?? 'the group';
+    if (panel === 'edit' && detail?.id === id) {
+      // The form would put the old group back on save.
+      toasts.show({ kind: 'info', message: 'Save or cancel the edit first', duration: 3000 });
+      return;
+    }
+    try {
+      applyResult(await change(() => api.moveEntry(id, groupId)));
+      await refresh();
+      if (panel === 'detail' && detail?.id === id) await loadDetail(id);
+      toasts.show({ kind: 'info', message: `Moved to ${name}`, duration: 3000 });
+    } catch (e) {
+      showError(e);
+    }
+  }
+
   function groupMenuItems(id: string): MenuItem[] {
     const isDefault = overview.groups.find((g) => g.id === id)?.isDefault ?? false;
     return [
@@ -740,6 +760,7 @@
           oncopypassword={(id) => void copy(id, 'password')}
           oncontextmenu={(id, x, y) => (menu = { id, x, y })}
           onfavorite={setFavorite}
+          onmove={(id, groupId) => void moveEntry(id, groupId)}
         />
       {/if}
     </div>
@@ -817,6 +838,20 @@
 
 {#if menu}
   <ContextMenu x={menu.x} y={menu.y} items={menuItemsFor(menu.id)} onclose={() => (menu = null)} />
+{/if}
+
+{#if entryDrag.entry}
+  {@const dragged = entryDrag.entry}
+  <div
+    class="drag-label"
+    class:can-drop={entryDrag.over !== null}
+    style:transform="translate({entryDrag.x + 14}px, {entryDrag.y + 12}px)"
+    aria-hidden="true"
+    data-testid="drag-label"
+  >
+    <span class="drag-avatar" style:background={avatarColour(dragged.title)}>{avatarLetter(dragged.title)}</span>
+    <span class="drag-title">{dragged.title}</span>
+  </div>
 {/if}
 
 {#if groupMenu}
@@ -1048,6 +1083,46 @@
       width: var(--panel-width);
       box-shadow: -12px 0 32px rgb(0 0 0 / 0.45);
     }
+  }
+
+  /* Follows the pointer while a row is dragged onto a group (US-12 AC 9). */
+  .drag-label {
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    max-width: 240px;
+    padding: var(--space-1) var(--space-3) var(--space-1) var(--space-1);
+    border-radius: var(--radius);
+    background: var(--bg-hover);
+    box-shadow: 0 8px 24px rgb(0 0 0 / 0.5);
+    pointer-events: none;
+    opacity: 0.85;
+    transition: opacity var(--dur-fast) var(--ease-out);
+  }
+
+  .drag-label.can-drop {
+    opacity: 1;
+  }
+
+  .drag-avatar {
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    border-radius: var(--radius-sm);
+    font-size: var(--text-sm);
+    font-weight: 600;
+  }
+
+  .drag-title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 550;
   }
 
   .statusbar {

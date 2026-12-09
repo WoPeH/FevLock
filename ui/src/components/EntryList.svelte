@@ -20,6 +20,7 @@
   import type { EntrySummary, Range16 } from '../lib/api';
   import { avatarColour, avatarLetter } from '../lib/avatar';
   import { highlightParts } from '../lib/highlight';
+  import { entryDrag } from '../lib/entryDrag.svelte';
   import { relativeTime } from '../lib/time';
   import { popHeart, prefersReducedMotion } from '../lib/motion';
 
@@ -47,6 +48,8 @@
     oncontextmenu: (id: string, x: number, y: number) => void;
     /** The heart (US-13): the wanted state. */
     onfavorite: (id: string, favorite: boolean) => void;
+    /** A row dropped on a group in the sidebar (US-12 AC 9). Without it rows don't drag. */
+    onmove?: (id: string, groupId: string) => void;
   }
 
   let {
@@ -60,6 +63,7 @@
     oncopypassword,
     oncontextmenu,
     onfavorite,
+    onmove,
   }: Props = $props();
 
   let viewport: HTMLDivElement;
@@ -354,6 +358,7 @@
       class="row"
       class:selected={entry.id === selectedId}
       class:added={entry.id === addedId}
+      class:dragged={entry.id === entryDrag.entry?.id}
       role="option"
       aria-selected={entry.id === selectedId}
       tabindex="-1"
@@ -365,6 +370,10 @@
         viewport.focus();
       }}
       onkeydown={() => {}}
+      onmousedown={(event) => {
+        if (!onmove || (event.target as Element).closest('.heart')) return;
+        entryDrag.press(event, { id: entry.id, title: entry.title, groupId: entry.groupId }, onmove);
+      }}
       oncontextmenu={(event) => {
         event.preventDefault();
         onselect(entry.id);
@@ -448,6 +457,11 @@
 
   .row.added {
     animation: flash 900ms var(--ease-out);
+  }
+
+  /* The row being dragged onto a group (US-12 AC 9). */
+  .row.dragged {
+    opacity: 0.45;
   }
 
   @keyframes flash {

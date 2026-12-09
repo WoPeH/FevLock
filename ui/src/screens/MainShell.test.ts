@@ -1,5 +1,5 @@
-import { describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/svelte';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { emit } from '@tauri-apps/api/event';
 import MainShell from './MainShell.svelte';
@@ -56,6 +56,10 @@ function setup(options: SetupOptions = {}) {
       },
       rename_group: ({ id, name }) => {
         groups = groups.map((g) => (g.id === id ? { ...g, name: name as string } : g));
+        return { overview: overview(), id: null };
+      },
+      move_entry: ({ id, groupId }) => {
+        entries = entries.map((e) => (e.id === id ? { ...e, groupId: groupId as string } : e));
         return { overview: overview(), id: null };
       },
       delete_group: ({ id }) => {
@@ -574,6 +578,45 @@ describe('MainShell groups (US-12)', () => {
     await user.click(screen.getByTestId('delete-group-cancel'));
     expect(screen.queryByTestId('delete-group-dialog')).not.toBeInTheDocument();
     expect(calls.some((c) => c.cmd === 'delete_group')).toBe(false);
+  });
+
+  describe('dragging a row onto a group (AC 9)', () => {
+    /** jsdom has no layout: say which element is under the pointer. */
+    const pointAt = (element: Element) =>
+      Object.defineProperty(document, 'elementFromPoint', { value: () => element, configurable: true });
+    afterEach(() => Reflect.deleteProperty(document, 'elementFromPoint'));
+
+    it('moves the entry, highlights the group and says where it went', async () => {
+      const { calls, user } = setup({ groups: GROUPS, entries: ENTRIES, live: true });
+      await user.click(group('Work'));
+      await waitFor(() => expect(titles()).toEqual(['GitHub', 'Jira']));
+      pointAt(group('General'));
+      await fireEvent.mouseDown(await row('Jira'), { button: 0, clientX: 10, clientY: 10 });
+      await fireEvent.mouseMove(window, { clientX: 100, clientY: 200 });
+      expect(screen.getByTestId('drag-label')).toHaveTextContent('Jira');
+      expect(group('General')).toHaveClass('drop-target');
+      expect(group('Work')).not.toHaveClass('drop-target');
+      await fireEvent.mouseUp(window, { clientX: 100, clientY: 200 });
+      expect(screen.queryByTestId('drag-label')).not.toBeInTheDocument();
+      await waitFor(() => expect(calls.find((c) => c.cmd === 'move_entry')?.args).toEqual({ id: 'e0002', groupId: 'g1' }));
+      // It leaves the Work view; the counts follow.
+      await waitFor(() => expect(titles()).toEqual(['GitHub']));
+      expect(group('General')).toHaveTextContent('2');
+      expect(await screen.findByTestId('toast')).toHaveTextContent('Moved to General');
+    });
+
+    it('not while the same entry is open in the edit form', async () => {
+      const { calls, user } = setup({ groups: GROUPS, entries: ENTRIES });
+      await user.click(await row('Netflix'));
+      await user.click(await screen.findByTestId('detail-edit'));
+      await screen.findByTestId('entry-form');
+      pointAt(group('Work'));
+      await fireEvent.mouseDown(await row('Netflix'), { button: 0, clientX: 10, clientY: 10 });
+      await fireEvent.mouseMove(window, { clientX: 100, clientY: 200 });
+      await fireEvent.mouseUp(window, { clientX: 100, clientY: 200 });
+      expect(await screen.findByTestId('toast')).toHaveTextContent('Save or cancel the edit first');
+      expect(calls.some((c) => c.cmd === 'move_entry')).toBe(false);
+    });
   });
 
   it('deleting the group on screen shows the default group with the moved entries (AC 5)', async () => {

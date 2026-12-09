@@ -7,6 +7,7 @@
   import Icon from './Icon.svelte';
   import type { GroupInfo } from '../lib/api';
   import { toasts } from '../lib/toasts.svelte';
+  import { entryDrag } from '../lib/entryDrag.svelte';
 
   interface Props {
     groups: GroupInfo[];
@@ -128,6 +129,8 @@
           data-testid="sidebar-group"
           data-group-id={group.id}
           data-default={group.isDefault}
+          data-drop-group={group.id}
+          class:drop-target={entryDrag.over === group.id}
           onclick={() => onselect(group.id)}
           ondblclick={() => startRename(group.id)}
           oncontextmenu={(event) => {
@@ -188,6 +191,13 @@
   .item.active {
     background: var(--bg-raised);
     color: var(--text);
+  }
+
+  /* An entry dragged over this group would move here (US-12 AC 9). */
+  .item.drop-target {
+    background: var(--accent-soft);
+    color: var(--text);
+    box-shadow: inset 0 0 0 1px var(--accent);
   }
 
   .name {

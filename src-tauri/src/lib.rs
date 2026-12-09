@@ -109,6 +109,7 @@ pub fn run() {
             commands::add_group,
             commands::rename_group,
             commands::delete_group,
+            commands::move_entry,
             commands::copy_username,
             commands::copy_password,
             commands::open_entry_url,

@@ -304,6 +304,21 @@ impl UnlockedVault {
         Ok(changed)
     }
 
+    /// Moves an entry to another group (US-12 AC 9, dragging a row onto a group). Like
+    /// changing the group in the edit form, it updates the modified time. Returns
+    /// `false` and changes nothing if the entry is already in that group.
+    pub fn move_entry(&mut self, id: Uuid, group_id: Uuid) -> Result<bool, VaultError> {
+        self.group(group_id)?;
+        let e = self.entry_mut(id)?;
+        if e.group_id == group_id {
+            return Ok(false);
+        }
+        e.group_id = group_id;
+        e.modified = OffsetDateTime::now_utc();
+        self.dirty = true;
+        Ok(true)
+    }
+
     /// Removes an entry. Keep the result for "Undo" (US-08).
     pub fn delete_entry(&mut self, id: Uuid) -> Result<DeletedEntry, VaultError> {
         let index = self
@@ -706,6 +721,33 @@ mod tests {
         v.delete_group(work).unwrap();
         v.restore_entry(deleted);
         assert_eq!(v.detail(id).unwrap().summary.group_id, v.default_group_id());
+    }
+
+    #[test]
+    fn move_entry_to_another_group() {
+        let mut v = vault();
+        let a = add(&mut v, "A", "1");
+        let work = v.add_group("Work").unwrap();
+        v.dirty = false;
+        let before = v.detail(a).unwrap().summary.modified;
+
+        assert!(!v.move_entry(a, v.default_group_id()).unwrap());
+        assert!(!v.is_dirty(), "same group: no change");
+        assert!(v.move_entry(a, work).unwrap());
+        assert!(v.is_dirty());
+        let moved = v.detail(a).unwrap().summary;
+        assert_eq!(moved.group_id, work);
+        assert!(moved.modified >= before);
+        assert_eq!(v.summaries(View::Group(work)).len(), 1);
+
+        assert_eq!(
+            v.move_entry(a, Uuid::new_v4()).unwrap_err(),
+            VaultError::GroupNotFound
+        );
+        assert_eq!(
+            v.move_entry(Uuid::new_v4(), work).unwrap_err(),
+            VaultError::EntryNotFound
+        );
     }
 
     #[test]
