@@ -1,0 +1,225 @@
+import { describe, expect, it, vi } from 'vitest';
+import { render, screen, waitFor, within } from '@testing-library/svelte';
+import userEvent from '@testing-library/user-event';
+import { emit } from '@tauri-apps/api/event';
+import MainShell from './MainShell.svelte';
+import { OVERVIEW, detailOf, fakeBackend, fail, summary, type Handler } from '../test/ipc';
+import type { EntryInput, EntrySummary, VaultOverview } from '../lib/api';
+
+/** A fake vault in memory: enough of the Rust side for the main view. */
+function setup(options: { entries?: EntrySummary[]; overview?: VaultOverview; handlers?: Record<string, Handler> } = {}) {
+  let entries = options.entries ?? [summary(1, { title: 'GitHub' }), summary(2, { title: 'Netflix' })];
+  let nextId = 100;
+  const overview = (): VaultOverview => ({ ...OVERVIEW, entryCount: entries.length });
+  const calls = fakeBackend(
+    {
+      list_entries: () => entries,
+      entry_detail: ({ id }) => detailOf(entries.find((e) => e.id === id)!),
+      add_entry: ({ entry }) => {
+        const input = entry as EntryInput;
+        const id = `new${nextId++}`;
+        entries = [...entries, summary(nextId, { id, title: input.title })].sort((a, b) => a.title.localeCompare(b.title));
+        return { overview: overview(), id };
+      },
+      update_entry: ({ id, entry }) => {
+        const input = entry as EntryInput;
+        entries = entries.map((e) => (e.id === id ? { ...e, title: input.title } : e));
+        return { overview: overview(), id: null };
+      },
+      delete_entry: ({ id }) => {
+        entries = entries.filter((e) => e.id !== id);
+        return { overview: overview(), id: null };
+      },
+      undo_delete: ({ id }) => {
+        entries = [...entries, summary(1, { id: id as string, title: 'GitHub' })];
+        return { overview: overview(), id };
+      },
+      ...options.handlers,
+    },
+    { events: true },
+  );
+  const props = { overview: options.overview ?? overview(), onlock: vi.fn(), onoverview: vi.fn() };
+  render(MainShell, { props });
+  return { calls, props, user: userEvent.setup() };
+}
+
+const row = async (title: string) =>
+  (await screen.findAllByTestId('entry-row')).find((r) => within(r).queryByText(title))!;
+
+describe('MainShell', () => {
+  it('lists all entries after unlock (US-04 AC 1)', async () => {
+    const { calls } = setup();
+    expect(await screen.findAllByTestId('entry-row')).toHaveLength(2);
+    expect(screen.getByTestId('list-title')).toHaveTextContent('All entries');
+    expect(screen.getByTestId('sidebar-all')).toHaveAttribute('aria-current', 'page');
+    expect(calls.find((c) => c.cmd === 'list_entries')?.args).toEqual({ view: { kind: 'all' } });
+  });
+
+  it('shows the empty state with Add entry (US-04 AC 6)', async () => {
+    const { user } = setup({ entries: [] });
+    expect(await screen.findByTestId('list-empty')).toHaveTextContent('No entries yet');
+    await user.click(screen.getByTestId('list-add-entry'));
+    expect(await screen.findByTestId('entry-form')).toHaveAttribute('data-mode', 'add');
+  });
+
+  it('switches views from the sidebar', async () => {
+    const { calls, user } = setup();
+    await screen.findAllByTestId('entry-row');
+    await user.click(screen.getByTestId('sidebar-favorites'));
+    await user.click(screen.getByTestId('sidebar-group'));
+    const views = calls.filter((c) => c.cmd === 'list_entries').map((c) => c.args.view);
+    expect(views).toEqual([{ kind: 'all' }, { kind: 'favorites' }, { kind: 'group', id: 'g1' }]);
+    expect(screen.getByTestId('list-title')).toHaveTextContent('General');
+  });
+
+  it('opens details on click; Esc closes and keeps the selection (US-06 AC 1, AC 7)', async () => {
+    const { user } = setup();
+    await user.click(await row('Netflix'));
+    expect(await screen.findByTestId('detail-title')).toHaveTextContent('Netflix');
+    expect(screen.getByTestId('panel')).toHaveAttribute('data-mode', 'detail');
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByTestId('panel')).not.toBeInTheDocument());
+    expect(await row('Netflix')).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('adds with Ctrl+N: saved, selected and shown (US-05 AC 1, AC 4)', async () => {
+    const { calls, props, user } = setup();
+    await screen.findAllByTestId('entry-row');
+    await user.keyboard('{Control>}n{/Control}');
+    await user.type(await screen.findByTestId('form-title'), 'Dropbox');
+    await user.click(screen.getByTestId('form-save'));
+    expect(await screen.findByTestId('detail-title')).toHaveTextContent('Dropbox');
+    expect(calls.find((c) => c.cmd === 'add_entry')?.args.entry).toMatchObject({ title: 'Dropbox', groupId: 'g1' });
+    expect(props.onoverview).toHaveBeenCalledWith(expect.objectContaining({ entryCount: 3 }));
+    expect(await row('Dropbox')).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('edits with Ctrl+E and goes back to details (US-07 AC 1, AC 7)', async () => {
+    const { calls, user } = setup();
+    await user.click(await row('GitHub'));
+    await screen.findByTestId('detail-title');
+    await user.keyboard('{Control>}e{/Control}');
+    const title = await screen.findByTestId('form-title');
+    await user.clear(title);
+    await user.type(title, 'GitHub (work)');
+    await user.click(screen.getByTestId('form-save'));
+    await waitFor(() => expect(screen.getByTestId('panel')).toHaveAttribute('data-mode', 'detail'));
+    expect(calls.find((c) => c.cmd === 'update_entry')?.args).toMatchObject({
+      id: 'e0001',
+      entry: { title: 'GitHub (work)', password: { kind: 'unchanged' } },
+    });
+  });
+
+  it('does not write when an edit changed nothing (US-07 AC 8)', async () => {
+    const { calls, user } = setup();
+    await user.click(await row('GitHub'));
+    await user.click(await screen.findByTestId('detail-edit'));
+    await user.click(await screen.findByTestId('form-save'));
+    await waitFor(() => expect(screen.getByTestId('panel')).toHaveAttribute('data-mode', 'detail'));
+    expect(calls.some((c) => c.cmd === 'update_entry')).toBe(false);
+  });
+
+  it('deletes with an Undo toast (US-08 AC 2, AC 3)', async () => {
+    const { calls, user } = setup();
+    await user.click(await row('GitHub'));
+    await user.click(await screen.findByTestId('detail-delete'));
+    const toast = await screen.findByTestId('toast');
+    expect(toast).toHaveTextContent('Entry deleted');
+    await waitFor(() => expect(screen.getAllByTestId('entry-row')).toHaveLength(1));
+    expect(screen.queryByTestId('panel')).not.toBeInTheDocument();
+    await user.click(screen.getByTestId('toast-undo'));
+    await waitFor(() => expect(screen.getAllByTestId('entry-row')).toHaveLength(2));
+    expect(calls.find((c) => c.cmd === 'undo_delete')?.args).toEqual({ id: 'e0001' });
+  });
+
+  it('deletes from the right-click menu (US-08 AC 1)', async () => {
+    const { calls, user } = setup();
+    await user.pointer({ keys: '[MouseRight]', target: await row('Netflix') });
+    await user.click(within(screen.getByTestId('context-menu')).getByTestId('menu-delete'));
+    await waitFor(() => expect(calls.find((c) => c.cmd === 'delete_entry')?.args).toEqual({ id: 'e0002' }));
+    expect(screen.queryByTestId('context-menu')).not.toBeInTheDocument();
+  });
+
+  it('copies and edits from the right-click menu', async () => {
+    const { calls, user } = setup();
+    await user.pointer({ keys: '[MouseRight]', target: await row('Netflix') });
+    await user.click(screen.getByTestId('menu-copy-username'));
+    await waitFor(() => expect(calls.find((c) => c.cmd === 'copy_username')?.args).toEqual({ id: 'e0002' }));
+    await user.pointer({ keys: '[MouseRight]', target: await row('Netflix') });
+    await user.click(screen.getByTestId('menu-edit'));
+    expect(await screen.findByTestId('form-title')).toHaveValue('Netflix');
+  });
+
+  it('copies the password with Ctrl+C and drops the toast when Rust clears it (US-09)', async () => {
+    const { calls, user } = setup();
+    await user.click(await row('GitHub'));
+    screen.getByTestId('entry-list').focus();
+    await user.keyboard('{Control>}c{/Control}');
+    expect(await screen.findByTestId('toast')).toHaveTextContent('Password copied — clears in 30s');
+    expect(calls.find((c) => c.cmd === 'copy_password')?.args).toEqual({ id: 'e0001' });
+    await emit('clipboard-cleared');
+    await waitFor(() => expect(screen.queryByTestId('toast')).not.toBeInTheDocument());
+  });
+
+  it('says when there is nothing to copy', async () => {
+    const { user } = setup({ handlers: { copy_username: fail('NothingToCopy', 'There is nothing to copy') } });
+    await user.click(await row('GitHub'));
+    screen.getByTestId('entry-list').focus();
+    await user.keyboard('{Control>}b{/Control}');
+    expect(await screen.findByTestId('toast')).toHaveTextContent('This entry has no username');
+  });
+
+  it('shows "Saving…" only when a save takes longer than 300 ms (US-17)', async () => {
+    let finish!: () => void;
+    const { user } = setup({
+      handlers: {
+        delete_entry: () =>
+          new Promise((resolve) => (finish = () => resolve({ overview: OVERVIEW, id: null }))),
+      },
+    });
+    await user.click(await row('GitHub'));
+    await user.click(await screen.findByTestId('detail-delete'));
+    const state = screen.getByTestId('statusbar-save-state');
+    expect(state).toHaveAttribute('data-state', 'saved');
+    await waitFor(() => expect(state).toHaveAttribute('data-state', 'saving'), { timeout: 1000 });
+    expect(state).toHaveTextContent('Saving…');
+    finish();
+    await waitFor(() => expect(state).toHaveAttribute('data-state', 'saved'));
+  });
+
+  it('opens the conflict dialog and overwrites (US-17 AC 6)', async () => {
+    const conflict: VaultOverview = {
+      ...OVERVIEW,
+      saveState: 'notSaved',
+      saveProblem: { kind: 'conflict', message: 'This vault was changed outside FevLock' },
+    };
+    const { calls, props, user } = setup({ overview: conflict, handlers: { force_save: () => OVERVIEW } });
+    expect(await screen.findByTestId('conflict-dialog')).toBeVisible();
+    expect(screen.getByTestId('statusbar-save-state')).toHaveTextContent('⚠ Not saved');
+    await user.click(screen.getByTestId('conflict-overwrite'));
+    await waitFor(() => expect(screen.queryByTestId('conflict-dialog')).not.toBeInTheDocument());
+    expect(calls.some((c) => c.cmd === 'force_save')).toBe(true);
+    expect(props.onoverview).toHaveBeenCalledWith(OVERVIEW);
+  });
+
+  it('Cancel in the conflict dialog writes nothing (US-17 AC 6)', async () => {
+    const conflict: VaultOverview = {
+      ...OVERVIEW,
+      saveState: 'notSaved',
+      saveProblem: { kind: 'conflict', message: 'This vault was changed outside FevLock' },
+    };
+    const { calls, user } = setup({ overview: conflict });
+    await user.click(await screen.findByTestId('conflict-cancel'));
+    expect(calls.some((c) => ['force_save', 'save_copy_as'].includes(c.cmd))).toBe(false);
+    expect(screen.getByTestId('save-banner')).toHaveAttribute('data-kind', 'conflict');
+  });
+
+  it('checks for an outside change when the window gets focus (US-17 AC 7)', async () => {
+    const { calls, user } = setup({ handlers: { check_external_change: () => true, reload_vault: () => OVERVIEW } });
+    await screen.findAllByTestId('entry-row');
+    window.dispatchEvent(new FocusEvent('focus'));
+    await user.click(await screen.findByTestId('external-change-reload'));
+    await waitFor(() => expect(screen.queryByTestId('external-change-banner')).not.toBeInTheDocument());
+    expect(calls.some((c) => c.cmd === 'reload_vault')).toBe(true);
+  });
+});

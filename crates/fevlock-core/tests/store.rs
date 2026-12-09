@@ -362,3 +362,38 @@ fn copy_never_shares_recovery_with_original() {
     assert_eq!(written, recovery::recovery_path(&app_data, v.vault_id()));
     assert!(!recovery::recovery_path(&app_data, original).exists());
 }
+
+fn set_readonly(path: &Path, on: bool) {
+    let mut perms = fs::metadata(path).unwrap().permissions();
+    #[allow(clippy::permissions_set_readonly_false)]
+    perms.set_readonly(on);
+    fs::set_permissions(path, perms).unwrap();
+}
+
+/// A vault that was read-only for a while (some save failed or not, depending on the
+/// OS) saves normally once it is writable again: `.bak` must not stay read-only.
+#[test]
+fn saves_again_after_the_vault_was_read_only() {
+    let dir = TempDir::new().unwrap();
+    let (path, mut v) = new_vault(&dir);
+    add(&mut v, "A");
+    store::save(&path, &mut v).unwrap();
+    set_readonly(&path, true);
+    add(&mut v, "B");
+    let _ = store::save(&path, &mut v);
+    if path.exists() && fs::metadata(&path).unwrap().permissions().readonly() {
+        set_readonly(&path, false);
+    }
+    add(&mut v, "C");
+    store::save(&path, &mut v).unwrap();
+    add(&mut v, "D");
+    store::save(&path, &mut v).unwrap();
+    assert!(
+        !fs::metadata(bak_path(&path))
+            .unwrap()
+            .permissions()
+            .readonly()
+    );
+    let reopened = store::open_file(&path, &pw(MASTER)).unwrap();
+    assert_eq!(titles(&reopened), ["A", "B", "C", "D"]);
+}

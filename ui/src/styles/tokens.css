@@ -23,6 +23,21 @@
 
   --divider: #2a2a33;
 
+  /* Letter avatars (US-04): muted, low-saturation tones that sit with the neutral
+     theme. --text on each is checked for 4.5:1 in tokens.test.ts. */
+  --avatar-1: #3e4a5c;
+  --avatar-2: #3d5249;
+  --avatar-3: #5a4636;
+  --avatar-4: #4b4b3a;
+  --avatar-5: #3a5059;
+  --avatar-6: #553f47;
+  --avatar-7: #48484f;
+  --avatar-8: #524a3f;
+
+  /* Password preview (US-10): digits and symbols are tinted so it is easier to read. */
+  --pw-digit: #9fc3e6;
+  --pw-symbol: #e6c49f;
+
   /* Spacing scale */
   --space-1: 4px;
   --space-2: 8px;

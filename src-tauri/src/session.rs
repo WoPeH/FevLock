@@ -9,10 +9,15 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use fevlock_core::recovery::{self, FoundRecovery, RecoveryCase};
-use fevlock_core::{GroupInfo, KdfParams, SecretString, UnlockedVault, store};
+use fevlock_core::{
+    DeletedEntry, EntryDetail, EntrySummary, EntryUpdate, ExposeSecret, GroupInfo, KdfParams,
+    NewEntry, PasswordUpdate, SaveError, SecretString, UnlockedVault, View, store,
+};
 use serde::{Deserialize, Serialize};
 use time::format_description::well_known::Rfc3339;
+use uuid::Uuid;
 
+use crate::clipboard::{Clipboard, ClipboardGuard};
 use crate::config::{Config, RememberedVault};
 use crate::error::CommandError;
 
@@ -20,6 +25,9 @@ use crate::error::CommandError;
 pub const IDLE_LOCK_AFTER: Duration = Duration::from_secs(5 * 60);
 /// The master password minimum (US-01 AC 4).
 pub const MIN_MASTER_PASSWORD_CHARS: usize = fevlock_core::strength::MIN_MASTER_PASSWORD_CHARS;
+/// "Undo" works while the toast is visible (5 s, US-08 AC 2) plus a second of grace
+/// for a click that is already on its way.
+pub const UNDO_WINDOW: Duration = Duration::from_secs(6);
 
 pub struct Paths {
     pub config_file: PathBuf,
@@ -35,11 +43,39 @@ pub struct Session {
     open: Option<OpenVault>,
     last_activity: Instant,
     pending_recovery: Option<FoundRecovery>,
+    clipboard: ClipboardGuard,
 }
 
 struct OpenVault {
     vault: UnlockedVault,
     path: PathBuf,
+    /// Why the last save failed; `None` after a successful save (US-17).
+    problem: Option<SaveProblem>,
+    /// Deleted entries that can still be restored with "Undo" (US-08).
+    /// Dropping one makes the deletion final and wipes its data.
+    deleted: Vec<(DeletedEntry, Instant)>,
+}
+
+impl OpenVault {
+    fn new(path: PathBuf, vault: UnlockedVault) -> Self {
+        OpenVault {
+            vault,
+            path,
+            problem: None,
+            deleted: Vec::new(),
+        }
+    }
+
+    /// A normal save with the change check (TD-02). A failure is kept as the
+    /// problem shown in the banner; the data stays in memory (US-17 AC 1).
+    fn save(&mut self) {
+        let result = store::save(&self.path, &mut self.vault);
+        self.record(result);
+    }
+
+    fn record(&mut self, result: Result<(), SaveError>) {
+        self.problem = result.err().map(|e| SaveProblem::from(&e));
+    }
 }
 
 // ----- Data sent to the UI -------------------------------------------------------
@@ -73,6 +109,39 @@ pub enum SaveState {
     NotSaved,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum SaveProblemKind {
+    /// "The vault file was moved or deleted" → Save it here again / Save a copy as… (AC 5).
+    Missing,
+    /// "This vault was changed outside FevLock" → the conflict dialog (AC 6).
+    Conflict,
+    /// Disk full, no permission, locked, I/O error → Retry / Save a copy as… (AC 1).
+    Io,
+}
+
+/// Why the last save failed (US-17). `message` is the plain-language text to show.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SaveProblem {
+    pub kind: SaveProblemKind,
+    pub message: String,
+}
+
+impl From<&SaveError> for SaveProblem {
+    fn from(e: &SaveError) -> Self {
+        let kind = match e {
+            SaveError::Missing => SaveProblemKind::Missing,
+            SaveError::Conflict => SaveProblemKind::Conflict,
+            SaveError::Io { .. } => SaveProblemKind::Io,
+        };
+        SaveProblem {
+            kind,
+            message: e.to_string(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct VaultOverview {
@@ -81,6 +150,23 @@ pub struct VaultOverview {
     pub entry_count: usize,
     pub groups: Vec<GroupInfo>,
     pub save_state: SaveState,
+    pub save_problem: Option<SaveProblem>,
+}
+
+/// The answer to every change: the new overview (counts, save state) and, for
+/// "add", the new entry's id.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChangeResult {
+    pub overview: VaultOverview,
+    pub id: Option<Uuid>,
+}
+
+/// What the 1 s timer did, so the shell can tell the UI.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Tick {
+    pub locked: bool,
+    pub clipboard_released: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -113,6 +199,51 @@ pub enum RecoveryChoice {
     Restore,
     Discard,
     SaveAsCopy,
+}
+
+// ----- Data from the UI -------------------------------------------------------------
+
+/// The sidebar choice (US-04, US-12 AC 6, US-13 AC 3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum ViewArg {
+    All,
+    Favorites,
+    Group { id: Uuid },
+}
+
+impl From<ViewArg> for View {
+    fn from(v: ViewArg) -> Self {
+        match v {
+            ViewArg::All => View::All,
+            ViewArg::Favorites => View::Favorites,
+            ViewArg::Group { id } => View::Group(id),
+        }
+    }
+}
+
+/// The password field of the add/edit form (US-07, TD-03). No `Debug`: it can hold a
+/// password.
+#[derive(Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum PasswordInput {
+    /// The field was not touched: keep the stored password.
+    Unchanged,
+    /// A typed, generated or revealed-and-edited value; empty removes the password.
+    Set { value: String },
+}
+
+/// The add/edit form (US-05, US-07). No `Debug`: it holds secrets.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EntryInput {
+    /// `None`: the default group.
+    pub group_id: Option<Uuid>,
+    pub title: String,
+    pub username: String,
+    pub password: PasswordInput,
+    pub url: String,
+    pub notes: String,
 }
 
 // ----- Slow work, done without the session lock ------------------------------------
@@ -160,7 +291,7 @@ pub fn open_vault_file(
 // ----- Session --------------------------------------------------------------------
 
 impl Session {
-    pub fn new(paths: Paths, kdf: KdfParams) -> Self {
+    pub fn new(paths: Paths, kdf: KdfParams, clipboard: Box<dyn Clipboard>) -> Self {
         let config = Config::load(&paths.config_file);
         Session {
             paths,
@@ -170,6 +301,7 @@ impl Session {
             open: None,
             last_activity: Instant::now(),
             pending_recovery: None,
+            clipboard: ClipboardGuard::new(clipboard),
         }
     }
 
@@ -221,7 +353,7 @@ impl Session {
     /// Installs a vault that was just created and remembers it (US-01 AC 8).
     pub fn install_created(&mut self, path: PathBuf, vault: UnlockedVault) -> VaultOverview {
         self.remember(&path, &vault);
-        self.open = Some(OpenVault { vault, path });
+        self.open = Some(OpenVault::new(path, vault));
         self.pending_recovery = None;
         self.last_activity = Instant::now();
         self.overview().expect("vault was just installed")
@@ -251,7 +383,7 @@ impl Session {
                 .format(&Rfc3339)
                 .unwrap_or_default(),
         });
-        self.open = Some(OpenVault { vault, path });
+        self.open = Some(OpenVault::new(path, vault));
         self.last_activity = Instant::now();
         UnlockResult {
             overview: self.overview().expect("vault was just installed"),
@@ -275,9 +407,9 @@ impl Session {
             RecoveryChoice::Discard => {}
             RecoveryChoice::Restore => {
                 // For "Restore anyway" too: the vault was opened from the current file,
-                // so a normal save replaces it.
+                // so a normal save replaces it. If it fails, the banner shows why.
                 open.vault.restore(found.version);
-                store::save(&open.path, &mut open.vault)?;
+                open.save();
             }
             RecoveryChoice::SaveAsCopy => {
                 let copy = copy_path.ok_or_else(|| CommandError::internal("no copy path"))?;
@@ -342,14 +474,260 @@ impl Session {
             } else {
                 SaveState::Saved
             },
+            save_problem: open.problem.clone(),
         })
     }
 
-    /// Drops the vault: the key and all decrypted data are wiped (US-03 AC 4).
+    /// Drops the vault: the key and all decrypted data are wiped (US-03 AC 4), pending
+    /// "Undo"s become final (US-08 AC 4) and a copied value is cleared (US-03 AC 5).
     /// Returns `true` if a vault was open.
     pub fn lock(&mut self) -> bool {
         self.pending_recovery = None;
+        self.clipboard.release();
         self.open.take().is_some()
+    }
+
+    /// Lock or close asked for by the user (US-17 AC 3): with unsaved changes it asks
+    /// first, unless `force` ("Lock anyway" / "Close anyway").
+    pub fn request_lock(&mut self, force: bool) -> Result<bool, CommandError> {
+        if !force && self.has_unsaved_changes() {
+            return Err(CommandError::unsaved_changes());
+        }
+        Ok(self.lock())
+    }
+
+    pub fn has_unsaved_changes(&self) -> bool {
+        self.open.as_ref().is_some_and(|o| o.vault.is_dirty())
+    }
+
+    /// Auto-lock with unsaved changes (US-17 AC 4): one more save; if that fails, an
+    /// encrypted recovery copy, then lock.
+    fn auto_lock(&mut self) -> bool {
+        if let Some(open) = self.open.as_mut()
+            && open.vault.is_dirty()
+        {
+            open.save();
+            if open.vault.is_dirty()
+                && let Err(e) = recovery::write_recovery(&self.paths.app_data_dir, &mut open.vault)
+            {
+                eprintln!("could not write the recovery copy: {e}");
+            }
+        }
+        self.lock()
+    }
+
+    /// Runs every second (lib.rs): ends "Undo" windows, clears the clipboard after
+    /// 30 s and auto-locks after the idle time.
+    pub fn tick(&mut self, now: Instant) -> Tick {
+        let mut tick = Tick::default();
+        if let Some(open) = self.open.as_mut() {
+            open.deleted
+                .retain(|(_, at)| now.saturating_duration_since(*at) <= UNDO_WINDOW);
+        }
+        if self.clipboard.expired(now) {
+            tick.clipboard_released = self.clipboard.release();
+        }
+        if self.idle_expired(now) {
+            tick.locked = self.auto_lock();
+        }
+        tick
+    }
+
+    // ----- Entries (US-04 to US-08) ------------------------------------------------
+
+    pub fn list_entries(&self, view: View) -> Result<Vec<EntrySummary>, CommandError> {
+        Ok(self.open_ref()?.vault.summaries(view))
+    }
+
+    pub fn entry_detail(&self, id: Uuid) -> Result<EntryDetail, CommandError> {
+        Ok(self.open_ref()?.vault.detail(id)?)
+    }
+
+    /// Only when the user clicks the eye (US-06 AC 4, US-07 AC 4; TD-03).
+    pub fn reveal_password(&self, id: Uuid) -> Result<String, CommandError> {
+        let password = self.open_ref()?.vault.reveal_password(id)?;
+        Ok(password.expose_secret().to_owned())
+    }
+
+    pub fn add_entry(&mut self, input: EntryInput) -> Result<ChangeResult, CommandError> {
+        let new = NewEntry {
+            group_id: input.group_id,
+            title: input.title,
+            username: input.username,
+            password: match input.password {
+                PasswordInput::Set { value } if !value.is_empty() => {
+                    Some(SecretString::from(value))
+                }
+                _ => None,
+            },
+            url: input.url,
+            notes: input.notes,
+        };
+        self.change(|open| open.vault.add_entry(new).map(Some))
+    }
+
+    /// Writes the file only if something changed (US-07 AC 8).
+    pub fn update_entry(
+        &mut self,
+        id: Uuid,
+        input: EntryInput,
+    ) -> Result<ChangeResult, CommandError> {
+        self.change(|open| {
+            let update = EntryUpdate {
+                group_id: input
+                    .group_id
+                    .unwrap_or_else(|| open.vault.default_group_id()),
+                title: input.title,
+                username: input.username,
+                password: match input.password {
+                    PasswordInput::Unchanged => PasswordUpdate::Unchanged,
+                    PasswordInput::Set { value } => PasswordUpdate::Set(SecretString::from(value)),
+                },
+                url: input.url,
+                notes: input.notes,
+            };
+            open.vault.update_entry(id, update).map(|_| None)
+        })
+    }
+
+    pub fn delete_entry(&mut self, id: Uuid, now: Instant) -> Result<ChangeResult, CommandError> {
+        self.change(|open| {
+            let deleted = open.vault.delete_entry(id)?;
+            open.deleted.push((deleted, now));
+            Ok(None)
+        })
+    }
+
+    /// "Undo" in the toast (US-08 AC 3): the entry comes back with all its fields.
+    pub fn undo_delete(&mut self, id: Uuid, now: Instant) -> Result<ChangeResult, CommandError> {
+        self.change(|open| {
+            let index = open
+                .deleted
+                .iter()
+                .position(|(d, at)| {
+                    d.id() == id && now.saturating_duration_since(*at) <= UNDO_WINDOW
+                })
+                .ok_or(fevlock_core::VaultError::EntryNotFound)?;
+            let (deleted, _) = open.deleted.remove(index);
+            open.vault.restore_entry(deleted);
+            Ok(Some(id))
+        })
+    }
+
+    /// Applies a change and saves the whole vault if anything is unsaved, which also
+    /// retries an earlier failed save (US-17 AC 2).
+    fn change(
+        &mut self,
+        apply: impl FnOnce(&mut OpenVault) -> Result<Option<Uuid>, fevlock_core::VaultError>,
+    ) -> Result<ChangeResult, CommandError> {
+        let open = self.open.as_mut().ok_or_else(CommandError::no_vault_open)?;
+        let id = apply(open)?;
+        if open.vault.is_dirty() {
+            open.save();
+        }
+        Ok(ChangeResult {
+            overview: self.overview()?,
+            id,
+        })
+    }
+
+    // ----- Clipboard (US-09) --------------------------------------------------------
+
+    pub fn copy_username(&mut self, id: Uuid, now: Instant) -> Result<(), CommandError> {
+        let value = self.open_ref()?.vault.username_for_copy(id)?;
+        self.copy(value, now)
+    }
+
+    pub fn copy_password(&mut self, id: Uuid, now: Instant) -> Result<(), CommandError> {
+        let value = self.open_ref()?.vault.password_for_copy(id)?;
+        self.copy(value, now)
+    }
+
+    fn copy(&mut self, value: SecretString, now: Instant) -> Result<(), CommandError> {
+        if value.expose_secret().is_empty() {
+            return Err(CommandError::nothing_to_copy());
+        }
+        self.clipboard
+            .copy(value, now)
+            .map_err(CommandError::clipboard_failed)
+    }
+
+    /// The stored website of an entry, for opening in the browser (US-06 AC 5).
+    pub fn entry_url(&self, id: Uuid) -> Result<String, CommandError> {
+        Ok(self.open_ref()?.vault.detail(id)?.url)
+    }
+
+    // ----- Save problems (US-17) ----------------------------------------------------
+
+    /// "Retry" in the banner.
+    pub fn retry_save(&mut self) -> Result<VaultOverview, CommandError> {
+        let open = self.open.as_mut().ok_or_else(CommandError::no_vault_open)?;
+        open.save();
+        self.overview()
+    }
+
+    /// "Save it here again" (AC 5) and "Overwrite with my version" (AC 6): writes
+    /// without the change check.
+    pub fn force_save(&mut self) -> Result<VaultOverview, CommandError> {
+        let open = self.open.as_mut().ok_or_else(CommandError::no_vault_open)?;
+        let result = store::save_new(&open.path, &mut open.vault);
+        open.record(result);
+        self.overview()
+    }
+
+    /// "Save a copy as…" / "Save my version as a copy" (AC 1, AC 6): the copy gets a
+    /// new vault id, and the app continues with it as the remembered vault.
+    pub fn save_copy_as(&mut self, dest: PathBuf) -> Result<VaultOverview, CommandError> {
+        let open = self.open.as_mut().ok_or_else(CommandError::no_vault_open)?;
+        store::save_copy_as(&dest, &mut open.vault)?;
+        open.path = dest;
+        open.problem = None;
+        let (path, id, name) = (
+            open.path.clone(),
+            open.vault.vault_id(),
+            open.vault.name().to_owned(),
+        );
+        self.remember_parts(&path, id, name);
+        self.overview()
+    }
+
+    /// The vault file was changed outside FevLock while there are no unsaved changes
+    /// (US-17 AC 7, AC 8): its header nonce is not the one FevLock last read or wrote.
+    pub fn external_change(&self) -> bool {
+        let Some(open) = self.open.as_ref() else {
+            return false;
+        };
+        if open.vault.is_dirty() {
+            return false;
+        }
+        match store::read_header(&open.path) {
+            Ok(Some(Ok(header))) => header.nonce != *open.vault.last_nonce(),
+            // Replaced by something that is not a vault: "Reload" will lock.
+            Ok(Some(Err(_))) => true,
+            // Missing or unreadable: reported by the next save instead.
+            Ok(None) | Err(_) => false,
+        }
+    }
+
+    /// "Reload" (US-17 AC 7): decrypts the new file with the current key. If that
+    /// fails, the vault locks and `None` is returned.
+    pub fn reload(&mut self) -> Result<Option<VaultOverview>, CommandError> {
+        let open = self.open.as_mut().ok_or_else(CommandError::no_vault_open)?;
+        let version = fs::read(&open.path)
+            .ok()
+            .and_then(|bytes| fevlock_core::open_with_key(&bytes, &open.vault).ok());
+        match version {
+            Some(version) => {
+                open.vault.reload(version);
+                open.problem = None;
+                open.deleted.clear();
+                Ok(Some(self.overview()?))
+            }
+            None => {
+                self.lock();
+                Ok(None)
+            }
+        }
     }
 
     /// Any keyboard, mouse or touch input (US-03 AC 2).
@@ -366,6 +744,10 @@ impl Session {
             // The app works without a config; the vault is just not remembered.
             eprintln!("could not save config: {e}");
         }
+    }
+
+    fn open_ref(&self) -> Result<&OpenVault, CommandError> {
+        self.open.as_ref().ok_or_else(CommandError::no_vault_open)
     }
 
     fn open_name(&self) -> String {
@@ -398,8 +780,8 @@ pub fn file_name(path: &Path) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::clipboard::{CLEAR_AFTER, FakeClipboard};
     use crate::error::ErrorCode;
-    use fevlock_core::NewEntry;
     use tempfile::TempDir;
 
     const MASTER: &str = "master password";
@@ -409,13 +791,65 @@ mod tests {
     }
 
     fn session(dir: &TempDir) -> Session {
-        Session::new(
+        session_with_clipboard(dir).0
+    }
+
+    fn session_with_clipboard(dir: &TempDir) -> (Session, FakeClipboard) {
+        let clipboard = FakeClipboard::default();
+        let session = Session::new(
             Paths {
                 config_file: dir.path().join("config").join("config.json"),
                 app_data_dir: dir.path().join("data"),
             },
             KdfParams::MINIMUM,
-        )
+            Box::new(clipboard.clone()),
+        );
+        (session, clipboard)
+    }
+
+    fn set(value: &str) -> PasswordInput {
+        PasswordInput::Set {
+            value: value.into(),
+        }
+    }
+
+    fn input(title: &str, password: PasswordInput) -> EntryInput {
+        EntryInput {
+            group_id: None,
+            title: title.into(),
+            username: "me@mail.com".into(),
+            password,
+            url: "https://github.com/login".into(),
+            notes: String::new(),
+        }
+    }
+
+    fn add(s: &mut Session, title: &str) -> Uuid {
+        s.add_entry(input(title, set("hunter2")))
+            .unwrap()
+            .id
+            .unwrap()
+    }
+
+    fn nonce_on_disk(path: &Path) -> [u8; 24] {
+        store::read_header(path).unwrap().unwrap().unwrap().nonce
+    }
+
+    /// Another program (or device) saves a new version of the vault file.
+    fn change_outside(path: &Path, title: &str) {
+        let mut other = open_vault_file(path, &pw(MASTER)).unwrap();
+        other
+            .add_entry(NewEntry {
+                title: title.into(),
+                ..NewEntry::default()
+            })
+            .unwrap();
+        store::save(path, &mut other).unwrap();
+    }
+
+    fn reopen(s: &mut Session) -> UnlockResult {
+        s.lock();
+        unlock(s).unwrap()
     }
 
     fn create(s: &mut Session, dir: &TempDir, name: &str) -> PathBuf {
@@ -664,5 +1098,447 @@ mod tests {
         assert!(matches!(state, StartupState::Unlock { .. }));
         let result = unlock(&mut s).unwrap();
         assert_eq!(result.overview.entry_count, 1);
+    }
+
+    // ----- Entries ---------------------------------------------------------------
+
+    #[test]
+    fn add_view_and_reveal() {
+        let dir = TempDir::new().unwrap();
+        let mut s = session(&dir);
+        create(&mut s, &dir, "V");
+        assert_eq!(
+            s.add_entry(input("  ", set("x"))).unwrap_err().code,
+            ErrorCode::TitleRequired
+        );
+
+        let result = s.add_entry(input("GitHub", set("hunter2"))).unwrap();
+        let id = result.id.unwrap();
+        assert_eq!(result.overview.entry_count, 1);
+        assert_eq!(result.overview.save_state, SaveState::Saved);
+        assert_eq!(result.overview.save_problem, None);
+
+        let list = s.list_entries(View::All).unwrap();
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].domain, "github.com");
+        let detail = s.entry_detail(id).unwrap();
+        assert!(detail.has_password);
+        assert_eq!(s.reveal_password(id).unwrap(), "hunter2");
+        let json = serde_json::to_string(&s.list_entries(View::All).unwrap()).unwrap();
+        assert!(
+            !json.contains("hunter2"),
+            "no password in list data (TD-03)"
+        );
+
+        // Saved to disk at once (US-05 AC 4).
+        let again = reopen(&mut s);
+        assert_eq!(again.overview.entry_count, 1);
+        assert_eq!(s.reveal_password(id).unwrap(), "hunter2");
+    }
+
+    #[test]
+    fn add_without_password() {
+        let dir = TempDir::new().unwrap();
+        let mut s = session(&dir);
+        create(&mut s, &dir, "V");
+        let id = s
+            .add_entry(input("Note only", PasswordInput::Unchanged))
+            .unwrap()
+            .id
+            .unwrap();
+        assert!(!s.entry_detail(id).unwrap().has_password);
+        let id = s.add_entry(input("Empty", set(""))).unwrap().id.unwrap();
+        assert!(!s.entry_detail(id).unwrap().has_password);
+    }
+
+    #[test]
+    fn edit_keeps_or_replaces_the_password() {
+        let dir = TempDir::new().unwrap();
+        let mut s = session(&dir);
+        create(&mut s, &dir, "V");
+        let id = add(&mut s, "GitHub");
+
+        s.update_entry(id, input("GitHub (work)", PasswordInput::Unchanged))
+            .unwrap();
+        assert_eq!(s.reveal_password(id).unwrap(), "hunter2", "US-07 AC 5");
+        s.update_entry(id, input("GitHub (work)", set("new one")))
+            .unwrap();
+        assert_eq!(s.reveal_password(id).unwrap(), "new one", "US-07 AC 3");
+        s.update_entry(id, input("GitHub (work)", set(""))).unwrap();
+        assert!(!s.entry_detail(id).unwrap().has_password, "US-07 AC 6");
+
+        reopen(&mut s);
+        assert_eq!(s.entry_detail(id).unwrap().summary.title, "GitHub (work)");
+        assert_eq!(
+            s.update_entry(Uuid::new_v4(), input("x", PasswordInput::Unchanged))
+                .unwrap_err()
+                .code,
+            ErrorCode::EntryNotFound
+        );
+    }
+
+    #[test]
+    fn edit_without_changes_does_not_write() {
+        let dir = TempDir::new().unwrap();
+        let mut s = session(&dir);
+        let path = create(&mut s, &dir, "V");
+        let id = add(&mut s, "GitHub");
+        let before = nonce_on_disk(&path);
+        let result = s
+            .update_entry(id, input("GitHub", PasswordInput::Unchanged))
+            .unwrap();
+        assert_eq!(result.overview.save_state, SaveState::Saved);
+        s.update_entry(id, input("GitHub", set("hunter2"))).unwrap();
+        assert_eq!(nonce_on_disk(&path), before, "US-07 AC 8");
+    }
+
+    #[test]
+    fn delete_and_undo() {
+        let dir = TempDir::new().unwrap();
+        let mut s = session(&dir);
+        create(&mut s, &dir, "V");
+        let id = add(&mut s, "GitHub");
+        let created = s.entry_detail(id).unwrap().created;
+        let t0 = Instant::now();
+
+        let result = s.delete_entry(id, t0).unwrap();
+        assert_eq!(result.overview.entry_count, 0);
+        assert_eq!(reopen(&mut s).overview.entry_count, 0, "saved at once");
+        assert_eq!(
+            s.undo_delete(id, t0).unwrap_err().code,
+            ErrorCode::EntryNotFound,
+            "locking made the deletion final (US-08 AC 4)"
+        );
+
+        let id = add(&mut s, "GitHub");
+        let created_2 = s.entry_detail(id).unwrap().created;
+        assert_ne!(created, created_2);
+        s.delete_entry(id, t0).unwrap();
+        let result = s.undo_delete(id, t0 + Duration::from_secs(5)).unwrap();
+        assert_eq!(result.id, Some(id));
+        assert_eq!(result.overview.entry_count, 1);
+        assert_eq!(
+            s.entry_detail(id).unwrap().created,
+            created_2,
+            "original times"
+        );
+        assert_eq!(s.reveal_password(id).unwrap(), "hunter2", "all fields");
+        assert_eq!(reopen(&mut s).overview.entry_count, 1, "saved after undo");
+    }
+
+    #[test]
+    fn undo_ends_after_the_window() {
+        let dir = TempDir::new().unwrap();
+        let mut s = session(&dir);
+        create(&mut s, &dir, "V");
+        let t0 = Instant::now();
+        let a = add(&mut s, "A");
+        let b = add(&mut s, "B");
+        s.delete_entry(a, t0).unwrap();
+        s.delete_entry(b, t0).unwrap();
+        assert_eq!(
+            s.undo_delete(a, t0 + UNDO_WINDOW + Duration::from_millis(1))
+                .unwrap_err()
+                .code,
+            ErrorCode::EntryNotFound
+        );
+        s.tick(t0 + UNDO_WINDOW + Duration::from_secs(1));
+        assert!(
+            s.undo_delete(b, t0).is_err(),
+            "the tick dropped it for good"
+        );
+    }
+
+    #[test]
+    fn group_views() {
+        let dir = TempDir::new().unwrap();
+        let mut s = session(&dir);
+        create(&mut s, &dir, "V");
+        add(&mut s, "A");
+        let general = s.overview().unwrap().groups[0].id;
+        assert_eq!(s.list_entries(View::Group(general)).unwrap().len(), 1);
+        assert_eq!(s.list_entries(View::Favorites).unwrap().len(), 0);
+        let mut bad = input("B", PasswordInput::Unchanged);
+        bad.group_id = Some(Uuid::new_v4());
+        assert_eq!(s.add_entry(bad).unwrap_err().code, ErrorCode::GroupNotFound);
+    }
+
+    // ----- Save problems (US-17) -----------------------------------------------------
+
+    #[test]
+    fn missing_file_is_not_created_silently() {
+        let dir = TempDir::new().unwrap();
+        let mut s = session(&dir);
+        let path = create(&mut s, &dir, "V");
+        fs::remove_file(&path).unwrap();
+
+        let result = s.add_entry(input("A", set("x"))).unwrap();
+        assert_eq!(
+            result.overview.entry_count, 1,
+            "the change stays in the app"
+        );
+        assert_eq!(result.overview.save_state, SaveState::NotSaved);
+        let problem = result.overview.save_problem.unwrap();
+        assert_eq!(problem.kind, SaveProblemKind::Missing);
+        assert_eq!(problem.message, "The vault file was moved or deleted");
+        assert!(!path.exists(), "US-17 AC 5");
+
+        // Another change tries again (AC 2) and fails the same way.
+        let again = s.add_entry(input("B", set("y"))).unwrap();
+        assert_eq!(again.overview.save_state, SaveState::NotSaved);
+
+        // "Save it here again".
+        let saved = s.force_save().unwrap();
+        assert_eq!(saved.save_state, SaveState::Saved);
+        assert_eq!(saved.save_problem, None);
+        assert_eq!(reopen(&mut s).overview.entry_count, 2);
+    }
+
+    #[test]
+    fn conflict_then_overwrite() {
+        let dir = TempDir::new().unwrap();
+        let mut s = session(&dir);
+        let path = create(&mut s, &dir, "V");
+        change_outside(&path, "From another device");
+
+        let result = s.add_entry(input("Mine", set("x"))).unwrap();
+        let problem = result.overview.save_problem.unwrap();
+        assert_eq!(problem.kind, SaveProblemKind::Conflict);
+        assert_eq!(problem.message, "This vault was changed outside FevLock");
+        assert_eq!(
+            s.retry_save().unwrap().save_state,
+            SaveState::NotSaved,
+            "Retry keeps refusing to overwrite"
+        );
+
+        // "Overwrite with my version": the other change is lost.
+        assert_eq!(s.force_save().unwrap().save_state, SaveState::Saved);
+        let titles: Vec<String> = s
+            .list_entries(View::All)
+            .unwrap()
+            .into_iter()
+            .map(|e| e.title)
+            .collect();
+        assert_eq!(titles, ["Mine"]);
+        assert_eq!(reopen(&mut s).overview.entry_count, 1);
+    }
+
+    #[test]
+    fn conflict_then_save_as_copy() {
+        let dir = TempDir::new().unwrap();
+        let mut s = session(&dir);
+        let path = create(&mut s, &dir, "V");
+        change_outside(&path, "From another device");
+        s.add_entry(input("Mine", set("x"))).unwrap();
+
+        let copy = dir.path().join("mine.fevlock");
+        let overview = s.save_copy_as(copy.clone()).unwrap();
+        assert_eq!(overview.file_name, "mine.fevlock");
+        assert_eq!(overview.save_state, SaveState::Saved);
+        assert_eq!(s.config.vault.as_ref().unwrap().path, copy);
+
+        // The app continues with the copy: the next change saves there.
+        s.add_entry(input("Later", set("y"))).unwrap();
+        assert_eq!(reopen(&mut s).overview.entry_count, 2);
+        // The original keeps the other device's version.
+        let other = open_vault_file(&path, &pw(MASTER)).unwrap();
+        assert_eq!(other.entry_count(), 1);
+        assert_ne!(other.vault_id(), s.config.vault.as_ref().unwrap().vault_id);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn write_error_then_retry() {
+        let dir = TempDir::new().unwrap();
+        let mut s = session(&dir);
+        let path = create(&mut s, &dir, "V");
+        let set_readonly = |on: bool| {
+            let mut perms = fs::metadata(&path).unwrap().permissions();
+            perms.set_readonly(on);
+            fs::set_permissions(&path, perms).unwrap();
+        };
+        set_readonly(true);
+        let result = s.add_entry(input("A", set("x"))).unwrap();
+        let problem = result.overview.save_problem.unwrap();
+        assert_eq!(problem.kind, SaveProblemKind::Io);
+        assert_eq!(
+            problem.message,
+            "The vault could not be saved: FevLock has no permission to write there"
+        );
+        set_readonly(false);
+        let retried = s.retry_save().unwrap();
+        assert_eq!(retried.save_state, SaveState::Saved);
+        assert_eq!(retried.save_problem, None);
+    }
+
+    #[test]
+    fn lock_with_unsaved_changes_asks_first() {
+        let dir = TempDir::new().unwrap();
+        let mut s = session(&dir);
+        let path = create(&mut s, &dir, "V");
+        assert!(!s.has_unsaved_changes());
+        fs::remove_file(&path).unwrap();
+        s.add_entry(input("A", set("x"))).unwrap();
+        assert!(s.has_unsaved_changes());
+        assert_eq!(
+            s.request_lock(false).unwrap_err().code,
+            ErrorCode::UnsavedChanges
+        );
+        assert!(s.is_open());
+        assert!(s.request_lock(true).unwrap(), "Lock anyway");
+        assert!(!s.is_open());
+    }
+
+    #[test]
+    fn auto_lock_with_unsaved_changes_writes_a_recovery_copy() {
+        let dir = TempDir::new().unwrap();
+        let mut s = session(&dir);
+        let path = create(&mut s, &dir, "V");
+        change_outside(&path, "From another device");
+        s.add_entry(input("Mine", set("x"))).unwrap();
+        assert!(s.has_unsaved_changes());
+
+        let tick = s.tick(Instant::now() + IDLE_LOCK_AFTER + Duration::from_secs(1));
+        assert!(tick.locked);
+        assert!(!s.is_open());
+
+        // The next unlock offers the copy (US-02 AC 11); the file changed since.
+        let result = unlock(&mut s).unwrap();
+        assert_eq!(result.recovery.unwrap().kind, RecoveryKind::Diverged);
+        let overview = s.resolve_recovery(RecoveryChoice::Restore, None).unwrap();
+        let titles: Vec<String> = s
+            .list_entries(View::All)
+            .unwrap()
+            .into_iter()
+            .map(|e| e.title)
+            .collect();
+        assert_eq!(titles, ["Mine"]);
+        assert_eq!(overview.save_state, SaveState::Saved, "Restore anyway");
+    }
+
+    #[test]
+    fn auto_lock_saves_if_it_can() {
+        let dir = TempDir::new().unwrap();
+        let mut s = session(&dir);
+        let path = create(&mut s, &dir, "V");
+        // A failed save whose cause went away before the auto-lock.
+        let backup = dir.path().join("away.fevlock");
+        fs::rename(&path, &backup).unwrap();
+        s.add_entry(input("A", set("x"))).unwrap();
+        fs::rename(&backup, &path).unwrap();
+        assert!(
+            s.tick(Instant::now() + IDLE_LOCK_AFTER + Duration::from_secs(1))
+                .locked
+        );
+        let result = unlock(&mut s).unwrap();
+        assert_eq!(result.overview.entry_count, 1);
+        assert_eq!(result.recovery, None, "saved, so no recovery copy");
+    }
+
+    #[test]
+    fn external_change_and_reload() {
+        let dir = TempDir::new().unwrap();
+        let mut s = session(&dir);
+        let path = create(&mut s, &dir, "V");
+        assert!(!s.external_change());
+        change_outside(&path, "From another device");
+        assert!(s.external_change());
+
+        let overview = s.reload().unwrap().unwrap();
+        assert_eq!(overview.entry_count, 1);
+        assert!(!s.external_change());
+        // Later changes save normally on top of the reloaded version.
+        let result = s.add_entry(input("Mine", set("x"))).unwrap();
+        assert_eq!(result.overview.save_state, SaveState::Saved);
+        assert_eq!(reopen(&mut s).overview.entry_count, 2);
+    }
+
+    #[test]
+    fn no_external_change_banner_with_unsaved_changes() {
+        let dir = TempDir::new().unwrap();
+        let mut s = session(&dir);
+        let path = create(&mut s, &dir, "V");
+        change_outside(&path, "From another device");
+        s.add_entry(input("Mine", set("x"))).unwrap();
+        assert!(
+            !s.external_change(),
+            "the conflict dialog handles it (US-17 AC 6, AC 7)"
+        );
+    }
+
+    #[test]
+    fn reload_that_fails_locks() {
+        let dir = TempDir::new().unwrap();
+        let mut s = session(&dir);
+        let path = create(&mut s, &dir, "V");
+        fs::write(&path, b"not a vault any more").unwrap();
+        assert!(s.external_change());
+        assert_eq!(s.reload().unwrap(), None);
+        assert!(!s.is_open());
+    }
+
+    // ----- Clipboard (US-09) ----------------------------------------------------------
+
+    #[test]
+    fn copy_and_clear_after_30_seconds() {
+        let dir = TempDir::new().unwrap();
+        let (mut s, clipboard) = session_with_clipboard(&dir);
+        create(&mut s, &dir, "V");
+        let id = add(&mut s, "GitHub");
+        let t0 = Instant::now();
+
+        s.copy_username(id, t0).unwrap();
+        assert_eq!(clipboard.content().as_deref(), Some("me@mail.com"));
+        s.copy_password(id, t0).unwrap();
+        assert_eq!(clipboard.content().as_deref(), Some("hunter2"));
+        assert!(
+            !s.tick(t0 + CLEAR_AFTER - Duration::from_secs(1))
+                .clipboard_released
+        );
+        assert!(s.tick(t0 + CLEAR_AFTER).clipboard_released);
+        assert_eq!(clipboard.content(), None);
+    }
+
+    #[test]
+    fn something_copied_later_is_left_alone() {
+        let dir = TempDir::new().unwrap();
+        let (mut s, clipboard) = session_with_clipboard(&dir);
+        create(&mut s, &dir, "V");
+        let id = add(&mut s, "GitHub");
+        let t0 = Instant::now();
+        s.copy_password(id, t0).unwrap();
+        clipboard.user_copies("something else");
+        s.tick(t0 + CLEAR_AFTER);
+        assert_eq!(clipboard.content().as_deref(), Some("something else"));
+    }
+
+    #[test]
+    fn lock_clears_the_clipboard() {
+        let dir = TempDir::new().unwrap();
+        let (mut s, clipboard) = session_with_clipboard(&dir);
+        create(&mut s, &dir, "V");
+        let id = add(&mut s, "GitHub");
+        s.copy_password(id, Instant::now()).unwrap();
+        s.lock();
+        assert_eq!(clipboard.content(), None, "US-03 AC 5");
+    }
+
+    #[test]
+    fn nothing_to_copy() {
+        let dir = TempDir::new().unwrap();
+        let (mut s, clipboard) = session_with_clipboard(&dir);
+        create(&mut s, &dir, "V");
+        let mut empty = input("Empty", PasswordInput::Unchanged);
+        empty.username = String::new();
+        let id = s.add_entry(empty).unwrap().id.unwrap();
+        clipboard.user_copies("mine");
+        for result in [
+            s.copy_username(id, Instant::now()),
+            s.copy_password(id, Instant::now()),
+        ] {
+            assert_eq!(result.unwrap_err().code, ErrorCode::NothingToCopy);
+        }
+        assert_eq!(clipboard.content().as_deref(), Some("mine"));
+        assert_eq!(s.entry_url(id).unwrap(), "https://github.com/login");
     }
 }

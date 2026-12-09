@@ -93,7 +93,7 @@ describe('Main view and locking (US-03)', () => {
     expect(screen.getByTestId('statusbar-file')).toHaveTextContent('Personal.fevlock');
     expect(screen.getByTestId('statusbar-count')).toHaveTextContent('0 entries');
     expect(screen.getByTestId('statusbar-save-state')).toHaveTextContent('✓ Saved');
-    expect(screen.getByTestId('list-empty')).toHaveTextContent('No entries yet');
+    expect(await screen.findByTestId('list-empty')).toHaveTextContent('No entries yet');
     expect(screen.getAllByTestId('sidebar-group').map((g) => g.textContent?.trim())).toEqual(['General 0']);
   });
 
@@ -148,5 +148,36 @@ describe('Main view and locking (US-03)', () => {
     expect(screen.getByTestId('recovery-dialog')).toBeVisible();
     expect(screen.getByTestId('recovery-discard')).toBeVisible();
     expect(screen.getByTestId('recovery-restore')).toHaveTextContent('Restore anyway');
+  });
+
+  it('asks before locking with unsaved changes (US-17 AC 3)', async () => {
+    let forced: unknown[] = [];
+    const { user } = setup(UNLOCK, {
+      unlock_vault: () => unlocked,
+      lock_vault: ({ force }) => {
+        forced.push(force);
+        return force ? undefined : Promise.reject({ code: 'UnsavedChanges', message: "Your changes aren't saved" });
+      },
+    });
+    await unlockWith(user);
+    await user.click(screen.getByTestId('sidebar-lock'));
+    expect(await screen.findByTestId('unsaved-dialog')).toHaveTextContent("Your changes aren't saved");
+    await user.click(screen.getByTestId('unsaved-cancel'));
+    expect(screen.getByTestId('screen-main')).toBeVisible();
+
+    await user.click(screen.getByTestId('sidebar-lock'));
+    await user.click(await screen.findByTestId('unsaved-anyway'));
+    expect(await screen.findByTestId('screen-unlock')).toBeVisible();
+    expect(forced).toEqual([false, false, true]);
+    forced = [];
+  });
+
+  it('asks when the window is closed with unsaved changes (US-17 AC 3)', async () => {
+    const { calls, user } = setup(UNLOCK, { unlock_vault: () => unlocked });
+    await unlockWith(user);
+    await emit('close-blocked');
+    expect(await screen.findByTestId('unsaved-anyway')).toHaveTextContent('Close anyway');
+    await user.click(screen.getByTestId('unsaved-anyway'));
+    await waitFor(() => expect(calls.some((c) => c.cmd === 'close_app')).toBe(true));
   });
 });

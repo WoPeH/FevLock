@@ -7,13 +7,18 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::Instant;
 
-use fevlock_core::{SecretString, StrengthReport};
-use serde::Serialize;
+use fevlock_core::{EntryDetail, EntrySummary, GeneratorOptions, SecretString, StrengthReport};
+use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, Runtime, State};
 use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_opener::OpenerExt;
+use uuid::Uuid;
 
 use crate::error::CommandError;
-use crate::session::{self, RecoveryChoice, Session, StartupState, UnlockResult, VaultOverview};
+use crate::session::{
+    self, ChangeResult, EntryInput, RecoveryChoice, Session, StartupState, UnlockResult,
+    VaultOverview, ViewArg,
+};
 
 pub struct AppState(pub Mutex<Session>);
 
@@ -27,12 +32,18 @@ impl AppState {
 }
 
 pub const VAULT_LOCKED_EVENT: &str = "vault-locked";
+/// The window was asked to close with unsaved changes (US-17 AC 3); the UI asks.
+pub const CLOSE_BLOCKED_EVENT: &str = "close-blocked";
+/// A copied value was released after 30 s (US-09): the toast can go.
+pub const CLIPBOARD_CLEARED_EVENT: &str = "clipboard-cleared";
 
 #[derive(Debug, Clone, Copy, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum LockReason {
     Manual,
     Idle,
+    /// "Reload" could not read the changed file (US-17 AC 7).
+    External,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -50,6 +61,20 @@ async fn blocking<T: Send + 'static>(
     tauri::async_runtime::spawn_blocking(work)
         .await
         .map_err(CommandError::internal)
+}
+
+/// Runs `work` with the session on a blocking thread: for anything that writes the
+/// vault file or touches the clipboard, so the main thread never waits on the disk.
+async fn with_session<R: Runtime, T: Send + 'static>(
+    app: AppHandle<R>,
+    work: impl FnOnce(&mut Session) -> Result<T, CommandError> + Send + 'static,
+) -> Result<T, CommandError> {
+    blocking(move || {
+        let state = app.state::<AppState>();
+        let mut session = state.lock();
+        work(&mut session)
+    })
+    .await?
 }
 
 // ----- Startup -----------------------------------------------------------------
@@ -184,10 +209,26 @@ pub fn vault_overview(state: State<'_, AppState>) -> Result<VaultOverview, Comma
     state.lock().overview()
 }
 
+/// Lock (US-03 AC 1). With unsaved changes and `force: false` it returns
+/// `UnsavedChanges`, and the UI asks first (US-17 AC 3).
 #[tauri::command]
-pub fn lock_vault<R: Runtime>(app: AppHandle<R>, state: State<'_, AppState>) {
-    if state.lock().lock() {
+pub fn lock_vault<R: Runtime>(
+    app: AppHandle<R>,
+    state: State<'_, AppState>,
+    force: bool,
+) -> Result<(), CommandError> {
+    if state.lock().request_lock(force)? {
         emit_locked(&app, LockReason::Manual);
+    }
+    Ok(())
+}
+
+/// "Close anyway" after `close-blocked` (US-17 AC 3).
+#[tauri::command]
+pub fn close_app<R: Runtime>(app: AppHandle<R>, state: State<'_, AppState>) {
+    state.lock().lock();
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.close();
     }
 }
 
@@ -196,7 +237,180 @@ pub fn activity(state: State<'_, AppState>) {
     state.lock().touch(Instant::now());
 }
 
+// ----- Entries (US-04 to US-08) ----------------------------------------------------
+
+#[tauri::command]
+pub fn list_entries(
+    state: State<'_, AppState>,
+    view: ViewArg,
+) -> Result<Vec<EntrySummary>, CommandError> {
+    state.lock().list_entries(view.into())
+}
+
+#[tauri::command]
+pub fn entry_detail(state: State<'_, AppState>, id: Uuid) -> Result<EntryDetail, CommandError> {
+    state.lock().entry_detail(id)
+}
+
+#[tauri::command]
+pub fn reveal_password(state: State<'_, AppState>, id: Uuid) -> Result<String, CommandError> {
+    state.lock().reveal_password(id)
+}
+
+#[tauri::command]
+pub async fn add_entry<R: Runtime>(
+    app: AppHandle<R>,
+    entry: EntryInput,
+) -> Result<ChangeResult, CommandError> {
+    with_session(app, move |s| s.add_entry(entry)).await
+}
+
+#[tauri::command]
+pub async fn update_entry<R: Runtime>(
+    app: AppHandle<R>,
+    id: Uuid,
+    entry: EntryInput,
+) -> Result<ChangeResult, CommandError> {
+    with_session(app, move |s| s.update_entry(id, entry)).await
+}
+
+#[tauri::command]
+pub async fn delete_entry<R: Runtime>(
+    app: AppHandle<R>,
+    id: Uuid,
+) -> Result<ChangeResult, CommandError> {
+    with_session(app, move |s| s.delete_entry(id, Instant::now())).await
+}
+
+#[tauri::command]
+pub async fn undo_delete<R: Runtime>(
+    app: AppHandle<R>,
+    id: Uuid,
+) -> Result<ChangeResult, CommandError> {
+    with_session(app, move |s| s.undo_delete(id, Instant::now())).await
+}
+
+// ----- Clipboard and links (US-09, US-06 AC 5) ---------------------------------------
+
+#[tauri::command]
+pub async fn copy_username<R: Runtime>(app: AppHandle<R>, id: Uuid) -> Result<(), CommandError> {
+    with_session(app, move |s| s.copy_username(id, Instant::now())).await
+}
+
+#[tauri::command]
+pub async fn copy_password<R: Runtime>(app: AppHandle<R>, id: Uuid) -> Result<(), CommandError> {
+    with_session(app, move |s| s.copy_password(id, Instant::now())).await
+}
+
+/// Opens the entry's stored website in the default browser. The URL is read from the
+/// vault, never taken from the UI, and only http/https is opened.
+#[tauri::command]
+pub fn open_entry_url<R: Runtime>(
+    app: AppHandle<R>,
+    state: State<'_, AppState>,
+    id: Uuid,
+) -> Result<(), CommandError> {
+    let stored = state.lock().entry_url(id)?;
+    let url = openable_url(&stored).ok_or_else(CommandError::invalid_url)?;
+    app.opener()
+        .open_url(url, None::<&str>)
+        .map_err(CommandError::internal)
+}
+
+// ----- Generator (US-10) -------------------------------------------------------------
+
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GeneratorArgs {
+    pub length: usize,
+    pub upper: bool,
+    pub lower: bool,
+    pub digits: bool,
+    pub symbols: bool,
+}
+
+/// The generated password is shown in the UI: an allowed case in TD-03.
+#[tauri::command]
+pub fn generate_password(options: GeneratorArgs) -> Result<String, CommandError> {
+    use fevlock_core::ExposeSecret;
+    let options = GeneratorOptions {
+        length: options.length,
+        upper: options.upper,
+        lower: options.lower,
+        digits: options.digits,
+        symbols: options.symbols,
+    };
+    Ok(fevlock_core::generate(&options)?.expose_secret().to_owned())
+}
+
+// ----- Save problems (US-17) --------------------------------------------------------
+
+#[tauri::command]
+pub async fn retry_save<R: Runtime>(app: AppHandle<R>) -> Result<VaultOverview, CommandError> {
+    with_session(app, Session::retry_save).await
+}
+
+/// "Save it here again" and "Overwrite with my version".
+#[tauri::command]
+pub async fn force_save<R: Runtime>(app: AppHandle<R>) -> Result<VaultOverview, CommandError> {
+    with_session(app, Session::force_save).await
+}
+
+/// "Save a copy as…" / "Save my version as a copy". `None`: the dialog was cancelled.
+#[tauri::command]
+pub async fn save_copy_as<R: Runtime>(
+    app: AppHandle<R>,
+) -> Result<Option<VaultOverview>, CommandError> {
+    let Some(dest) = pick_copy_path(app.clone(), "Save a copy as").await? else {
+        return Ok(None);
+    };
+    with_session(app, move |s| s.save_copy_as(dest).map(Some)).await
+}
+
+/// Called when the window gets focus (US-17 AC 7).
+#[tauri::command]
+pub async fn check_external_change<R: Runtime>(app: AppHandle<R>) -> Result<bool, CommandError> {
+    with_session(app, |s| Ok(s.external_change())).await
+}
+
+/// "Reload". `None`: the new file could not be read with the current key, so the vault
+/// was locked.
+#[tauri::command]
+pub async fn reload_vault<R: Runtime>(
+    app: AppHandle<R>,
+) -> Result<Option<VaultOverview>, CommandError> {
+    let result = with_session(app.clone(), Session::reload).await?;
+    if result.is_none() {
+        emit_locked(&app, LockReason::External);
+    }
+    Ok(result)
+}
+
 // ----- Helpers -------------------------------------------------------------------
+
+/// The URL to open for a stored website, or `None` if it isn't a web address.
+/// A bare domain such as `github.com/login` gets `https://`.
+pub fn openable_url(stored: &str) -> Option<String> {
+    let stored = stored.trim();
+    if stored.is_empty() {
+        return None;
+    }
+    let web = |u: &url::Url| matches!(u.scheme(), "http" | "https") && u.host().is_some();
+    if let Ok(u) = url::Url::parse(stored)
+        && web(&u)
+    {
+        return Some(u.into());
+    }
+    // `github.com:443/x` parses with the scheme "github.com"; only try a bare domain
+    // when there is no `scheme://`.
+    if stored.contains("://") {
+        return None;
+    }
+    url::Url::parse(&format!("https://{stored}"))
+        .ok()
+        .filter(web)
+        .map(Into::into)
+}
 
 async fn pick_copy_path<R: Runtime>(
     app: AppHandle<R>,
@@ -257,6 +471,38 @@ mod tests {
         assert_eq!(safe_file_stem("???"), "Vault");
         assert_eq!(safe_file_stem("name."), "name");
         assert_eq!(safe_file_stem(""), "Vault");
+    }
+
+    #[test]
+    fn urls_to_open() {
+        let open = |s: &str| openable_url(s);
+        assert_eq!(
+            open("https://github.com/login").as_deref(),
+            Some("https://github.com/login")
+        );
+        assert_eq!(
+            open("http://intranet/").as_deref(),
+            Some("http://intranet/")
+        );
+        assert_eq!(
+            open("  github.com/login ").as_deref(),
+            Some("https://github.com/login")
+        );
+        assert_eq!(
+            open("localhost:8080").as_deref(),
+            Some("https://localhost:8080/")
+        );
+        for refused in [
+            "",
+            "   ",
+            "javascript:alert(1)",
+            "file:///C:/Windows/system32/calc.exe",
+            "ftp://example.com/",
+            "data:text/html,hi",
+            "vbscript:msgbox",
+        ] {
+            assert_eq!(open(refused), None, "{refused:?}");
+        }
     }
 
     #[test]

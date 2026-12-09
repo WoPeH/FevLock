@@ -1,21 +1,435 @@
 <script lang="ts">
-  // The main window layout from US-14. Entries come with US-04 to US-09; for now the
-  // list shows its empty state.
+  // The main window (US-14): sidebar, entry list, details/edit panel and status bar.
+  // It owns the view, the selection and the panel, and runs every entry action
+  // (US-04 to US-10) and the save-problem actions (US-17).
+  import { onDestroy, onMount, tick } from 'svelte';
+  import { fade, fly } from 'svelte/transition';
+  import { cubicIn, cubicOut } from 'svelte/easing';
   import Button from '../components/Button.svelte';
+  import ConfirmDialog from '../components/ConfirmDialog.svelte';
+  import ContextMenu, { type MenuItem } from '../components/ContextMenu.svelte';
+  import EntryDetailPanel from '../components/EntryDetail.svelte';
+  import EntryForm from '../components/EntryForm.svelte';
+  import EntryList from '../components/EntryList.svelte';
+  import Icon from '../components/Icon.svelte';
   import Logo from '../components/Logo.svelte';
-  import type { VaultOverview } from '../lib/api';
+  import SaveBanner from '../components/SaveBanner.svelte';
+  import Toasts from '../components/Toasts.svelte';
+  import {
+    api,
+    onClipboardCleared,
+    subscribe,
+    toCommandError,
+    type ChangeResult,
+    type EntryDetail,
+    type EntryInput,
+    type EntrySummary,
+    type SaveProblem,
+    type VaultOverview,
+    type View,
+  } from '../lib/api';
+  import { isEditable } from '../lib/shortcuts';
+  import { CLIPBOARD_MS, toasts, UNDO_MS } from '../lib/toasts.svelte';
+  import { prefersReducedMotion } from '../lib/motion';
 
   interface Props {
     overview: VaultOverview;
     onlock: () => void;
+    /** Every action returns the new overview (counts, save state); App keeps it. */
+    onoverview: (overview: VaultOverview) => void;
   }
 
-  let { overview, onlock }: Props = $props();
+  let { overview, onlock, onoverview }: Props = $props();
 
+  type PanelMode = 'closed' | 'detail' | 'add' | 'edit';
+
+  let view = $state<View>({ kind: 'all' });
+  let entries = $state<EntrySummary[]>([]);
+  let loaded = $state(false);
+  let selectedId = $state<string | null>(null);
+  let panel = $state<PanelMode>('closed');
+  let detail = $state<EntryDetail | null>(null);
+  let addedId = $state<string | null>(null);
+  let removingId = $state<string | null>(null);
+  let formBusy = $state(false);
+  let formError = $state<string | null>(null);
+  /** A row to open once the open form was closed (it may ask first). */
+  let pendingOpen: string | null = null;
+  let menu = $state<{ id: string; x: number; y: number } | null>(null);
+  /** "Saving…" shows only when a save takes longer than 300 ms (US-17 table). */
+  let saving = $state(false);
+  let bannerBusy = $state(false);
+  let bannerError = $state<string | null>(null);
+  let externalChange = $state(false);
+  let conflictOpen = $state(false);
+  let list = $state<EntryList>();
+  let form = $state<EntryForm>();
+
+  const defaultGroupId = $derived(overview.groups.find((g) => g.isDefault)?.id ?? overview.groups[0]?.id ?? '');
+  const viewTitle = $derived(
+    view.kind === 'all'
+      ? 'All entries'
+      : view.kind === 'favorites'
+        ? 'Favorites'
+        : (overview.groups.find((g) => view.kind === 'group' && g.id === view.id)?.name ?? 'Group'),
+  );
   const countText = $derived(`${overview.entryCount} ${overview.entryCount === 1 ? 'entry' : 'entries'}`);
+  const saveState = $derived(saving ? 'saving' : overview.saveState);
+  const shownDetail = $derived(detail && detail.id === selectedId ? detail : null);
+  const panelKey = $derived(panel === 'add' ? 'add' : `${panel}-${shownDetail?.id ?? 'none'}`);
+
+  // ----- Loading -------------------------------------------------------------------
+
+  async function loadEntries() {
+    try {
+      entries = await api.listEntries(view);
+      loaded = true;
+    } catch (e) {
+      showError(e);
+    }
+  }
+
+  // A new view (sidebar) loads its entries.
+  $effect(() => {
+    void api.listEntries(view).then(
+      (list) => {
+        entries = list;
+        loaded = true;
+      },
+      (e) => showError(e),
+    );
+  });
+
+  async function loadDetail(id: string) {
+    try {
+      const next = await api.entryDetail(id);
+      if (selectedId === id) detail = next;
+    } catch (e) {
+      showError(e);
+    }
+  }
+
+  function showError(e: unknown) {
+    toasts.show({ kind: 'error', message: toCommandError(e).message, duration: 5000 });
+  }
+
+  /** Runs a change and shows "Saving…" if it takes longer than 300 ms. */
+  async function change<T>(work: () => Promise<T>): Promise<T> {
+    const timer = setTimeout(() => (saving = true), 300);
+    try {
+      return await work();
+    } finally {
+      clearTimeout(timer);
+      saving = false;
+    }
+  }
+
+  function applyResult(result: { overview: VaultOverview }) {
+    bannerError = null;
+    onoverview(result.overview);
+  }
+
+  // ----- Selection and panel ----------------------------------------------------------
+
+  function setView(next: View) {
+    if (formOpen()) return form?.requestCancel();
+    view = next;
+    selectedId = null;
+    closePanel(false);
+  }
+
+  function formOpen() {
+    return panel === 'add' || panel === 'edit';
+  }
+
+  function select(id: string) {
+    if (formOpen()) return;
+    selectedId = id;
+    // An open details panel follows the selection.
+    if (panel === 'detail') void loadDetail(id);
+  }
+
+  function openDetail(id: string) {
+    if (formOpen()) {
+      if (id !== (panel === 'edit' ? detail?.id : null)) {
+        pendingOpen = id;
+        form?.requestCancel();
+      }
+      return;
+    }
+    selectedId = id;
+    panel = 'detail';
+    void loadDetail(id);
+  }
+
+  function closePanel(focusList = true) {
+    panel = 'closed';
+    detail = null;
+    formError = null;
+    if (focusList) list?.focus();
+  }
+
+  function openAdd() {
+    if (formOpen()) return;
+    formError = null;
+    panel = 'add';
+  }
+
+  async function openEdit(id: string) {
+    if (formOpen()) return;
+    selectedId = id;
+    if (detail?.id !== id) await loadDetail(id);
+    if (detail?.id === id) {
+      formError = null;
+      panel = 'edit';
+    }
+  }
+
+  function formCancelled() {
+    formError = null;
+    const next = pendingOpen;
+    pendingOpen = null;
+    if (next) {
+      panel = 'closed';
+      openDetail(next);
+    } else if (panel === 'edit' && detail) {
+      panel = 'detail';
+    } else {
+      closePanel();
+    }
+  }
+
+  // ----- Changes (US-05, US-07, US-08) -----------------------------------------------
+
+  function flash(id: string) {
+    addedId = id;
+    setTimeout(() => {
+      if (addedId === id) addedId = null;
+    }, 1000);
+  }
+
+  async function save(input: EntryInput, changed: boolean) {
+    formError = null;
+    if (panel === 'edit' && !changed) {
+      // US-07 AC 8: back to details, nothing written.
+      panel = 'detail';
+      return;
+    }
+    formBusy = true;
+    try {
+      if (panel === 'add') {
+        const result = await change(() => api.addEntry(input));
+        applyResult(result);
+        const id = result.id as string;
+        flash(id);
+        await loadEntries();
+        selectedId = id;
+        await loadDetail(id);
+        panel = 'detail';
+        await tick();
+        list?.reveal(id);
+      } else if (detail) {
+        const id = detail.id;
+        const result = await change(() => api.updateEntry(id, input));
+        applyResult(result);
+        await loadEntries();
+        await loadDetail(id);
+        panel = 'detail';
+        await tick();
+        list?.reveal(id);
+      }
+    } catch (e) {
+      formError = toCommandError(e).message;
+    } finally {
+      formBusy = false;
+    }
+  }
+
+  async function remove(id: string) {
+    removingId = id;
+    try {
+      const result = await change(() => api.deleteEntry(id));
+      applyResult(result);
+      if (selectedId === id) {
+        selectedId = null;
+        if (panel !== 'closed') closePanel(false);
+      }
+      await loadEntries();
+      toasts.show({
+        kind: 'undo',
+        message: 'Entry deleted',
+        duration: UNDO_MS,
+        action: { label: 'Undo', testid: 'toast-undo', run: () => void undo(id) },
+      });
+    } catch (e) {
+      showError(e);
+    } finally {
+      setTimeout(() => {
+        if (removingId === id) removingId = null;
+      }, 300);
+    }
+  }
+
+  async function undo(id: string) {
+    try {
+      const result: ChangeResult = await change(() => api.undoDelete(id));
+      applyResult(result);
+      flash(id);
+      await loadEntries();
+      selectedId = id;
+      await tick();
+      list?.reveal(id);
+    } catch (e) {
+      showError(e);
+    }
+  }
+
+  // ----- Clipboard (US-09) -----------------------------------------------------------
+
+  async function copy(id: string, what: 'username' | 'password') {
+    try {
+      await (what === 'username' ? api.copyUsername(id) : api.copyPassword(id));
+      copied(what);
+    } catch (e) {
+      const error = toCommandError(e);
+      toasts.show({
+        kind: 'error',
+        message: error.code === 'NothingToCopy' ? `This entry has no ${what}` : error.message,
+        duration: 4000,
+      });
+    }
+  }
+
+  function copied(what: 'username' | 'password') {
+    toasts.show({
+      kind: 'copy',
+      message: `${what === 'password' ? 'Password' : 'Username'} copied — clears in 30s`,
+      duration: CLIPBOARD_MS,
+    });
+  }
+
+  // The id is captured here: choosing an item closes the menu (menu = null) first.
+  function menuItemsFor(id: string): MenuItem[] {
+    return [
+      { label: 'Copy username', testid: 'menu-copy-username', run: () => void copy(id, 'username') },
+      { label: 'Copy password', testid: 'menu-copy-password', run: () => void copy(id, 'password') },
+      { label: 'Edit', testid: 'menu-edit', run: () => void openEdit(id) },
+      { label: 'Delete', testid: 'menu-delete', run: () => void remove(id), danger: true },
+    ];
+  }
+
+  // ----- Save problems (US-17) -------------------------------------------------------
+
+  // A new conflict opens the dialog (AC 6). Each failed save brings a new problem object.
+  let lastProblem: SaveProblem | null = null;
+  $effect(() => {
+    const problem = overview.saveProblem;
+    if (problem !== lastProblem) {
+      if (problem?.kind === 'conflict') conflictOpen = true;
+      lastProblem = problem;
+    }
+  });
+
+  async function bannerAction(work: () => Promise<VaultOverview | null>): Promise<boolean> {
+    bannerBusy = true;
+    bannerError = null;
+    try {
+      const next = await change(work);
+      if (next) {
+        onoverview(next);
+        return true;
+      }
+      return false;
+    } catch (e) {
+      bannerError = toCommandError(e).message;
+      return false;
+    } finally {
+      bannerBusy = false;
+    }
+  }
+
+  async function reload() {
+    const ok = await bannerAction(() => api.reloadVault());
+    // `null`: the file could not be read and Rust locked the vault; App switches screens.
+    if (ok) {
+      externalChange = false;
+      if (formOpen()) panel = 'closed';
+      await loadEntries();
+      if (selectedId && entries.some((e) => e.id === selectedId)) {
+        if (panel === 'detail') await loadDetail(selectedId);
+      } else {
+        selectedId = null;
+        closePanel(false);
+      }
+    }
+  }
+
+  async function resolveConflict(choice: 'overwrite' | 'copy' | 'cancel') {
+    if (choice === 'cancel') {
+      conflictOpen = false;
+      return;
+    }
+    const done = await bannerAction(() => (choice === 'overwrite' ? api.forceSave() : api.saveCopyAs()));
+    if (done) conflictOpen = false;
+  }
+
+  // US-17 AC 7: check for outside changes when the window gets focus.
+  async function onWindowFocus() {
+    if (overview.saveState !== 'saved') return;
+    try {
+      externalChange = await api.checkExternalChange();
+    } catch {
+      // Not worth bothering the user; the next save checks again.
+    }
+  }
+
+  // ----- Keyboard (TD-03) ------------------------------------------------------------
+
+  function onWindowKeydown(event: KeyboardEvent) {
+    // Shortcuts are off while a dialog is open.
+    if (document.querySelector('[aria-modal="true"]')) return;
+    const mod = event.ctrlKey || event.metaKey;
+    const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+    if (mod && !event.altKey && !event.shiftKey && key === 'n') {
+      event.preventDefault();
+      openAdd();
+    } else if (mod && !event.altKey && !event.shiftKey && key === 'e' && !isEditable(event.target)) {
+      event.preventDefault();
+      if (selectedId) void openEdit(selectedId);
+    } else if (key === 'Escape' && !mod) {
+      if (menu) menu = null;
+      else if (formOpen()) form?.requestCancel();
+      else if (panel === 'detail') closePanel();
+    }
+  }
+
+  onMount(() =>
+    subscribe(
+      onClipboardCleared(() => {
+        toasts.dismissKind('copy');
+      }),
+    ),
+  );
+
+  // Locking ends "Undo" for good (US-08 AC 4); its toast must go too.
+  onDestroy(() => toasts.clear());
+
+  function panelIn(node: Element) {
+    return prefersReducedMotion()
+      ? fade(node, { duration: 120 })
+      : fly(node, { x: 24, duration: 200, easing: cubicOut });
+  }
+
+  function panelOut(node: Element) {
+    return prefersReducedMotion()
+      ? fade(node, { duration: 100 })
+      : fly(node, { x: 24, duration: 150, easing: cubicIn });
+  }
 </script>
 
-<div class="shell" data-testid="screen-main">
+<svelte:window onkeydown={onWindowKeydown} onfocus={() => void onWindowFocus()} />
+
+<div class="shell" class:panel-open={panel !== 'closed'} data-testid="screen-main">
   <nav class="sidebar" aria-label="Vault">
     <div class="brand">
       <Logo size={22} />
@@ -24,13 +438,27 @@
 
     <ul class="nav">
       <li>
-        <button class="item active" aria-current="page" data-testid="sidebar-all">
+        <button
+          class="item"
+          class:active={view.kind === 'all'}
+          aria-current={view.kind === 'all' ? 'page' : undefined}
+          data-testid="sidebar-all"
+          onclick={() => setView({ kind: 'all' })}
+        >
           <span>All entries</span>
           <span class="count">{overview.entryCount}</span>
         </button>
       </li>
       <li>
-        <button class="item" data-testid="sidebar-favorites"><span>Favorites</span></button>
+        <button
+          class="item"
+          class:active={view.kind === 'favorites'}
+          aria-current={view.kind === 'favorites' ? 'page' : undefined}
+          data-testid="sidebar-favorites"
+          onclick={() => setView({ kind: 'favorites' })}
+        >
+          <span>Favorites</span>
+        </button>
       </li>
     </ul>
 
@@ -38,8 +466,16 @@
 
     <ul class="nav groups" aria-label="Groups">
       {#each overview.groups as group (group.id)}
+        {@const active = view.kind === 'group' && view.id === group.id}
         <li>
-          <button class="item" data-testid="sidebar-group" data-group-id={group.id}>
+          <button
+            class="item"
+            class:active
+            aria-current={active ? 'page' : undefined}
+            data-testid="sidebar-group"
+            data-group-id={group.id}
+            onclick={() => setView({ kind: 'group', id: group.id })}
+          >
             <span class="name">{group.name}</span>
             <span class="count">{group.entryCount}</span>
           </button>
@@ -48,47 +484,163 @@
     </ul>
 
     <div class="bottom">
-      <Button variant="ghost" testid="sidebar-new-entry" disabled title="Coming with US-05">+ New entry</Button>
+      <Button variant="ghost" testid="sidebar-new-entry" onclick={openAdd} title="New entry (Ctrl+N)">
+        <Icon name="plus" /> New entry
+      </Button>
       <Button variant="ghost" testid="sidebar-lock" onclick={onlock} title="Lock (Ctrl+L)">
-        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-          <rect x="5" y="11" width="14" height="9" rx="2" fill="none" stroke="currentColor" stroke-width="1.6" />
-          <path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="1.6" />
-        </svg>
-        Lock
+        <Icon name="lock" /> Lock
       </Button>
     </div>
   </nav>
 
   <main class="content">
-    <div class="empty" data-testid="list-empty">
-      <p class="title">No entries yet</p>
-      <p class="muted">Entries you add will show up here.</p>
-      <Button variant="primary" testid="list-add-entry" disabled title="Coming with US-05">Add entry</Button>
+    <header class="list-header">
+      <h1 data-testid="list-title">{viewTitle}</h1>
+      {#if loaded}
+        <span class="muted" data-testid="list-count">{entries.length}</span>
+      {/if}
+    </header>
+
+    <SaveBanner
+      problem={overview.saveProblem}
+      {externalChange}
+      busy={bannerBusy}
+      error={bannerError}
+      onretry={() => void bannerAction(() => api.retrySave())}
+      onforcesave={() => void bannerAction(() => api.forceSave())}
+      onsavecopy={() => void bannerAction(() => api.saveCopyAs())}
+      onresolve={() => (conflictOpen = true)}
+      onreload={() => void reload()}
+      ondismissexternal={() => (externalChange = false)}
+    />
+
+    <div class="list-area">
+      {#if loaded && entries.length === 0}
+        <div class="empty" data-testid="list-empty" in:fade={{ duration: 150 }}>
+          <p class="title">No entries yet</p>
+          <p class="muted">Entries you add will show up here.</p>
+          <Button variant="primary" testid="list-add-entry" onclick={openAdd}>Add entry</Button>
+        </div>
+      {:else}
+        <EntryList
+          bind:this={list}
+          {entries}
+          {selectedId}
+          {addedId}
+          {removingId}
+          onselect={select}
+          onopen={openDetail}
+          oncopyusername={(id) => void copy(id, 'username')}
+          oncopypassword={(id) => void copy(id, 'password')}
+          oncontextmenu={(id, x, y) => (menu = { id, x, y })}
+        />
+      {/if}
     </div>
   </main>
+
+  {#if panel !== 'closed'}
+    <aside class="panel" aria-label="Entry" data-testid="panel" data-mode={panel} in:panelIn out:panelOut>
+      {#key panelKey}
+        <div class="panel-layer" in:fade={{ duration: 160, delay: 60 }} out:fade={{ duration: 100 }}>
+          {#if panel === 'add'}
+            <EntryForm
+              bind:this={form}
+              mode="add"
+              groups={overview.groups}
+              initialGroupId={view.kind === 'group' ? view.id : defaultGroupId}
+              busy={formBusy}
+              error={formError}
+              onsave={(input, changed) => void save(input, changed)}
+              oncancel={formCancelled}
+            />
+          {:else if panel === 'edit' && shownDetail}
+            <EntryForm
+              bind:this={form}
+              mode="edit"
+              entry={shownDetail}
+              groups={overview.groups}
+              initialGroupId={shownDetail.groupId}
+              busy={formBusy}
+              error={formError}
+              onsave={(input, changed) => void save(input, changed)}
+              oncancel={formCancelled}
+            />
+          {:else if panel === 'detail' && shownDetail}
+            {@const entry = shownDetail}
+            <EntryDetailPanel
+              {entry}
+              groupName={overview.groups.find((g) => g.id === entry.groupId)?.name ?? ''}
+              onedit={() => void openEdit(entry.id)}
+              ondelete={() => void remove(entry.id)}
+              onclose={() => closePanel()}
+              oncopied={copied}
+              onerror={(message) => toasts.show({ kind: 'error', message, duration: 4000 })}
+            />
+          {/if}
+        </div>
+      {/key}
+    </aside>
+  {/if}
 
   <footer class="statusbar">
     <span data-testid="statusbar-file">{overview.fileName}</span>
     <span aria-hidden="true">·</span>
     <span data-testid="statusbar-count">{countText}</span>
     <span class="spacer"></span>
-    <span
+    <button
+      type="button"
       class="save"
-      class:not-saved={overview.saveState === 'notSaved'}
+      class:not-saved={saveState === 'notSaved'}
       data-testid="statusbar-save-state"
-      data-state={overview.saveState}
+      data-state={saveState}
+      disabled={saveState !== 'notSaved'}
+      title={overview.saveProblem?.message}
+      onclick={() => {
+        if (overview.saveProblem?.kind === 'conflict') conflictOpen = true;
+        else document.querySelector<HTMLButtonElement>('[data-testid="save-banner"] button')?.focus();
+      }}
     >
-      {overview.saveState === 'saved' ? '✓ Saved' : '⚠ Not saved'}
-    </span>
+      {saveState === 'saving' ? 'Saving…' : saveState === 'saved' ? '✓ Saved' : '⚠ Not saved'}
+    </button>
   </footer>
 </div>
 
+<Toasts />
+
+{#if menu}
+  <ContextMenu x={menu.x} y={menu.y} items={menuItemsFor(menu.id)} onclose={() => (menu = null)} />
+{/if}
+
+{#if conflictOpen}
+  <ConfirmDialog
+    testid="conflict-dialog"
+    title="This vault was changed outside FevLock"
+    message="Choose what to do with your changes. Overwriting loses the changes made outside FevLock."
+    busy={bannerBusy}
+    error={bannerError}
+    actions={[
+      { value: 'cancel', label: 'Cancel', testid: 'conflict-cancel', cancel: true },
+      { value: 'copy', label: 'Save my version as a copy', testid: 'conflict-save-copy' },
+      { value: 'overwrite', label: 'Overwrite with my version', variant: 'primary', testid: 'conflict-overwrite' },
+    ]}
+    onchoose={(choice) => void resolveConflict(choice)}
+  />
+{/if}
+
 <style>
   .shell {
+    position: relative;
     display: grid;
-    grid-template-columns: var(--sidebar-width) 1fr;
-    grid-template-rows: 1fr var(--statusbar-height);
+    grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) var(--statusbar-height);
     height: 100%;
+    /* Nothing may scroll the whole window sideways (focus() would otherwise do it). */
+    overflow: clip;
+  }
+
+  /* US-14 AC 1: side by side from 1,100 px. */
+  .shell.panel-open {
+    grid-template-columns: var(--sidebar-width) minmax(0, 1fr) var(--panel-width);
   }
 
   .sidebar {
@@ -136,7 +688,9 @@
     color: var(--text-muted);
     text-align: left;
     cursor: pointer;
-    transition: background-color var(--dur-fast) var(--ease-out);
+    transition:
+      background-color var(--dur-fast) var(--ease-out),
+      color var(--dur-fast) var(--ease-out);
   }
 
   .item:hover {
@@ -183,15 +737,36 @@
   }
 
   .content {
-    display: grid;
-    place-items: center;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
     background: var(--bg-app);
+  }
+
+  .list-header {
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-2);
+    padding: var(--space-5) var(--space-5) var(--space-3);
+  }
+
+  h1 {
+    font-size: var(--text-xl);
+    font-weight: 650;
+  }
+
+  .list-area {
+    flex: 1;
+    min-height: 0;
+    display: grid;
   }
 
   .empty {
     display: flex;
     flex-direction: column;
     align-items: center;
+    justify-content: center;
     gap: var(--space-2);
     text-align: center;
   }
@@ -202,8 +777,47 @@
   }
 
   .muted {
-    margin-bottom: var(--space-3);
     color: var(--text-muted);
+  }
+
+  .empty .muted {
+    margin-bottom: var(--space-3);
+  }
+
+  .panel {
+    grid-column: 3;
+    grid-row: 1;
+    display: grid;
+    /* The panel is exactly 320 px; its content shrinks to fit, never the other way. */
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    min-width: 0;
+    min-height: 0;
+    overflow: clip;
+    background: var(--bg-panel);
+  }
+
+  .panel-layer {
+    grid-area: 1 / 1;
+    min-width: 0;
+    min-height: 0;
+  }
+
+  /* US-14 AC 2: narrower than 1,100 px, the panel slides over the list. */
+  @media (max-width: 1099px) {
+    .shell.panel-open {
+      grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+    }
+
+    .panel {
+      position: absolute;
+      top: 0;
+      right: 0;
+      bottom: var(--statusbar-height);
+      z-index: 3;
+      width: var(--panel-width);
+      box-shadow: -12px 0 32px rgb(0 0 0 / 0.45);
+    }
   }
 
   .statusbar {
@@ -221,7 +835,21 @@
     flex: 1;
   }
 
+  .save {
+    padding: 2px var(--space-2);
+    border: none;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: inherit;
+    font-size: inherit;
+  }
+
   .save.not-saved {
     color: var(--warning);
+    cursor: pointer;
+  }
+
+  .save.not-saved:hover {
+    background: var(--bg-hover);
   }
 </style>

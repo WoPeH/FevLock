@@ -1,5 +1,6 @@
 //! FevLock desktop app: the Tauri shell around `fevlock-core`.
 
+mod clipboard;
 mod commands;
 mod config;
 mod error;
@@ -10,7 +11,7 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use fevlock_core::KdfParams;
-use tauri::{AppHandle, Manager, Runtime, WindowEvent};
+use tauri::{AppHandle, Emitter, Manager, Runtime, WindowEvent};
 
 use commands::{AppState, LockReason};
 use session::{Paths, Session};
@@ -33,12 +34,18 @@ pub fn run() {
 
     builder
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             let paths = Paths {
                 config_file: app.path().app_config_dir()?.join("config.json"),
                 app_data_dir: app.path().app_data_dir()?,
             };
-            let session = Session::new(paths, KdfParams::DEFAULT).with_idle_after(idle_after());
+            let session = Session::new(
+                paths,
+                KdfParams::DEFAULT,
+                Box::new(clipboard::SystemClipboard),
+            )
+            .with_idle_after(idle_after());
             let window = app
                 .get_webview_window("main")
                 .expect("the main window is defined in tauri.conf.json");
@@ -51,21 +58,29 @@ pub fn run() {
                 window.open_devtools();
             }
 
-            spawn_auto_lock(app.handle().clone());
+            spawn_timers(app.handle().clone());
             Ok(())
         })
         .on_window_event(|window, event| {
-            if let WindowEvent::CloseRequested { .. } = event {
+            if let WindowEvent::CloseRequested { api, .. } = event {
                 let Some(webview) = window.app_handle().get_webview_window(window.label()) else {
                     return;
                 };
                 let state = window.state::<AppState>();
                 let mut session = state.lock();
+                // "Your changes aren't saved" (US-17 AC 3): the UI asks, then calls
+                // `close_app`, which locks and closes again.
+                if session.has_unsaved_changes() {
+                    api.prevent_close();
+                    let _ = window.emit(commands::CLOSE_BLOCKED_EVENT, ());
+                    return;
+                }
                 if let Some(geometry) = window_state::capture(&webview) {
                     session.config.window = Some(geometry);
                     session.save_config();
                 }
-                // Wipe the key and data now, not whenever the process ends (TD-01).
+                // Wipe the key and data now, not whenever the process ends (TD-01), and
+                // clear a copied password (US-09).
                 session.lock();
             }
         })
@@ -80,7 +95,24 @@ pub fn run() {
             commands::resolve_recovery,
             commands::vault_overview,
             commands::lock_vault,
+            commands::close_app,
             commands::activity,
+            commands::list_entries,
+            commands::entry_detail,
+            commands::reveal_password,
+            commands::add_entry,
+            commands::update_entry,
+            commands::delete_entry,
+            commands::undo_delete,
+            commands::copy_username,
+            commands::copy_password,
+            commands::open_entry_url,
+            commands::generate_password,
+            commands::retry_save,
+            commands::force_save,
+            commands::save_copy_as,
+            commands::check_external_change,
+            commands::reload_vault,
         ])
         .run(tauri::generate_context!())
         .expect("error while running FevLock");
@@ -99,23 +131,24 @@ fn idle_after() -> Duration {
     session::IDLE_LOCK_AFTER
 }
 
-/// The auto-lock timer runs in Rust, not in the webview, so it keeps working when the
-/// window is minimized or hidden (US-03 AC 7, TD-04).
-fn spawn_auto_lock<R: Runtime>(app: AppHandle<R>) {
+/// The timers (auto-lock, clipboard clearing, "Undo" windows) run in Rust, not in the
+/// webview, so they keep working when the window is minimized or hidden
+/// (US-03 AC 7, US-09 AC 6, TD-04).
+fn spawn_timers<R: Runtime>(app: AppHandle<R>) {
     std::thread::Builder::new()
-        .name("auto-lock".into())
+        .name("timers".into())
         .spawn(move || {
             loop {
                 std::thread::sleep(Duration::from_secs(1));
                 let state = app.state::<AppState>();
-                let locked = {
-                    let mut session = state.lock();
-                    session.idle_expired(Instant::now()) && session.lock()
-                };
-                if locked {
+                let tick = state.lock().tick(Instant::now());
+                if tick.clipboard_released {
+                    let _ = app.emit(commands::CLIPBOARD_CLEARED_EVENT, ());
+                }
+                if tick.locked {
                     commands::emit_locked(&app, LockReason::Idle);
                 }
             }
         })
-        .expect("could not start the auto-lock thread");
+        .expect("could not start the timer thread");
 }

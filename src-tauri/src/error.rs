@@ -17,6 +17,18 @@ pub enum ErrorCode {
     NoVaultOpen,
     NoRecovery,
     SaveFailed,
+    /// Lock or close asked for while the state is "Not saved" (US-17 AC 3).
+    UnsavedChanges,
+    EntryNotFound,
+    GroupNotFound,
+    TitleRequired,
+    /// Copy of an empty username or password (US-09).
+    NothingToCopy,
+    ClipboardFailed,
+    /// The entry's website can't be opened (not http/https).
+    InvalidUrl,
+    /// Generator options out of range (US-10).
+    InvalidOptions,
     Internal,
 }
 
@@ -69,6 +81,28 @@ impl CommandError {
         )
     }
 
+    pub fn unsaved_changes() -> Self {
+        Self::new(ErrorCode::UnsavedChanges, "Your changes aren't saved")
+    }
+
+    pub fn nothing_to_copy() -> Self {
+        Self::new(ErrorCode::NothingToCopy, "There is nothing to copy")
+    }
+
+    pub fn clipboard_failed(detail: impl std::fmt::Display) -> Self {
+        Self::new(
+            ErrorCode::ClipboardFailed,
+            format!("Could not copy to the clipboard: {detail}"),
+        )
+    }
+
+    pub fn invalid_url() -> Self {
+        Self::new(
+            ErrorCode::InvalidUrl,
+            "Only http and https websites can be opened",
+        )
+    }
+
     /// For failures that should not happen. The detail must never contain secrets.
     pub fn internal(detail: impl std::fmt::Display) -> Self {
         Self::new(
@@ -114,7 +148,20 @@ impl From<std::io::Error> for CommandError {
 
 impl From<VaultError> for CommandError {
     fn from(e: VaultError) -> Self {
-        CommandError::internal(e)
+        let code = match e {
+            VaultError::EntryNotFound => ErrorCode::EntryNotFound,
+            VaultError::GroupNotFound => ErrorCode::GroupNotFound,
+            VaultError::TitleRequired => ErrorCode::TitleRequired,
+            // Group management comes with US-12.
+            _ => return CommandError::internal(e),
+        };
+        CommandError::new(code, e.to_string())
+    }
+}
+
+impl From<fevlock_core::GeneratorError> for CommandError {
+    fn from(e: fevlock_core::GeneratorError) -> Self {
+        CommandError::new(ErrorCode::InvalidOptions, e.to_string())
     }
 }
 
@@ -182,6 +229,17 @@ mod tests {
         let c = CommandError::from(io);
         assert_eq!(c.code, ErrorCode::SaveFailed);
         assert!(c.message.contains("no permission"), "{}", c.message);
+    }
+
+    #[test]
+    fn vault_errors() {
+        let c = CommandError::from(VaultError::TitleRequired);
+        assert_eq!(c.code, ErrorCode::TitleRequired);
+        assert_eq!(c.message, "Title is required");
+        assert_eq!(
+            CommandError::from(VaultError::EntryNotFound).code,
+            ErrorCode::EntryNotFound
+        );
     }
 
     #[test]

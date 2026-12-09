@@ -119,7 +119,12 @@ pub fn write_atomic(path: &Path, bytes: &[u8], keep_bak: bool) -> io::Result<()>
         }
         if keep_bak && path.exists() {
             let bak = bak_path(path);
+            // `fs::copy` carries a read-only flag over to `.bak`, and then refuses to
+            // overwrite it next time. Without this, a vault that was read-only once
+            // could never be saved again after it was made writable.
+            make_owner_writable(&bak)?;
             fs::copy(path, &bak)?;
+            make_owner_writable(&bak)?;
             // Opened for writing: on Windows, flushing a read-only handle is refused.
             OpenOptions::new().write(true).open(&bak)?.sync_all()?;
         }
@@ -130,6 +135,29 @@ pub fn write_atomic(path: &Path, bytes: &[u8], keep_bak: bool) -> io::Result<()>
         let _ = fs::remove_file(&tmp);
     }
     result
+}
+
+/// Clears a read-only flag (Windows) or adds the owner's write bit (Unix). A missing
+/// file is fine.
+fn make_owner_writable(path: &Path) -> io::Result<()> {
+    let meta = match fs::metadata(path) {
+        Ok(m) => m,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(e),
+    };
+    let mut perms = meta.permissions();
+    if !perms.readonly() {
+        return Ok(());
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        perms.set_mode(perms.mode() | 0o200);
+    }
+    #[cfg(not(unix))]
+    #[allow(clippy::permissions_set_readonly_false)] // only the Windows attribute
+    perms.set_readonly(false);
+    fs::set_permissions(path, perms)
 }
 
 #[cfg(unix)]

@@ -16,6 +16,14 @@ export type ErrorCode =
   | 'NoVaultOpen'
   | 'NoRecovery'
   | 'SaveFailed'
+  | 'UnsavedChanges'
+  | 'EntryNotFound'
+  | 'GroupNotFound'
+  | 'TitleRequired'
+  | 'NothingToCopy'
+  | 'ClipboardFailed'
+  | 'InvalidUrl'
+  | 'InvalidOptions'
   | 'Internal';
 
 export interface CommandError {
@@ -45,13 +53,80 @@ export interface GroupInfo {
 
 export type SaveState = 'saved' | 'notSaved';
 
+/** Why the last save failed (US-17). */
+export interface SaveProblem {
+  /** `missing`: AC 5. `conflict`: AC 6. `io`: AC 1. */
+  kind: 'missing' | 'conflict' | 'io';
+  message: string;
+}
+
 export interface VaultOverview {
   name: string;
   fileName: string;
   entryCount: number;
   groups: GroupInfo[];
   saveState: SaveState;
+  saveProblem: SaveProblem | null;
 }
+
+/** A list row (US-04). Never contains a password (TD-03). */
+export interface EntrySummary {
+  id: string;
+  groupId: string;
+  title: string;
+  username: string;
+  domain: string;
+  favorite: boolean;
+  /** RFC 3339 */
+  modified: string;
+}
+
+/** The details panel (US-06). The password itself only comes from `revealPassword`. */
+export interface EntryDetail extends EntrySummary {
+  url: string;
+  notes: string;
+  /** RFC 3339 */
+  created: string;
+  hasPassword: boolean;
+}
+
+export type View = { kind: 'all' } | { kind: 'favorites' } | { kind: 'group'; id: string };
+
+/** The password field of the form (US-07, TD-03). */
+export type PasswordInput = { kind: 'unchanged' } | { kind: 'set'; value: string };
+
+export interface EntryInput {
+  /** `null`: the default group. */
+  groupId: string | null;
+  title: string;
+  username: string;
+  password: PasswordInput;
+  url: string;
+  notes: string;
+}
+
+export interface ChangeResult {
+  overview: VaultOverview;
+  /** The new entry's id after `addEntry` and `undoDelete`. */
+  id: string | null;
+}
+
+export interface GeneratorOptions {
+  length: number;
+  upper: boolean;
+  lower: boolean;
+  digits: boolean;
+  symbols: boolean;
+}
+
+/** US-10 AC 2 */
+export const GENERATOR_DEFAULTS: GeneratorOptions = {
+  length: 20,
+  upper: true,
+  lower: true,
+  digits: true,
+  symbols: true,
+};
 
 export interface RecoveryOffer {
   /** `newer`: Restore / Discard. `diverged`: Restore anyway / Save as a copy / Discard. */
@@ -67,9 +142,11 @@ export interface UnlockResult {
 
 export type RecoveryChoice = 'restore' | 'discard' | 'saveAsCopy';
 
-export type LockReason = 'manual' | 'idle';
+export type LockReason = 'manual' | 'idle' | 'external';
 
 export const VAULT_LOCKED_EVENT = 'vault-locked';
+export const CLOSE_BLOCKED_EVENT = 'close-blocked';
+export const CLIPBOARD_CLEARED_EVENT = 'clipboard-cleared';
 
 export function isCommandError(value: unknown): value is CommandError {
   return (
@@ -107,12 +184,61 @@ export const api = {
   resolveRecovery: (choice: RecoveryChoice) =>
     call<VaultOverview | null>('resolve_recovery', { choice }),
   vaultOverview: () => call<VaultOverview>('vault_overview'),
-  lockVault: () => call<void>('lock_vault'),
+  /** Rejects with `UnsavedChanges` when `force` is false and the state is "Not saved". */
+  lockVault: (force = false) => call<void>('lock_vault', { force }),
+  closeApp: () => call<void>('close_app'),
   activity: () => call<void>('activity'),
+
+  listEntries: (view: View) => call<EntrySummary[]>('list_entries', { view }),
+  entryDetail: (id: string) => call<EntryDetail>('entry_detail', { id }),
+  revealPassword: (id: string) => call<string>('reveal_password', { id }),
+  addEntry: (entry: EntryInput) => call<ChangeResult>('add_entry', { entry }),
+  updateEntry: (id: string, entry: EntryInput) => call<ChangeResult>('update_entry', { id, entry }),
+  deleteEntry: (id: string) => call<ChangeResult>('delete_entry', { id }),
+  undoDelete: (id: string) => call<ChangeResult>('undo_delete', { id }),
+
+  copyUsername: (id: string) => call<void>('copy_username', { id }),
+  copyPassword: (id: string) => call<void>('copy_password', { id }),
+  openEntryUrl: (id: string) => call<void>('open_entry_url', { id }),
+  generatePassword: (options: GeneratorOptions) => call<string>('generate_password', { options }),
+
+  retrySave: () => call<VaultOverview>('retry_save'),
+  /** "Save it here again" and "Overwrite with my version". */
+  forceSave: () => call<VaultOverview>('force_save'),
+  /** `null`: the file dialog was cancelled. */
+  saveCopyAs: () => call<VaultOverview | null>('save_copy_as'),
+  checkExternalChange: () => call<boolean>('check_external_change'),
+  /** `null`: the new file could not be read, so the vault was locked. */
+  reloadVault: () => call<VaultOverview | null>('reload_vault'),
 };
 
 export function onVaultLocked(handler: (reason: LockReason) => void): Promise<UnlistenFn> {
   return listen<{ reason: LockReason }>(VAULT_LOCKED_EVENT, (event) =>
     handler(event.payload.reason),
   );
+}
+
+export function onCloseBlocked(handler: () => void): Promise<UnlistenFn> {
+  return listen(CLOSE_BLOCKED_EVENT, () => handler());
+}
+
+export function onClipboardCleared(handler: () => void): Promise<UnlistenFn> {
+  return listen(CLIPBOARD_CLEARED_EVENT, () => handler());
+}
+
+/**
+ * Subscribes to a Tauri event from a component and returns a cleanup function that
+ * also works when the component is gone before `listen` resolved.
+ */
+export function subscribe(start: Promise<UnlistenFn>): () => void {
+  let unlisten: UnlistenFn | undefined;
+  let disposed = false;
+  void start.then((fn) => {
+    if (disposed) fn();
+    else unlisten = fn;
+  });
+  return () => {
+    disposed = true;
+    unlisten?.();
+  };
 }

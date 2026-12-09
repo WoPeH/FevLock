@@ -23,7 +23,7 @@ function contrast(a: string, b: string): number {
   return (hi + 0.05) / (lo + 0.05);
 }
 
-const TEXT = ['text', 'text-muted', 'accent', 'warning'];
+const TEXT = ['text', 'text-muted', 'accent', 'warning', 'pw-digit', 'pw-symbol'];
 const BACKGROUNDS = ['bg-app', 'bg-panel', 'bg-raised', 'bg-hover'];
 
 describe('colour tokens', () => {
@@ -38,6 +38,12 @@ describe('colour tokens', () => {
         expect(contrast(token(fg), token(bg))).toBeGreaterThanOrEqual(4.5);
       });
     }
+  }
+
+  for (let i = 1; i <= 8; i++) {
+    it(`--text on --avatar-${i} is at least 4.5:1`, () => {
+      expect(contrast(token('text'), token(`avatar-${i}`))).toBeGreaterThanOrEqual(4.5);
+    });
   }
 
   it('text on the primary button is at least 4.5:1', () => {

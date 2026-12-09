@@ -2,9 +2,25 @@
 
 Stable hooks for UI automation (WebdriverIO, Playwright and similar). Select by `data-testid`;
 the ids are part of the app's contract and only change together with this document.
-Inputs also have real `<label>`s and errors use `role="alert"`, so role/label queries work too.
+Inputs also have real `<label>`s, errors use `role="alert"`, dialogs use `role="alertdialog"`,
+and the list is a `listbox` of `option`s, so role/label queries work too.
 
-Covered so far: US-01 (create), US-02 (unlock), US-03 (lock).
+Covered so far: US-01 to US-10 and US-17 (desktop).
+
+Each section ends with **Worth a UI test**: behaviour that the component tests only cover
+with a faked Rust side, so a real end-to-end test adds value.
+
+## Test data
+
+```
+cargo run -p fevlock-core --release --example make_test_vault -- <file> <count> <password> [seed]
+```
+
+Writes a vault with `<count>` realistic entries in 4 groups (General, Work, Banking, Shopping):
+about 10% favorites, some entries without username, password, website or notes, Unicode titles,
+a few long notes, and modified times spread over two years. The same seed gives the same
+titles and data. It uses the **minimum** KDF settings, so unlocking takes milliseconds.
+Open it with **Open another vault**.
 
 ## Screens
 
@@ -46,6 +62,8 @@ Exactly one screen root is shown at a time (during a transition the old one fade
 | `create-overwrite-dialog` | "Replace existing file?" dialog (US-01 AC 7) |
 | `create-overwrite-confirm` / `create-overwrite-cancel` | Its **Replace** / **Cancel** buttons (Esc = Cancel) |
 
+**Worth a UI test:** the real file is created and the app shows it on the next start (AC 8).
+
 ## Unlock
 
 | `data-testid` | Element |
@@ -53,9 +71,9 @@ Exactly one screen root is shown at a time (during a transition the old one fade
 | `unlock-vault-name` | The vault's name |
 | `unlock-password` / `unlock-password-toggle` | Password input (focused on open) / eye button |
 | `unlock-submit` | **Unlock** (Enter in the field does the same; disabled while empty or busy) |
-| `unlock-progress` | "Unlocking…" while the key is derived (about 1 s) |
+| `unlock-progress` | "Unlocking…" while the key is derived (about 1 s; milliseconds for test vaults) |
 | `unlock-error` | "Wrong master password" and the other open errors (US-02 AC 3–7) |
-| `unlock-notice` | Error from **Open another vault** |
+| `unlock-notice` | Error from **Open another vault**, or "The vault file changed and couldn't be reloaded…" |
 | `unlock-open-other` | **Open another vault** |
 | `unlock-create-new` | **Create new vault** |
 
@@ -81,29 +99,179 @@ After a wrong password, the field's wrapper has the class `shake` for 300 ms, an
 | `recovery-save-copy` | **Save as a copy** (only when the vault changed since) |
 | `recovery-dialog-error` | Error from the chosen action |
 
-## Main view
+**Worth a UI test:** make a save fail (read-only file), wait for auto-lock (`FEVLOCK_IDLE_SECS`),
+unlock again and check the dialog appears and restores the change (US-17 AC 4).
+
+## Main view: sidebar and status bar
 
 | `data-testid` | Element |
 |---------------|---------|
-| `sidebar-all` | *All entries* (active) |
+| `sidebar-all` | *All entries*. The active view has `aria-current="page"` |
 | `sidebar-favorites` | *Favorites* |
 | `sidebar-group` | One per group, default group first; attribute `data-group-id` |
-| `sidebar-new-entry` | **+ New entry** (disabled until US-05) |
+| `sidebar-new-entry` | **+ New entry** (Ctrl+N does the same) |
 | `sidebar-lock` | **Lock** (Ctrl+L does the same) |
-| `list-empty` | "No entries yet" empty state |
-| `list-add-entry` | **Add entry** (disabled until US-05) |
+| `list-title` | "All entries", "Favorites" or the group name |
+| `list-count` | Number of entries in the current view |
 | `statusbar-file` | Vault file name |
-| `statusbar-count` | "0 entries" / "1 entry" |
-| `statusbar-save-state` | "✓ Saved" / "⚠ Not saved"; attribute `data-state` = `saved` \| `notSaved` |
+| `statusbar-count` | "0 entries" / "1 entry" / "1000 entries" (whole vault) |
+| `statusbar-save-state` | "Saving…" / "✓ Saved" / "⚠ Not saved"; attribute `data-state` = `saving` \| `saved` \| `notSaved`. "Saving…" appears only if a save takes longer than 300 ms. Clickable when not saved |
+
+## Entry list (US-04)
+
+| `data-testid` | Element |
+|---------------|---------|
+| `entry-list` | The list (`role="listbox"`, focusable). Keyboard shortcuts work while it has focus |
+| `entry-row` | A row (`role="option"`); attributes `data-entry-id`, `aria-selected` |
+| `entry-title` / `entry-username` / `entry-domain` / `entry-modified` | Row parts. `entry-username` is absent when empty |
+| `entry-favorite` | Heart; attribute `data-favorite` = `true` \| `false` (display only until US-13) |
+| `list-empty` | "No entries yet" empty state |
+| `list-add-entry` | **Add entry** in the empty state |
+
+The list is **windowed**: only the rows in view (plus 8 above and below) are in the DOM.
+To reach a row far down, scroll `entry-list` or use the keyboard (↓, PageDown, End); don't
+expect all rows to exist. Rows are 52 px high.
+
+A new or restored row gets the class `added` for about 1 s (highlight). A deleted row
+collapses in 180 ms.
+
+**Worth a UI test:** smooth scrolling with 1,000 entries (AC 7); ↑/↓/Home/End/Enter (AC 5);
+sort order after renaming an entry (US-07 AC 9).
+
+## Details panel (US-06)
+
+| `data-testid` | Element |
+|---------------|---------|
+| `panel` | The right panel; attribute `data-mode` = `detail` \| `add` \| `edit` |
+| `entry-detail` | Details; attribute `data-entry-id` |
+| `detail-title` | Title |
+| `detail-username` / `detail-copy-username` | Username / its copy button |
+| `detail-password` / `detail-reveal` / `detail-copy-password` | Password (always 8 dots until revealed) / eye / copy |
+| `detail-url` | Website (click opens the default browser; only http/https) |
+| `detail-notes` | Notes |
+| `detail-group` | Group name |
+| `detail-created` / `detail-modified` | "Created …" / "Modified …" |
+| `detail-edit` / `detail-delete` / `detail-close` | Header buttons |
+
+Fields that are empty are not rendered; their wrappers are `detail-username-field`,
+`detail-password-field`, `detail-url-field` and `detail-notes-field`.
+Copy buttons have `data-copied="true"` for about 1 s after a copy (checkmark, US-09 AC 4).
+
+**Worth a UI test:** the revealed password is hidden again after selecting another entry,
+closing the panel, or locking (AC 4); the URL opens the browser (AC 5).
+
+## Add / edit form (US-05, US-07)
+
+| `data-testid` | Element |
+|---------------|---------|
+| `entry-form` | The form; attribute `data-mode` = `add` \| `edit` |
+| `form-title` | Title (focused on open; required) |
+| `form-username` | Username |
+| `form-password` | Password; attribute `data-state` = `unchanged` \| `set` |
+| `form-password-hint` | "Unchanged" (edit mode, until the field is touched) |
+| `form-password-toggle` | Eye. In the `unchanged` state it fetches the stored password and makes the field editable |
+| `form-generate` | **Generate** (opens the generator) |
+| `form-url` | Website |
+| `form-notes` | Notes (multi-line) |
+| `form-group` | Group `<select>`; option values are group ids |
+| `form-save` | **Save** (disabled without a title) |
+| `form-cancel` | **Cancel** (Esc does the same) |
+| `form-progress` | "Saving…" while saving |
+| `form-error` | Error from saving, e.g. "Title is required" |
+| `form-discard-dialog` | "Discard changes?" (only when something changed) |
+| `form-discard-confirm` / `form-discard-cancel` | **Discard** / **Keep editing** (Esc = Keep editing) |
+
+**Worth a UI test:** after editing with the password untouched, the old password still copies
+(US-07 AC 5); clearing a revealed password saves the entry with none (AC 6); saving without
+changes leaves the file's modified time alone (AC 8).
+
+## Password generator (US-10)
+
+| `data-testid` | Element |
+|---------------|---------|
+| `generator` | The popover (focus starts on the length slider) |
+| `generator-preview` | The generated password. Digits and symbols are in `<span class="digit">` / `<span class="symbol">` |
+| `generator-length` / `generator-length-value` | Slider (8–64, default 20) / the number shown |
+| `generator-upper` / `generator-lower` / `generator-digits` / `generator-symbols` | Character-set checkboxes (visually toggles). The last one that is on is `disabled` |
+| `generator-regenerate` | **Regenerate** |
+| `generator-use` | **Use password** (fills the field and closes) |
+| `generator-error` | Error, should not happen with the UI's limits |
+
+Esc or a click outside closes it. It starts from the defaults every time (AC 7).
+
+**Worth a UI test:** every generated password contains at least one character of each set
+that is on (AC 6), over many regenerations.
+
+## Right-click menu (US-08 AC 1)
+
+| `data-testid` | Element |
+|---------------|---------|
+| `context-menu` | The menu (`role="menu"`; ↑/↓ move, Esc closes) |
+| `menu-copy-username` / `menu-copy-password` / `menu-edit` / `menu-delete` | Items |
+
+## Toasts (US-08, US-09)
+
+| `data-testid` | Element |
+|---------------|---------|
+| `toast` | A toast; attribute `data-kind` = `undo` \| `copy` \| `error` \| `info` |
+| `toast-message` | Its text, e.g. "Entry deleted", "Password copied — clears in 30s", "This entry has no username" |
+| `toast-undo` | **Undo** (5 s after a delete) |
+| `toast-dismiss` | × |
+
+One toast per kind: a new copy replaces the old copy toast, and a second delete replaces the
+first "Undo" (that deletion is then final). The copy toast also goes away when Rust clears the
+clipboard.
+
+**Worth a UI test:** Undo after 4 s works, after 6 s it doesn't (US-08 AC 2–4); the
+clipboard is empty 30 s after copying, but text copied by the user afterwards is kept
+(US-09 AC 5); Win+V history doesn't contain a copied password (AC 7).
+
+## Save problems (US-17)
+
+| `data-testid` | Element |
+|---------------|---------|
+| `save-banner` | Banner above the list; attribute `data-kind` = `io` \| `missing` \| `conflict` |
+| `save-banner-message` | The reason in plain words |
+| `save-banner-retry` | **Retry** (`io`) |
+| `save-banner-save-here` | **Save it here again** (`missing`) |
+| `save-banner-resolve` | **Resolve…** (`conflict`, opens the dialog) |
+| `save-banner-save-copy` | **Save a copy as…** (`io`, `missing`) |
+| `save-banner-error` | Error from one of the actions |
+| `conflict-dialog` | "This vault was changed outside FevLock" (opens by itself on a conflict) |
+| `conflict-overwrite` / `conflict-save-copy` / `conflict-cancel` | **Overwrite with my version** / **Save my version as a copy** / **Cancel** |
+| `external-change-banner` | "Vault changed outside FevLock" (checked when the window gets focus, only with nothing unsaved) |
+| `external-change-reload` / `external-change-dismiss` | **Reload** / × |
+| `unsaved-dialog` | "Your changes aren't saved" before lock or close |
+| `unsaved-save-copy` / `unsaved-anyway` / `unsaved-cancel` | **Save a copy as…** / **Lock anyway** or **Close anyway** / **Cancel** |
+
+How to cause each problem:
+
+| Problem | How |
+|---------|-----|
+| Write error (`io`) | Make the vault file read-only, then change an entry. Undo: clear read-only, **Retry** |
+| Missing (`missing`) | Rename or delete the vault file while it is open, then change an entry |
+| Conflict (`conflict`) | Copy `<vault>.bak` over the vault file while it is open, then change an entry |
+| Outside change | Same as conflict, but don't change anything: click another window, then back |
+
+**Worth a UI test:** each row of the table above, end to end, including that **Cancel** in the
+conflict dialog leaves the file untouched (AC 6) and that the file on disk is always a complete
+vault (AC 9).
 
 ## Keyboard
 
-| Keys | Effect |
-|------|--------|
-| `Ctrl+L` | Lock (main view) |
-| `Esc` | Back on the create screen; Cancel in dialogs |
-| `Enter` | Submit the focused form |
-| F5, Ctrl+R, Ctrl+P, Ctrl+F, Ctrl+N, Ctrl +/−/0, Ctrl+wheel, right-click | Do nothing (webview defaults are off) |
+| Keys | Effect | When |
+|------|--------|------|
+| `Ctrl+N` | New entry | Vault open |
+| `Ctrl+E` | Edit the selected entry | Focus not in a text field |
+| `Ctrl+B` | Copy username | Entry list has focus |
+| `Ctrl+C` | Copy password | Entry list has focus and no text is selected; otherwise normal copy |
+| `Ctrl+L` | Lock | Vault open |
+| `↑` `↓` `PageUp` `PageDown` `Home` `End` | Move the selection | Entry list has focus |
+| `Enter` | Open details / submit the focused form | |
+| `Esc` | Close menu → close generator → cancel form → close panel; Cancel in dialogs; Back on the create screen | |
+| F5, Ctrl+R, Ctrl+P, Ctrl+F, Ctrl +/−/0, Ctrl+wheel, right-click outside rows | Do nothing (webview defaults are off) | |
+
+Shortcuts other than Esc do nothing while a dialog is open.
 
 ## Settings that help testing
 
@@ -111,4 +279,5 @@ After a wrong password, the field's wrapper has the class `shake` for 300 ms, an
 - **Devtools (debug builds only):** set `FEVLOCK_DEVTOOLS=1`.
 - **Clean start:** delete `%APPDATA%\io.github.wopeh.fevlock\config.json` to get the welcome screen again.
 - **Recovery copies** live in `%APPDATA%\io.github.wopeh.fevlock\recovery\<vault id>.fevlock`.
-- New vaults use Argon2id with 64 MiB / t=3 / p=4, so creating and unlocking take a moment; wait for the `*-progress` element to disappear.
+- New vaults use Argon2id with 64 MiB / t=3 / p=4, so creating and unlocking take a moment; wait for the `*-progress` element to disappear. Vaults from `make_test_vault` unlock instantly.
+- The clipboard is cleared 30 s after a copy (not configurable).
