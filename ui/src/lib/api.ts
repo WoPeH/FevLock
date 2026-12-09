@@ -20,6 +20,10 @@ export type ErrorCode =
   | 'EntryNotFound'
   | 'GroupNotFound'
   | 'TitleRequired'
+  | 'GroupNameEmpty'
+  | 'GroupNameTooLong'
+  | 'GroupNameTaken'
+  | 'CannotDeleteDefaultGroup'
   | 'NothingToCopy'
   | 'ClipboardFailed'
   | 'InvalidUrl'
@@ -121,7 +125,7 @@ export interface EntryInput {
 
 export interface ChangeResult {
   overview: VaultOverview;
-  /** The new entry's id after `addEntry` and `undoDelete`. */
+  /** The new id after `addEntry`, `undoDelete` and `addGroup`. */
   id: string | null;
 }
 
@@ -212,6 +216,11 @@ export const api = {
   updateEntry: (id: string, entry: EntryInput) => call<ChangeResult>('update_entry', { id, entry }),
   deleteEntry: (id: string) => call<ChangeResult>('delete_entry', { id }),
   undoDelete: (id: string) => call<ChangeResult>('undo_delete', { id }),
+  /** US-12. Returns the new group's id in `id`. Rust checks the name rules (TD-04). */
+  addGroup: (name: string) => call<ChangeResult>('add_group', { name }),
+  renameGroup: (id: string, name: string) => call<ChangeResult>('rename_group', { id, name }),
+  /** Its entries move to the default group. */
+  deleteGroup: (id: string) => call<ChangeResult>('delete_group', { id }),
   /** The wanted state, not a toggle (US-13). Saved at once. */
   setFavorite: (id: string, favorite: boolean) => call<ChangeResult>('set_favorite', { id, favorite }),
 

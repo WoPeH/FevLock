@@ -293,6 +293,33 @@ pub async fn delete_entry<R: Runtime>(
     with_session(app, move |s| s.delete_entry(id, Instant::now())).await
 }
 
+// ----- Groups (US-12) ---------------------------------------------------------------
+
+#[tauri::command]
+pub async fn add_group<R: Runtime>(
+    app: AppHandle<R>,
+    name: String,
+) -> Result<ChangeResult, CommandError> {
+    with_session(app, move |s| s.add_group(&name)).await
+}
+
+#[tauri::command]
+pub async fn rename_group<R: Runtime>(
+    app: AppHandle<R>,
+    id: Uuid,
+    name: String,
+) -> Result<ChangeResult, CommandError> {
+    with_session(app, move |s| s.rename_group(id, &name)).await
+}
+
+#[tauri::command]
+pub async fn delete_group<R: Runtime>(
+    app: AppHandle<R>,
+    id: Uuid,
+) -> Result<ChangeResult, CommandError> {
+    with_session(app, move |s| s.delete_group(id)).await
+}
+
 /// The heart in the list, the details panel and the menu (US-13).
 #[tauri::command]
 pub async fn set_favorite<R: Runtime>(

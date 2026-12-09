@@ -5,7 +5,7 @@ the ids are part of the app's contract and only change together with this docume
 Inputs also have real `<label>`s, errors use `role="alert"`, dialogs use `role="alertdialog"`,
 and the list is a `listbox` of `option`s, so role/label queries work too.
 
-Covered so far: US-01 to US-11, US-13 and US-17 (desktop).
+Covered so far: US-01 to US-13 and US-17 (desktop); US-12 without drag and drop yet.
 
 Each section ends with **Worth a UI test**: behaviour that the component tests only cover
 with a faked Rust side, so a real end-to-end test adds value.
@@ -109,7 +109,10 @@ unlock again and check the dialog appears and restores the change (US-17 AC 4).
 | `sidebar-all` | *All entries*. The active view has `aria-current="page"` |
 | `sidebar-favorites` | *Favorites* |
 | `sidebar-favorites-count` | Number of favorites in the vault |
-| `sidebar-group` | One per group, default group first; attribute `data-group-id` |
+| `sidebar-group` | One per group, default group first, then A–Z; attributes `data-group-id`, `data-default`. Double-click renames; right-click opens the group menu |
+| `sidebar-new-group` | **+ New group** below the groups |
+| `group-name-input` | Inline name field for a new group or a rename |
+| `group-name-error` | The name rule Rust rejected (`role="alert"`) |
 | `sidebar-new-entry` | **+ New entry** (Ctrl+N does the same) |
 | `sidebar-lock` | **Lock** (Ctrl+L does the same) |
 | `list-title` | "All entries", "Favorites" or the group name; "Results" while a search is shown |
@@ -247,12 +250,34 @@ Esc or a click outside closes it. It starts from the defaults every time (AC 7).
 **Worth a UI test:** every generated password contains at least one character of each set
 that is on (AC 6), over many regenerations.
 
-## Right-click menu (US-08 AC 1)
+## Right-click menu (US-08 AC 1, US-12 AC 4)
 
 | `data-testid` | Element |
 |---------------|---------|
-| `context-menu` | The menu (`role="menu"`; ↑/↓ move, Esc closes) |
-| `menu-copy-username` / `menu-copy-password` / `menu-favorite` / `menu-edit` / `menu-delete` | Items. `menu-favorite` reads "Add to favorites" or "Remove from favorites" |
+| `context-menu` | The menu (`role="menu"`; ↑/↓ move, Esc closes). A disabled item has `aria-disabled="true"`, can get focus and shows its hint under the label |
+| `menu-copy-username` / `menu-copy-password` / `menu-favorite` / `menu-edit` / `menu-delete` | Items on a row. `menu-favorite` reads "Add to favorites" or "Remove from favorites" |
+| `menu-rename-group` / `menu-delete-group` | Items on a group. For the default group `menu-delete-group` is disabled with the hint "The default group can't be deleted" |
+
+## Groups (US-12)
+
+| `data-testid` | Element |
+|---------------|---------|
+| `delete-group-dialog` | "Delete "<name>"?" with how many entries move to the default group |
+| `delete-group-confirm` / `delete-group-cancel` | **Delete group** / **Cancel** (Esc = Cancel) |
+
+- The name field: `Enter` saves, `Esc` cancels (and does nothing else). Clicking away saves
+  what was typed, or cancels if the field is empty or the name is unchanged. If Rust rejects
+  the name on `Enter`, its message shows under the field and the field stays open; on
+  clicking away it shows as an error toast instead and the field closes.
+- Name rules (Rust, TD-04): spaces at both ends removed, 1–64 characters, unique ignoring case.
+- A new group is selected at once, unless the add/edit form is open.
+- Deleting: an empty group goes without asking; one with entries asks first. Its entries move
+  to the default group, whole. If the deleted group was on screen, the default group is
+  shown; the selection and the details panel stay. A toast says "Group deleted" or "Group
+  deleted. N entries moved to <default group>".
+
+**Worth a UI test:** group changes survive lock and unlock; the moved entries keep all their
+fields (AC 5).
 
 ## Toasts (US-08, US-09)
 
@@ -315,7 +340,7 @@ vault (AC 9).
 | `↑` `↓` `PageUp` `PageDown` `Home` `End` | Move the selection | Entry list has focus |
 | `↓` | Select the first result and focus the list | Search field has focus |
 | `Enter` | Open details / submit the focused form | |
-| `Esc` | In the search field with text: clear the search. Otherwise: close menu → close generator → cancel form → close panel → clear the search; Cancel in dialogs; Back on the create screen | |
+| `Esc` | In the search field with text: clear the search. In a group name field: cancel it. Otherwise: close menu → close generator → cancel form → close panel → clear the search; Cancel in dialogs; Back on the create screen | |
 | F5, Ctrl+R, Ctrl+P, Ctrl +/−/0, Ctrl+wheel, right-click outside rows | Do nothing (webview defaults are off) | |
 
 Shortcuts other than Esc do nothing while a dialog is open.

@@ -22,6 +22,13 @@ pub enum ErrorCode {
     EntryNotFound,
     GroupNotFound,
     TitleRequired,
+    /// Group names (US-12 AC 3, TD-04): empty after trimming, over 64 characters, or
+    /// the same as another group's name ignoring case.
+    GroupNameEmpty,
+    GroupNameTooLong,
+    GroupNameTaken,
+    /// US-12 AC 6.
+    CannotDeleteDefaultGroup,
     /// Copy of an empty username or password (US-09).
     NothingToCopy,
     ClipboardFailed,
@@ -152,8 +159,10 @@ impl From<VaultError> for CommandError {
             VaultError::EntryNotFound => ErrorCode::EntryNotFound,
             VaultError::GroupNotFound => ErrorCode::GroupNotFound,
             VaultError::TitleRequired => ErrorCode::TitleRequired,
-            // Group management comes with US-12.
-            _ => return CommandError::internal(e),
+            VaultError::GroupNameEmpty => ErrorCode::GroupNameEmpty,
+            VaultError::GroupNameTooLong => ErrorCode::GroupNameTooLong,
+            VaultError::GroupNameTaken => ErrorCode::GroupNameTaken,
+            VaultError::CannotDeleteDefaultGroup => ErrorCode::CannotDeleteDefaultGroup,
         };
         CommandError::new(code, e.to_string())
     }
@@ -240,6 +249,11 @@ mod tests {
             CommandError::from(VaultError::EntryNotFound).code,
             ErrorCode::EntryNotFound
         );
+        let c = CommandError::from(VaultError::GroupNameTaken);
+        assert_eq!(c.code, ErrorCode::GroupNameTaken);
+        assert_eq!(c.message, "A group with this name already exists");
+        let c = CommandError::from(VaultError::CannotDeleteDefaultGroup);
+        assert_eq!(c.message, "The default group can't be deleted");
     }
 
     #[test]

@@ -612,6 +612,24 @@ impl Session {
         self.change(|open| open.vault.set_favorite(id, favorite).map(|_| None))
     }
 
+    // ----- Groups (US-12) -----------------------------------------------------------
+
+    /// Name rules in the core (TD-04). Returns the new group's id.
+    pub fn add_group(&mut self, name: &str) -> Result<ChangeResult, CommandError> {
+        self.change(|open| open.vault.add_group(name).map(Some))
+    }
+
+    /// Any group, the default group too (AC 6). The same name again writes nothing.
+    pub fn rename_group(&mut self, id: Uuid, name: &str) -> Result<ChangeResult, CommandError> {
+        self.change(|open| open.vault.rename_group(id, name).map(|_| None))
+    }
+
+    /// Its entries move to the default group (AC 5); the default group itself can't
+    /// be deleted (AC 6).
+    pub fn delete_group(&mut self, id: Uuid) -> Result<ChangeResult, CommandError> {
+        self.change(|open| open.vault.delete_group(id).map(|_| None))
+    }
+
     /// "Undo" in the toast (US-08 AC 3): the entry comes back with all its fields.
     pub fn undo_delete(&mut self, id: Uuid, now: Instant) -> Result<ChangeResult, CommandError> {
         self.change(|open| {
@@ -1271,6 +1289,94 @@ mod tests {
             s.set_favorite(id, true).unwrap_err().code,
             ErrorCode::NoVaultOpen
         );
+    }
+
+    fn group_named<'a>(overview: &'a VaultOverview, name: &str) -> &'a GroupInfo {
+        overview.groups.iter().find(|g| g.name == name).unwrap()
+    }
+
+    #[test]
+    fn add_rename_and_delete_groups() {
+        let dir = TempDir::new().unwrap();
+        let mut s = session(&dir);
+        let path = create(&mut s, &dir, "V");
+
+        let result = s.add_group("  Work ").unwrap();
+        let work = result.id.unwrap();
+        let names: Vec<_> = result
+            .overview
+            .groups
+            .iter()
+            .map(|g| g.name.as_str())
+            .collect();
+        assert_eq!(
+            names,
+            ["General", "Work"],
+            "trimmed; default first (AC 2, AC 3)"
+        );
+        assert_eq!(result.overview.save_state, SaveState::Saved);
+
+        for (name, code) in [
+            ("   ", ErrorCode::GroupNameEmpty),
+            (&"x".repeat(65), ErrorCode::GroupNameTooLong),
+            ("work ", ErrorCode::GroupNameTaken),
+            ("GENERAL", ErrorCode::GroupNameTaken),
+        ] {
+            assert_eq!(s.add_group(name).unwrap_err().code, code, "{name:?}");
+        }
+        assert!(s.add_group(&"x".repeat(64)).is_ok());
+
+        // Renaming, the default group too (AC 4, AC 6); a new case is a change.
+        let general = s.overview().unwrap().groups[0].id;
+        s.rename_group(general, "Personal").unwrap();
+        s.rename_group(work, "WORK").unwrap();
+        assert_eq!(
+            s.rename_group(work, "personal").unwrap_err().code,
+            ErrorCode::GroupNameTaken
+        );
+        let before = nonce_on_disk(&path);
+        s.rename_group(work, " WORK ").unwrap();
+        assert_eq!(nonce_on_disk(&path), before, "same name, no write");
+
+        // Deleting moves the entries to the default group (AC 5).
+        let id = s
+            .add_entry(EntryInput {
+                group_id: Some(work),
+                ..input("GitHub", set("hunter2"))
+            })
+            .unwrap()
+            .id
+            .unwrap();
+        assert_eq!(group_named(&s.overview().unwrap(), "WORK").entry_count, 1);
+        let result = s.delete_group(work).unwrap();
+        assert!(result.overview.groups.iter().all(|g| g.id != work));
+        assert_eq!(group_named(&result.overview, "Personal").entry_count, 1);
+        assert_eq!(s.entry_detail(id).unwrap().summary.group_id, general);
+        assert_eq!(
+            s.reveal_password(id).unwrap(),
+            "hunter2",
+            "entry kept whole"
+        );
+
+        assert_eq!(
+            s.delete_group(general).unwrap_err().code,
+            ErrorCode::CannotDeleteDefaultGroup
+        );
+        assert_eq!(
+            s.delete_group(work).unwrap_err().code,
+            ErrorCode::GroupNotFound
+        );
+
+        let again = reopen(&mut s);
+        let names: Vec<_> = again
+            .overview
+            .groups
+            .iter()
+            .map(|g| g.name.as_str())
+            .collect();
+        assert_eq!(names, ["Personal", &"x".repeat(64)], "saved at once");
+        s.lock();
+        assert_eq!(s.add_group("New").unwrap_err().code, ErrorCode::NoVaultOpen);
     }
 
     #[test]

@@ -11,6 +11,7 @@
   import EntryDetailPanel from '../components/EntryDetail.svelte';
   import EntryForm from '../components/EntryForm.svelte';
   import EntryList from '../components/EntryList.svelte';
+  import GroupList from '../components/GroupList.svelte';
   import Icon from '../components/Icon.svelte';
   import Logo from '../components/Logo.svelte';
   import SaveBanner from '../components/SaveBanner.svelte';
@@ -25,6 +26,7 @@
     type EntryDetail,
     type EntryInput,
     type EntrySummary,
+    type GroupInfo,
     type SaveProblem,
     type SearchHit,
     type VaultOverview,
@@ -66,6 +68,11 @@
   let list = $state<EntryList>();
   let form = $state<EntryForm>();
   let searchField = $state<SearchField>();
+  let groupList = $state<GroupList>();
+  let groupMenu = $state<{ id: string; x: number; y: number } | null>(null);
+  /** The group waiting for "Delete group?" (US-12 AC 5). */
+  let deletingGroup = $state<GroupInfo | null>(null);
+  let groupBusy = $state(false);
 
   // ----- Search (US-11) --------------------------------------------------------------
   // Only kept here, in memory, while the vault is open (AC 8).
@@ -339,6 +346,84 @@
     }
   }
 
+  // ----- Groups (US-12) ---------------------------------------------------------------
+
+  /** A new group is selected at once, so you land in its (empty) view. */
+  async function createGroup(name: string): Promise<string | null> {
+    try {
+      const result = await change(() => api.addGroup(name));
+      applyResult(result);
+      if (!formOpen() && result.id) setView({ kind: 'group', id: result.id });
+      return null;
+    } catch (e) {
+      return toCommandError(e).message;
+    }
+  }
+
+  async function renameGroup(id: string, name: string): Promise<string | null> {
+    try {
+      applyResult(await change(() => api.renameGroup(id, name)));
+      return null;
+    } catch (e) {
+      return toCommandError(e).message;
+    }
+  }
+
+  /** An empty group goes at once; one with entries asks first (AC 5). */
+  function requestDeleteGroup(id: string) {
+    const group = overview.groups.find((g) => g.id === id);
+    if (!group || group.isDefault) return;
+    if (group.entryCount > 0) deletingGroup = group;
+    else void deleteGroup(group);
+  }
+
+  async function deleteGroup(group: GroupInfo) {
+    const target = overview.groups.find((g) => g.isDefault);
+    groupBusy = true;
+    try {
+      applyResult(await change(() => api.deleteGroup(group.id)));
+      deletingGroup = null;
+      if (view.kind === 'group' && view.id === group.id) {
+        // Show where the entries went. The selection and the panel stay: the entries
+        // still exist, only their group changed.
+        clearSearch();
+        view = { kind: 'group', id: defaultGroupId };
+      } else {
+        await refresh();
+      }
+      if (panel === 'detail' && selectedId) await loadDetail(selectedId);
+      const moved = group.entryCount;
+      toasts.show({
+        kind: 'info',
+        message:
+          moved === 0
+            ? 'Group deleted'
+            : `Group deleted. ${moved} ${moved === 1 ? 'entry' : 'entries'} moved to ${target?.name ?? 'the default group'}`,
+        duration: 4000,
+      });
+    } catch (e) {
+      deletingGroup = null;
+      showError(e);
+    } finally {
+      groupBusy = false;
+    }
+  }
+
+  function groupMenuItems(id: string): MenuItem[] {
+    const isDefault = overview.groups.find((g) => g.id === id)?.isDefault ?? false;
+    return [
+      { label: 'Rename', testid: 'menu-rename-group', run: () => groupList?.startRename(id) },
+      {
+        label: 'Delete',
+        testid: 'menu-delete-group',
+        run: () => requestDeleteGroup(id),
+        danger: !isDefault,
+        disabled: isDefault,
+        hint: isDefault ? "The default group can't be deleted" : undefined,
+      },
+    ];
+  }
+
   // ----- Favorites (US-13) -----------------------------------------------------------
 
   /** Favorite changes go to Rust one after another, so the last click always wins. */
@@ -505,6 +590,7 @@
       if (selectedId) void openEdit(selectedId);
     } else if (key === 'Escape' && !mod) {
       if (menu) menu = null;
+      else if (groupMenu) groupMenu = null;
       else if (formOpen()) form?.requestCancel();
       else if (panel === 'detail') closePanel();
       else if (query !== '') clearSearch();
@@ -573,24 +659,20 @@
 
     <hr />
 
-    <ul class="nav groups" aria-label="Groups">
-      {#each overview.groups as group (group.id)}
-        {@const active = view.kind === 'group' && view.id === group.id}
-        <li>
-          <button
-            class="item"
-            class:active
-            aria-current={active ? 'page' : undefined}
-            data-testid="sidebar-group"
-            data-group-id={group.id}
-            onclick={() => setView({ kind: 'group', id: group.id })}
-          >
-            <span class="name">{group.name}</span>
-            <span class="count">{group.entryCount}</span>
-          </button>
-        </li>
-      {/each}
-    </ul>
+    <div class="groups">
+      <GroupList
+        bind:this={groupList}
+        groups={overview.groups}
+        activeId={view.kind === 'group' ? view.id : null}
+        onselect={(id) => setView({ kind: 'group', id })}
+        oncreate={createGroup}
+        onrename={renameGroup}
+        oncontextmenu={(id, x, y) => {
+          menu = null;
+          groupMenu = { id, x, y };
+        }}
+      />
+    </div>
 
     <div class="bottom">
       <Button variant="ghost" testid="sidebar-new-entry" onclick={openAdd} title="New entry (Ctrl+N)">
@@ -737,6 +819,29 @@
   <ContextMenu x={menu.x} y={menu.y} items={menuItemsFor(menu.id)} onclose={() => (menu = null)} />
 {/if}
 
+{#if groupMenu}
+  <ContextMenu x={groupMenu.x} y={groupMenu.y} items={groupMenuItems(groupMenu.id)} onclose={() => (groupMenu = null)} />
+{/if}
+
+{#if deletingGroup}
+  {@const group = deletingGroup}
+  {@const target = overview.groups.find((g) => g.isDefault)?.name ?? 'the default group'}
+  <ConfirmDialog
+    testid="delete-group-dialog"
+    title={`Delete "${group.name}"?`}
+    message={`Its ${group.entryCount} ${group.entryCount === 1 ? 'entry moves' : 'entries move'} to ${target}. No entries are deleted.`}
+    busy={groupBusy}
+    actions={[
+      { value: 'cancel', label: 'Cancel', testid: 'delete-group-cancel', cancel: true },
+      { value: 'delete', label: 'Delete group', variant: 'primary', testid: 'delete-group-confirm' },
+    ]}
+    onchoose={(choice) => {
+      if (choice === 'delete') void deleteGroup(group);
+      else deletingGroup = null;
+    }}
+  />
+{/if}
+
 {#if conflictOpen}
   <ConfirmDialog
     testid="conflict-dialog"
@@ -827,12 +932,6 @@
   .item.active {
     background: var(--bg-raised);
     color: var(--text);
-  }
-
-  .name {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 
   .count {

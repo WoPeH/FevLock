@@ -4,12 +4,16 @@
     testid: string;
     run: () => void;
     danger?: boolean;
+    /** Shown but not usable; `hint` says why (US-12 AC 6). */
+    disabled?: boolean;
+    hint?: string;
   }
 </script>
 
 <script lang="ts">
-  // The right-click menu on a row (US-08 AC 1). Keyboard: ↑/↓ move, Enter picks,
-  // Esc closes. A click anywhere else closes it.
+  // The right-click menu on a row (US-08 AC 1) or a group (US-12 AC 4). Keyboard:
+  // ↑/↓ move, Enter picks, Esc closes. A click anywhere else closes it. A disabled
+  // item can still get focus, so its hint is read out, but does nothing.
   import { onMount } from 'svelte';
   import { fade } from 'svelte/transition';
 
@@ -32,7 +36,7 @@
     left = Math.max(4, Math.min(x, window.innerWidth - menu.offsetWidth - 4));
     // svelte-ignore state_referenced_locally
     top = Math.max(4, Math.min(y, window.innerHeight - menu.offsetHeight - 4));
-    buttons()[0]?.focus();
+    (buttons().find((b) => b.getAttribute('aria-disabled') !== 'true') ?? buttons()[0])?.focus();
     const onPointerDown = (event: PointerEvent) => {
       if (!menu.contains(event.target as Node)) onclose();
     };
@@ -84,13 +88,21 @@
       type="button"
       role="menuitem"
       class:danger={item.danger}
+      class:disabled={item.disabled}
+      aria-disabled={item.disabled ? 'true' : undefined}
+      aria-describedby={item.hint ? `${item.testid}-hint` : undefined}
+      title={item.hint}
       data-testid={item.testid}
       onclick={() => {
+        if (item.disabled) return;
         onclose();
         item.run();
       }}
     >
       {item.label}
+      {#if item.hint}
+        <span class="hint" id="{item.testid}-hint">{item.hint}</span>
+      {/if}
     </button>
   {/each}
 </div>
@@ -109,8 +121,11 @@
   }
 
   button {
-    height: 30px;
-    padding: 0 var(--space-3);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-height: 30px;
+    padding: var(--space-1) var(--space-3);
     border: none;
     border-radius: var(--radius-sm);
     background: transparent;
@@ -127,5 +142,19 @@
 
   .danger {
     color: var(--warning);
+  }
+
+  .disabled {
+    color: var(--text-muted);
+    cursor: default;
+  }
+
+  .disabled:hover {
+    background: transparent;
+  }
+
+  .hint {
+    color: var(--text-muted);
+    font-size: var(--text-xs);
   }
 </style>

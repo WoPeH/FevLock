@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { emit } from '@tauri-apps/api/event';
 import MainShell from './MainShell.svelte';
 import { OVERVIEW, detailOf, fakeBackend, fail, summary, type Handler } from '../test/ipc';
-import type { EntryInput, EntrySummary, SearchHit, VaultOverview, View } from '../lib/api';
+import type { EntryInput, EntrySummary, GroupInfo, SearchHit, VaultOverview, View } from '../lib/api';
 
 /** Like the Rust core: titles only here, ignoring case, with the match positions. */
 function searchIn(entries: EntrySummary[], query: string): SearchHit[] {
@@ -17,18 +17,52 @@ function searchIn(entries: EntrySummary[], query: string): SearchHit[] {
     });
 }
 
+interface SetupOptions {
+  entries?: EntrySummary[];
+  /** Name and id per group; the first is the default group. Counts come from the entries. */
+  groups?: { id: string; name: string }[];
+  overview?: VaultOverview;
+  handlers?: Record<string, Handler>;
+  /** Feed each new overview back in, as App does (sidebar counts, group names). */
+  live?: boolean;
+}
+
 /** A fake vault in memory: enough of the Rust side for the main view. */
-function setup(options: { entries?: EntrySummary[]; overview?: VaultOverview; handlers?: Record<string, Handler> } = {}) {
+function setup(options: SetupOptions = {}) {
   let entries = options.entries ?? [summary(1, { title: 'GitHub' }), summary(2, { title: 'Netflix' })];
+  let groups = options.groups ?? [{ id: 'g1', name: 'General' }];
   let nextId = 100;
   const overview = (): VaultOverview => ({
     ...OVERVIEW,
     entryCount: entries.length,
     favoriteCount: entries.filter((e) => e.favorite).length,
+    groups: groups.map(
+      (g, i): GroupInfo => ({ ...g, entryCount: entries.filter((e) => e.groupId === g.id).length, isDefault: i === 0 }),
+    ),
   });
+  const listFor = (view: View) =>
+    view.kind === 'favorites'
+      ? entries.filter((e) => e.favorite)
+      : view.kind === 'group'
+        ? entries.filter((e) => e.groupId === view.id)
+        : entries;
   const calls = fakeBackend(
     {
-      list_entries: ({ view }) => ((view as View).kind === 'favorites' ? entries.filter((e) => e.favorite) : entries),
+      list_entries: ({ view }) => listFor(view as View),
+      add_group: ({ name }) => {
+        const id = `g${nextId++}`;
+        groups = [...groups, { id, name: (name as string).trim() }];
+        return { overview: overview(), id };
+      },
+      rename_group: ({ id, name }) => {
+        groups = groups.map((g) => (g.id === id ? { ...g, name: name as string } : g));
+        return { overview: overview(), id: null };
+      },
+      delete_group: ({ id }) => {
+        groups = groups.filter((g) => g.id !== id);
+        entries = entries.map((e) => (e.groupId === id ? { ...e, groupId: groups[0].id } : e));
+        return { overview: overview(), id: null };
+      },
       search_entries: ({ query }) => searchIn(entries, query as string),
       entry_detail: ({ id }) => detailOf(entries.find((e) => e.id === id)!),
       add_entry: ({ entry }) => {
@@ -59,7 +93,8 @@ function setup(options: { entries?: EntrySummary[]; overview?: VaultOverview; ha
     { events: true },
   );
   const props = { overview: options.overview ?? overview(), onlock: vi.fn(), onoverview: vi.fn() };
-  render(MainShell, { props });
+  const result = render(MainShell, { props });
+  if (options.live) props.onoverview.mockImplementation((next) => void result.rerender({ overview: next }));
   return { calls, props, user: userEvent.setup() };
 }
 
@@ -461,5 +496,102 @@ describe('MainShell favorites (US-13)', () => {
     expect(sent).toEqual([true]);
     pending[0]();
     await waitFor(() => expect(sent).toEqual([true, false]));
+  });
+});
+
+describe('MainShell groups (US-12)', () => {
+  const GROUPS = [
+    { id: 'g1', name: 'General' },
+    { id: 'g2', name: 'Work' },
+    { id: 'g3', name: 'Empty' },
+  ];
+  const ENTRIES = [summary(1, { title: 'GitHub', groupId: 'g2' }), summary(2, { title: 'Jira', groupId: 'g2' }), summary(3, { title: 'Netflix' })];
+  const group = (name: string) => screen.getAllByTestId('sidebar-group').find((b) => b.textContent?.includes(name))!;
+  const titles = () => screen.queryAllByTestId('entry-title').map((t) => t.textContent);
+
+  it('a new group is saved and selected (AC 3)', async () => {
+    const { calls, user } = setup({ groups: GROUPS, entries: ENTRIES, live: true });
+    await user.click(screen.getByTestId('sidebar-new-group'));
+    await user.keyboard('Banking{Enter}');
+    await waitFor(() => expect(screen.getByTestId('list-title')).toHaveTextContent('Banking'));
+    expect(calls.find((c) => c.cmd === 'add_group')?.args).toEqual({ name: 'Banking' });
+    expect(group('Banking')).toHaveAttribute('aria-current', 'page');
+    expect(await screen.findByTestId('list-empty')).toBeInTheDocument();
+  });
+
+  it('shows the rule Rust broke under the field', async () => {
+    const { user } = setup({
+      groups: GROUPS,
+      handlers: { add_group: fail('GroupNameTaken', 'A group with this name already exists') },
+    });
+    await user.click(screen.getByTestId('sidebar-new-group'));
+    await user.keyboard('work{Enter}');
+    expect(await screen.findByTestId('group-name-error')).toHaveTextContent('A group with this name already exists');
+  });
+
+  it('renames from the right-click menu; the list title follows (AC 4)', async () => {
+    const { calls, user } = setup({ groups: GROUPS, entries: ENTRIES, live: true });
+    await user.click(group('Work'));
+    await user.pointer({ keys: '[MouseRight]', target: group('Work') });
+    await user.click(within(screen.getByTestId('context-menu')).getByTestId('menu-rename-group'));
+    const input = screen.getByTestId('group-name-input');
+    await user.clear(input);
+    await user.keyboard('Job{Enter}');
+    await waitFor(() => expect(screen.getByTestId('list-title')).toHaveTextContent('Job'));
+    expect(calls.find((c) => c.cmd === 'rename_group')?.args).toEqual({ id: 'g2', name: 'Job' });
+  });
+
+  it('the default group can be renamed but not deleted (AC 6)', async () => {
+    const { calls, user } = setup({ groups: GROUPS, entries: ENTRIES });
+    await user.pointer({ keys: '[MouseRight]', target: group('General') });
+    const menu = screen.getByTestId('context-menu');
+    expect(within(menu).getByTestId('menu-rename-group')).not.toHaveAttribute('aria-disabled');
+    const del = within(menu).getByTestId('menu-delete-group');
+    expect(del).toHaveAttribute('aria-disabled', 'true');
+    expect(del).toHaveTextContent("The default group can't be deleted");
+    await user.click(del);
+    expect(screen.getByTestId('context-menu')).toBeInTheDocument();
+    expect(calls.some((c) => c.cmd === 'delete_group')).toBe(false);
+  });
+
+  it('an empty group is deleted without asking', async () => {
+    const { calls, user } = setup({ groups: GROUPS, entries: ENTRIES, live: true });
+    await user.pointer({ keys: '[MouseRight]', target: group('Empty') });
+    await user.click(within(screen.getByTestId('context-menu')).getByTestId('menu-delete-group'));
+    await waitFor(() => expect(calls.find((c) => c.cmd === 'delete_group')?.args).toEqual({ id: 'g3' }));
+    expect(screen.queryByTestId('delete-group-dialog')).not.toBeInTheDocument();
+    expect(await screen.findByTestId('toast')).toHaveTextContent('Group deleted');
+    await waitFor(() => expect(screen.getAllByTestId('sidebar-group')).toHaveLength(2));
+  });
+
+  it('a group with entries asks first; Cancel deletes nothing (AC 5)', async () => {
+    const { calls, user } = setup({ groups: GROUPS, entries: ENTRIES });
+    await user.pointer({ keys: '[MouseRight]', target: group('Work') });
+    await user.click(within(screen.getByTestId('context-menu')).getByTestId('menu-delete-group'));
+    const dialog = await screen.findByTestId('delete-group-dialog');
+    expect(dialog).toHaveTextContent('Delete "Work"?');
+    expect(dialog).toHaveTextContent('Its 2 entries move to General. No entries are deleted.');
+    await user.click(screen.getByTestId('delete-group-cancel'));
+    expect(screen.queryByTestId('delete-group-dialog')).not.toBeInTheDocument();
+    expect(calls.some((c) => c.cmd === 'delete_group')).toBe(false);
+  });
+
+  it('deleting the group on screen shows the default group with the moved entries (AC 5)', async () => {
+    const { calls, user } = setup({ groups: GROUPS, entries: ENTRIES, live: true });
+    await user.click(group('Work'));
+    await waitFor(() => expect(titles()).toEqual(['GitHub', 'Jira']));
+    await user.click(await row('Jira'));
+    await screen.findByTestId('detail-title');
+    await user.pointer({ keys: '[MouseRight]', target: group('Work') });
+    await user.click(within(screen.getByTestId('context-menu')).getByTestId('menu-delete-group'));
+    await user.click(await screen.findByTestId('delete-group-confirm'));
+    await waitFor(() => expect(screen.getByTestId('list-title')).toHaveTextContent('General'));
+    await waitFor(() => expect(titles()).toEqual(['GitHub', 'Jira', 'Netflix']));
+    expect(calls.find((c) => c.cmd === 'delete_group')?.args).toEqual({ id: 'g2' });
+    expect(group('General')).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByTestId('toast')).toHaveTextContent('Group deleted. 2 entries moved to General');
+    // The selected entry is still selected and open.
+    expect(await row('Jira')).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByTestId('detail-title')).toHaveTextContent('Jira');
   });
 });
