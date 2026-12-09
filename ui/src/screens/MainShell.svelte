@@ -50,7 +50,6 @@
   let panel = $state<PanelMode>('closed');
   let detail = $state<EntryDetail | null>(null);
   let addedId = $state<string | null>(null);
-  let removingId = $state<string | null>(null);
   let formBusy = $state(false);
   let formError = $state<string | null>(null);
   /** A row to open once the open form was closed (it may ask first). */
@@ -246,7 +245,6 @@
   }
 
   async function remove(id: string) {
-    removingId = id;
     try {
       const result = await change(() => api.deleteEntry(id));
       applyResult(result);
@@ -263,10 +261,6 @@
       });
     } catch (e) {
       showError(e);
-    } finally {
-      setTimeout(() => {
-        if (removingId === id) removingId = null;
-      }, 300);
     }
   }
 
@@ -527,7 +521,6 @@
           {entries}
           {selectedId}
           {addedId}
-          {removingId}
           onselect={select}
           onopen={openDetail}
           oncopyusername={(id) => void copy(id, 'username')}

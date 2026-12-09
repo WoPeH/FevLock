@@ -2,13 +2,15 @@
   // The entry list (US-04). It is windowed: only the rows in view (plus a few above
   // and below) are in the DOM, so 1,000 entries scroll at 60 fps (AC 7).
   //
-  // Rows animate only for explicit changes (US-15): a new row expands with a short
-  // highlight (`addedId`), a deleted one collapses (`removingId`) and the rows below
-  // slide up. Rows that enter or leave the window while scrolling do not animate.
-  import { onMount } from 'svelte';
-  import { flip } from 'svelte/animate';
-  import { slide } from 'svelte/transition';
-  import { cubicIn, cubicOut } from 'svelte/easing';
+  // Rows move only for real changes to the list (US-15): after an add, a delete, an
+  // undo or a rename, rows slide from their old place to the new one, and a new row
+  // gets a short highlight (`addedId`).
+  //
+  // There are deliberately no Svelte transitions or `animate:` on the rows. Those also
+  // fire when rows enter or leave the window while scrolling, and made rows lag
+  // behind the scroll. Instead, `previous` and the row height give each row's old
+  // and new position, and only a change of at most one entry is animated.
+  import { onMount, untrack } from 'svelte';
   import Icon from './Icon.svelte';
   import type { EntrySummary } from '../lib/api';
   import { avatarColour, avatarLetter } from '../lib/avatar';
@@ -24,7 +26,6 @@
     entries: EntrySummary[];
     selectedId: string | null;
     addedId?: string | null;
-    removingId?: string | null;
     onselect: (id: string) => void;
     onopen: (id: string) => void;
     oncopyusername: (id: string) => void;
@@ -36,7 +37,6 @@
     entries,
     selectedId,
     addedId = null,
-    removingId = null,
     onselect,
     onopen,
     oncopyusername,
@@ -136,15 +136,52 @@
     }
   }
 
-  function rowIn(node: Element, id: string) {
-    if (id !== addedId) return { duration: 0 };
-    return prefersReducedMotion() ? { duration: 0 } : slide(node, { duration: 200, easing: cubicOut });
+  // ----- Moves after a change (not after scrolling: `entries` stays the same then) ---
+
+  /** The list before the last change, to know where each row was. */
+  let previous: EntrySummary[] = [];
+  /** Old index per id, when the last change should animate. */
+  let moves: Map<string, number> | null = null;
+
+  /** Add, delete, undo or rename: at most one id came or went. Not a view switch. */
+  function isSmallChange(before: EntrySummary[], after: EntrySummary[]): boolean {
+    if (before.length === 0 || Math.abs(before.length - after.length) > 1) return false;
+    const ids = new Set(before.map((e) => e.id));
+    let differences = Math.abs(before.length - after.length);
+    for (const e of after) if (!ids.has(e.id)) differences += 1;
+    return differences <= 2;
   }
 
-  function rowOut(node: Element, id: string) {
-    if (id !== removingId) return { duration: 0 };
-    return prefersReducedMotion() ? { duration: 0 } : slide(node, { duration: 180, easing: cubicIn });
-  }
+  $effect.pre(() => {
+    const next = entries;
+    untrack(() => {
+      moves = isSmallChange(previous, next) ? new Map(previous.map((e, i) => [e.id, i])) : null;
+      previous = next;
+    });
+  });
+
+  $effect(() => {
+    const next = entries;
+    untrack(() => {
+      const from = moves;
+      moves = null;
+      if (!from || !viewport || prefersReducedMotion()) return;
+      const to = new Map(next.map((e, i) => [e.id, i]));
+      for (const row of viewport.querySelectorAll<HTMLElement>('[data-entry-id]')) {
+        const id = row.dataset.entryId as string;
+        const before = from.get(id);
+        const after = to.get(id);
+        if (before === undefined || after === undefined || before === after) continue;
+        const dy = (before - after) * ROW_HEIGHT;
+        // A row that comes from far away just appears in its new place.
+        if (Math.abs(dy) > visibleHeight) continue;
+        row.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], {
+          duration: 200,
+          easing: 'cubic-bezier(0.215, 0.61, 0.355, 1)',
+        });
+      }
+    });
+  });
 </script>
 
 <div
@@ -181,9 +218,6 @@
         onselect(entry.id);
         oncontextmenu(entry.id, event.clientX, event.clientY);
       }}
-      in:rowIn={entry.id}
-      out:rowOut={entry.id}
-      animate:flip={{ duration: 200, easing: cubicOut }}
     >
       <span class="avatar" style:background={avatarColour(entry.title)} aria-hidden="true">
         {avatarLetter(entry.title)}
@@ -217,6 +251,9 @@
     overflow-y: auto;
     padding: 0 var(--space-3);
     contain: strict;
+    /* The spacers change height while scrolling; the browser must not "help" by
+       moving the scroll position to keep a row in place. */
+    overflow-anchor: none;
   }
 
   .viewport:focus-visible {
@@ -250,6 +287,10 @@
   @keyframes flash {
     from {
       background: var(--accent-soft);
+      opacity: 0;
+    }
+    20% {
+      opacity: 1;
     }
   }
 

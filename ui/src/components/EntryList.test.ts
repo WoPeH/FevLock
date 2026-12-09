@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/svelte';
+import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import EntryList from './EntryList.svelte';
 import { summary } from '../test/ipc';
@@ -95,5 +95,62 @@ describe('EntryList (US-04)', () => {
     await user.pointer({ keys: '[MouseRight]', target: rows()[0] });
     expect(props.onselect).toHaveBeenCalledWith('e0001');
     expect(props.oncontextmenu).toHaveBeenCalledWith('e0001', expect.any(Number), expect.any(Number));
+  });
+
+  describe('motion (US-15)', () => {
+    const many = Array.from({ length: 1000 }, (_, i) => summary(i));
+
+    /** Calls of `element.animate`, as `[entry id, first keyframe transform]`. */
+    function watchAnimations() {
+      const spy = vi.spyOn(Element.prototype, 'animate');
+      return () =>
+        spy.mock.contexts.map((el, i) => [
+          (el as HTMLElement).dataset.entryId,
+          (spy.mock.calls[i][0] as Keyframe[])[0].transform,
+        ]);
+    }
+
+    it('does not animate rows while scrolling', async () => {
+      setup(many);
+      const animations = watchAnimations();
+      const list = screen.getByTestId('entry-list');
+      Object.defineProperty(list, 'scrollTop', { value: 52 * 100, configurable: true });
+      await fireEvent.scroll(list);
+      expect(rows().some((r) => r.dataset.entryId === 'e0100')).toBe(true);
+      expect(rows().some((r) => r.dataset.entryId === 'e0000')).toBe(false);
+      expect(animations()).toEqual([]);
+    });
+
+    it('slides the rows below a deleted entry up by one row', async () => {
+      const entries = many.slice(0, 5);
+      const { result } = setup(entries);
+      const animations = watchAnimations();
+      await result.rerender({ entries: entries.filter((e) => e.id !== 'e0002') });
+      expect(animations()).toEqual([
+        ['e0003', 'translateY(52px)'],
+        ['e0004', 'translateY(52px)'],
+      ]);
+    });
+
+    it('moves a renamed entry to its new place', async () => {
+      const entries = many.slice(0, 4);
+      const { result } = setup(entries);
+      const animations = watchAnimations();
+      const renamed = [entries[1], entries[2], entries[3], { ...entries[0], title: 'Zzz' }];
+      await result.rerender({ entries: renamed });
+      expect(animations()).toEqual([
+        ['e0001', 'translateY(52px)'],
+        ['e0002', 'translateY(52px)'],
+        ['e0003', 'translateY(52px)'],
+        ['e0000', 'translateY(-156px)'],
+      ]);
+    });
+
+    it('does not animate a switch to another view', async () => {
+      const { result } = setup(many.slice(0, 10));
+      const animations = watchAnimations();
+      await result.rerender({ entries: many.slice(3, 6) });
+      expect(animations()).toEqual([]);
+    });
   });
 });
