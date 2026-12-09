@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/fevlock-core"]
+members = ["crates/fevlock-core", "src-tauri"]
 
 [workspace.package]
 edition = "2024"

@@ -1,0 +1,60 @@
+/* Design tokens (US-14). Components use only these; nothing is hard-coded per screen.
+   Colour pairs are checked for WCAG AA contrast in tokens.test.ts. */
+:root {
+  /* Backgrounds, near-black in three levels (+ one for hover on raised items). */
+  --bg-app: #0c0c0f;
+  --bg-panel: #141418;
+  --bg-raised: #1d1d23;
+  --bg-hover: #26262e;
+
+  /* Text */
+  --text: #ececf1;
+  --text-muted: #a0a0ad;
+
+  /* One accent, used sparingly: selection, primary button, focus ring.
+     Neutral light grey, so the UI stays monochrome. */
+  --accent: #d4d4d8;
+  --accent-hover: #e4e4e7;
+  --on-accent: #0c0c0f;
+  --accent-soft: #d4d4d81f;
+
+  /* Warning colour, only for errors such as "Not saved" or "Wrong master password". */
+  --warning: #f0b429;
+
+  --divider: #2a2a33;
+
+  /* Spacing scale */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+
+  /* Shapes */
+  --radius-sm: 6px;
+  --radius: 8px;
+  --radius-lg: 12px;
+
+  /* Type */
+  --font: 'Inter Variable', system-ui, sans-serif;
+  --font-mono: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  --text-xs: 11.5px;
+  --text-sm: 12.5px;
+  --text-base: 13.5px;
+  --text-lg: 16px;
+  --text-xl: 20px;
+
+  /* Motion (US-15) */
+  --dur-fast: 100ms;
+  --dur: 180ms;
+  --dur-slow: 250ms;
+  --ease-out: cubic-bezier(0.215, 0.61, 0.355, 1);
+  --ease-in: cubic-bezier(0.55, 0.055, 0.675, 0.19);
+
+  /* Layout (US-14) */
+  --sidebar-width: 220px;
+  --panel-width: 320px;
+  --statusbar-height: 28px;
+  --card-width: 380px;
+}

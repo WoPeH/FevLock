@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "The main window may only listen to FevLock events. App commands are allowed by default; no plugin APIs are exposed to the webview (TD-03).",
+  "windows": ["main"],
+  "permissions": ["core:event:default"]
+}

@@ -1,0 +1,29 @@
+[package]
+name = "fevlock-app"
+description = "FevLock desktop app (Tauri shell)"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[lib]
+name = "fevlock_app_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+fevlock-core = { path = "../crates/fevlock-core" }
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+uuid = { version = "1", features = ["serde"] }
+time = { version = "0.3", features = ["serde", "formatting"] }
+
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+tauri-plugin-single-instance = "2"
+
+[dev-dependencies]
+tempfile = "3"

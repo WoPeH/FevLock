@@ -1,3 +1,5 @@
 /target/
 *.fevlock.tmp
 node_modules/
+/ui/dist/
+/src-tauri/gen/
