@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 use fevlock_core::recovery::{self, FoundRecovery, RecoveryCase};
 use fevlock_core::{
     DeletedEntry, EntryDetail, EntrySummary, EntryUpdate, ExposeSecret, GroupInfo, KdfParams,
-    NewEntry, PasswordUpdate, SaveError, SecretString, UnlockedVault, View, store,
+    NewEntry, PasswordUpdate, SaveError, SearchHit, SecretString, UnlockedVault, View, store,
 };
 use serde::{Deserialize, Serialize};
 use time::format_description::well_known::Rfc3339;
@@ -537,6 +537,12 @@ impl Session {
 
     pub fn list_entries(&self, view: View) -> Result<Vec<EntrySummary>, CommandError> {
         Ok(self.open_ref()?.vault.summaries(view))
+    }
+
+    /// US-11: all entries, whatever the view. The query is only borrowed: it is not
+    /// logged or kept (AC 8).
+    pub fn search_entries(&self, query: &str) -> Result<Vec<SearchHit>, CommandError> {
+        Ok(self.open_ref()?.vault.search(query))
     }
 
     pub fn entry_detail(&self, id: Uuid) -> Result<EntryDetail, CommandError> {
@@ -1134,6 +1140,30 @@ mod tests {
         let again = reopen(&mut s);
         assert_eq!(again.overview.entry_count, 1);
         assert_eq!(s.reveal_password(id).unwrap(), "hunter2");
+    }
+
+    #[test]
+    fn search_covers_all_entries_and_needs_an_open_vault() {
+        let dir = TempDir::new().unwrap();
+        let mut s = session(&dir);
+        create(&mut s, &dir, "V");
+        add(&mut s, "GitHub");
+        add(&mut s, "Gitea");
+        add(&mut s, "Netflix");
+        let hits = s.search_entries("TEA").unwrap();
+        let titles: Vec<_> = hits.iter().map(|h| h.summary.title.as_str()).collect();
+        assert_eq!(titles, ["Gitea"]);
+        // Every test entry has a github.com URL, and the URL is searched too.
+        assert_eq!(s.search_entries("github.com").unwrap().len(), 3);
+        let json = serde_json::to_string(&hits).unwrap();
+        assert!(!json.contains("hunter2"), "no password in results (TD-03)");
+        assert!(s.search_entries("").unwrap().is_empty());
+
+        s.lock();
+        assert_eq!(
+            s.search_entries("git").unwrap_err().code,
+            ErrorCode::NoVaultOpen
+        );
     }
 
     #[test]

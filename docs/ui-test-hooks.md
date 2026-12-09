@@ -5,7 +5,7 @@ the ids are part of the app's contract and only change together with this docume
 Inputs also have real `<label>`s, errors use `role="alert"`, dialogs use `role="alertdialog"`,
 and the list is a `listbox` of `option`s, so role/label queries work too.
 
-Covered so far: US-01 to US-10 and US-17 (desktop).
+Covered so far: US-01 to US-11 and US-17 (desktop).
 
 Each section ends with **Worth a UI test**: behaviour that the component tests only cover
 with a faked Rust side, so a real end-to-end test adds value.
@@ -111,8 +111,8 @@ unlock again and check the dialog appears and restores the change (US-17 AC 4).
 | `sidebar-group` | One per group, default group first; attribute `data-group-id` |
 | `sidebar-new-entry` | **+ New entry** (Ctrl+N does the same) |
 | `sidebar-lock` | **Lock** (Ctrl+L does the same) |
-| `list-title` | "All entries", "Favorites" or the group name |
-| `list-count` | Number of entries in the current view |
+| `list-title` | "All entries", "Favorites" or the group name; "Results" while a search is shown |
+| `list-count` | Number of entries in the current view, or of search results |
 | `statusbar-file` | Vault file name |
 | `statusbar-count` | "0 entries" / "1 entry" / "1000 entries" (whole vault) |
 | `statusbar-save-state` | "Saving…" / "✓ Saved" / "⚠ Not saved"; attribute `data-state` = `saving` \| `saved` \| `notSaved`. "Saving…" appears only if a save takes longer than 300 ms. Clickable when not saved |
@@ -123,7 +123,7 @@ unlock again and check the dialog appears and restores the change (US-17 AC 4).
 |---------------|---------|
 | `entry-list` | The list (`role="listbox"`, focusable). Keyboard shortcuts work while it has focus |
 | `entry-row` | A row (`role="option"`); attributes `data-entry-id`, `aria-selected` |
-| `entry-title` / `entry-username` / `entry-domain` / `entry-modified` | Row parts. `entry-username` is absent when empty |
+| `entry-title` / `entry-username` / `entry-domain` / `entry-modified` | Row parts. `entry-username` is absent when empty. In search results the matched text is wrapped in `<mark>`, so match on `textContent`, not on a single text node |
 | `entry-favorite` | Heart; attribute `data-favorite` = `true` \| `false` (display only until US-13) |
 | `list-empty` | "No entries yet" empty state |
 | `list-add-entry` | **Add entry** in the empty state |
@@ -132,11 +132,37 @@ The list is **windowed**: only the rows in view (plus 8 above and below) are in 
 To reach a row far down, scroll `entry-list` or use the keyboard (↓, PageDown, End); don't
 expect all rows to exist. Rows are 52 px high.
 
-A new or restored row gets the class `added` for about 1 s (highlight). A deleted row
-collapses in 180 ms.
+A new or restored row gets the class `added` for about 1 s (highlight) and fades in. After
+an add, delete, undo or rename, the rows on screen slide to their new places in 200 ms; a
+deleted row disappears at once and the rows below close the gap. Nothing moves while
+scrolling.
 
 **Worth a UI test:** smooth scrolling with 1,000 entries (AC 7); ↑/↓/Home/End/Enter (AC 5);
 sort order after renaming an entry (US-07 AC 9).
+
+## Search (US-11)
+
+| `data-testid` | Element |
+|---------------|---------|
+| `search-input` | The search field above the list (`role="search"` around it). Ctrl+F focuses it and selects its text |
+| `search-clear` | **×** in the field; present only while it has text |
+| `search-empty` | "No entries match '<query>'" when a search finds nothing |
+
+- The list filters as you type, with no delay. Results cover **all entries**, whatever the
+  sidebar view; the view comes back when the search is cleared.
+- In the field: `Esc` clears the search (and nothing else; with an empty field, `Esc` does
+  what it does elsewhere), `↓` selects the first result and focuses the list.
+- Clicking a sidebar item, or adding an entry, clears the search. Edits, deletes and undo
+  keep it and run it again.
+- Motion on a new query: rows that stay slide to their new place (200 ms), new ones fade in
+  (150 ms), and ones that drop out fade away (120 ms, as copies with the class `ghost` and
+  no test ids). A new query starts at the top of the list; clearing the search scrolls the
+  selected row into the middle.
+- Search runs in Rust (`search_entries`): 1,000 entries take about 1 ms in a release build
+  (`cargo test -p fevlock-core --release --test performance -- --ignored --nocapture`).
+
+**Worth a UI test:** typing fast in a 1,000-entry vault never leaves results for an older
+query on screen (AC 10); results appear within 50 ms of a key press (AC 7).
 
 ## Details panel (US-06)
 
@@ -262,14 +288,16 @@ vault (AC 9).
 | Keys | Effect | When |
 |------|--------|------|
 | `Ctrl+N` | New entry | Vault open |
+| `Ctrl+F` | Focus the search field and select its text | Vault open |
 | `Ctrl+E` | Edit the selected entry | Focus not in a text field |
 | `Ctrl+B` | Copy username | Entry list has focus |
 | `Ctrl+C` | Copy password | Entry list has focus and no text is selected; otherwise normal copy |
 | `Ctrl+L` | Lock | Vault open |
 | `↑` `↓` `PageUp` `PageDown` `Home` `End` | Move the selection | Entry list has focus |
+| `↓` | Select the first result and focus the list | Search field has focus |
 | `Enter` | Open details / submit the focused form | |
-| `Esc` | Close menu → close generator → cancel form → close panel; Cancel in dialogs; Back on the create screen | |
-| F5, Ctrl+R, Ctrl+P, Ctrl+F, Ctrl +/−/0, Ctrl+wheel, right-click outside rows | Do nothing (webview defaults are off) | |
+| `Esc` | In the search field with text: clear the search. Otherwise: close menu → close generator → cancel form → close panel → clear the search; Cancel in dialogs; Back on the create screen | |
+| F5, Ctrl+R, Ctrl+P, Ctrl +/−/0, Ctrl+wheel, right-click outside rows | Do nothing (webview defaults are off) | |
 
 Shortcuts other than Esc do nothing while a dialog is open.
 

@@ -98,6 +98,7 @@ pub fn run() {
             commands::close_app,
             commands::activity,
             commands::list_entries,
+            commands::search_entries,
             commands::entry_detail,
             commands::reveal_password,
             commands::add_entry,

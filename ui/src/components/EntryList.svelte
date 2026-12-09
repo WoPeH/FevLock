@@ -10,10 +10,15 @@
   // fire when rows enter or leave the window while scrolling, and made rows lag
   // behind the scroll. Instead, `previous` and the row height give each row's old
   // and new position, and only a change of at most one entry is animated.
+  //
+  // A new search (`filterKey` changes, US-11) is the other case: the rows on screen
+  // that stay slide to their new place, new ones fade in, and the ones that drop out
+  // fade away where they were (copies of them, as the real rows are gone by then).
   import { onMount, untrack } from 'svelte';
   import Icon from './Icon.svelte';
-  import type { EntrySummary } from '../lib/api';
+  import type { EntrySummary, Range16 } from '../lib/api';
   import { avatarColour, avatarLetter } from '../lib/avatar';
+  import { highlightParts } from '../lib/highlight';
   import { relativeTime } from '../lib/time';
   import { prefersReducedMotion } from '../lib/motion';
 
@@ -21,11 +26,18 @@
   const OVERSCAN = 8;
   /** Used until the real height is known (and in tests, where layout is 0). */
   const FALLBACK_HEIGHT = 800;
+  const EASE_OUT = 'cubic-bezier(0.215, 0.61, 0.355, 1)';
+  const EASE_IN = 'cubic-bezier(0.55, 0.055, 0.675, 0.19)';
+
+  /** A row, with match positions while a search is shown (US-11 AC 4). */
+  type ListEntry = EntrySummary & { titleRanges?: Range16[]; usernameRanges?: Range16[] };
 
   interface Props {
-    entries: EntrySummary[];
+    entries: ListEntry[];
     selectedId: string | null;
     addedId?: string | null;
+    /** The query of the results shown, or `null` for a normal view. */
+    filterKey?: string | null;
     onselect: (id: string) => void;
     onopen: (id: string) => void;
     oncopyusername: (id: string) => void;
@@ -37,6 +49,7 @@
     entries,
     selectedId,
     addedId = null,
+    filterKey = null,
     onselect,
     onopen,
     oncopyusername,
@@ -85,6 +98,15 @@
   }
 
   export function focus() {
+    viewport?.focus();
+  }
+
+  /** ↓ in the search field (US-11 AC 9): select the first row and focus the list. */
+  export function focusFirst() {
+    if (entries.length === 0) return;
+    const id = entries[0].id;
+    onselect(id);
+    reveal(id);
     viewport?.focus();
   }
 
@@ -139,9 +161,98 @@
   // ----- Moves after a change (not after scrolling: `entries` stays the same then) ---
 
   /** The list before the last change, to know where each row was. */
-  let previous: EntrySummary[] = [];
+  let previous: ListEntry[] = [];
   /** Old index per id, when the last change should animate. */
   let moves: Map<string, number> | null = null;
+  /** `undefined` until the first render, so the first list does not animate. */
+  let previousKey: string | null | undefined = undefined;
+
+  interface Ghost {
+    node: HTMLElement;
+    /** Position on screen, relative to the top of the viewport. */
+    y: number;
+    left: number;
+    width: number;
+  }
+  /** What was on screen before a new search, and where the list scrolls to. */
+  let filtering: { y: Map<string, number>; ghosts: Ghost[]; scrollTo: number } | null = null;
+
+  function onScreen(y: number): boolean {
+    return y > -ROW_HEIGHT && y < visibleHeight;
+  }
+
+  /** Taken before the DOM changes: the rows that are about to go are still there. */
+  function snapshot(before: ListEntry[], after: ListEntry[]) {
+    const oldTop = viewport.scrollTop;
+    const index = new Map(before.map((e, i) => [e.id, i]));
+    const staying = new Set(after.map((e) => e.id));
+    const y = new Map<string, number>();
+    const ghosts: Ghost[] = [];
+    for (const row of viewport.querySelectorAll<HTMLElement>('[data-entry-id]')) {
+      const id = row.dataset.entryId as string;
+      const i = index.get(id);
+      if (i === undefined) continue;
+      const top = i * ROW_HEIGHT - oldTop;
+      if (!onScreen(top)) continue;
+      y.set(id, top);
+      if (!staying.has(id)) ghosts.push({ node: ghostOf(row), y: top, left: row.offsetLeft, width: row.offsetWidth });
+    }
+    return { y, ghosts };
+  }
+
+  /** A copy that only looks like the row: no id, not focusable, hidden from tests and readers. */
+  function ghostOf(row: HTMLElement): HTMLElement {
+    const node = row.cloneNode(true) as HTMLElement;
+    for (const name of ['id', 'role', 'aria-selected', 'tabindex', 'data-testid', 'data-entry-id']) {
+      node.removeAttribute(name);
+    }
+    node.setAttribute('aria-hidden', 'true');
+    node.classList.add('ghost');
+    return node;
+  }
+
+  /** A new search starts at the top; back in the view, the selected row is in sight. */
+  function scrollTargetFor(next: ListEntry[], key: string | null): number {
+    if (key !== null) return 0;
+    const index = selectedId ? next.findIndex((e) => e.id === selectedId) : -1;
+    if (index < 0) return 0;
+    const max = Math.max(0, next.length * ROW_HEIGHT - visibleHeight);
+    return Math.min(max, Math.max(0, index * ROW_HEIGHT - (visibleHeight - ROW_HEIGHT) / 2));
+  }
+
+  function animateFilter(from: NonNullable<typeof filtering>, next: ListEntry[]) {
+    const to = new Map(next.map((e, i) => [e.id, i]));
+    for (const row of viewport.querySelectorAll<HTMLElement>('[data-entry-id]')) {
+      const id = row.dataset.entryId as string;
+      const y = (to.get(id) ?? 0) * ROW_HEIGHT - from.scrollTo;
+      if (!onScreen(y)) continue;
+      const before = from.y.get(id);
+      if (before === undefined) {
+        row.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 150, easing: EASE_OUT });
+      } else if (before !== y) {
+        row.animate([{ transform: `translateY(${before - y}px)` }, { transform: 'none' }], {
+          duration: 200,
+          easing: EASE_OUT,
+        });
+      }
+    }
+    for (const ghost of from.ghosts) {
+      Object.assign(ghost.node.style, {
+        position: 'absolute',
+        top: `${from.scrollTo + ghost.y}px`,
+        left: `${ghost.left}px`,
+        width: `${ghost.width}px`,
+        pointerEvents: 'none',
+      });
+      viewport.append(ghost.node);
+      const fadeOut = ghost.node.animate([{ opacity: 1 }, { opacity: 0 }], {
+        duration: 120,
+        easing: EASE_IN,
+        fill: 'forwards',
+      });
+      fadeOut.onfinish = fadeOut.oncancel = () => ghost.node.remove();
+    }
+  }
 
   /** Add, delete, undo or rename: at most one id came or went. Not a view switch. */
   function isSmallChange(before: EntrySummary[], after: EntrySummary[]): boolean {
@@ -154,18 +265,42 @@
 
   $effect.pre(() => {
     const next = entries;
+    const key = filterKey;
     untrack(() => {
-      moves = isSmallChange(previous, next) ? new Map(previous.map((e, i) => [e.id, i])) : null;
+      moves = null;
+      filtering = null;
+      const keyChanged = previousKey !== undefined && key !== previousKey;
+      previousKey = key;
+      if (keyChanged && viewport) {
+        const scrollTo = scrollTargetFor(next, key);
+        filtering = prefersReducedMotion()
+          ? { y: new Map(), ghosts: [], scrollTo }
+          : { ...snapshot(previous, next), scrollTo };
+        // The rows for the new position are rendered now; the viewport itself scrolls
+        // once the spacers have the new height (below).
+        scrollTop = scrollTo;
+      } else if (isSmallChange(previous, next)) {
+        moves = new Map(previous.map((e, i) => [e.id, i]));
+      }
       previous = next;
     });
   });
 
   $effect(() => {
     const next = entries;
+    void filterKey;
     untrack(() => {
       const from = moves;
+      const filter = filtering;
       moves = null;
-      if (!from || !viewport || prefersReducedMotion()) return;
+      filtering = null;
+      if (!viewport) return;
+      if (filter) {
+        if (viewport.scrollTop !== filter.scrollTo) viewport.scrollTop = filter.scrollTo;
+        if (!prefersReducedMotion()) animateFilter(filter, next);
+        return;
+      }
+      if (!from || prefersReducedMotion()) return;
       const to = new Map(next.map((e, i) => [e.id, i]));
       for (const row of viewport.querySelectorAll<HTMLElement>('[data-entry-id]')) {
         const id = row.dataset.entryId as string;
@@ -177,12 +312,14 @@
         if (Math.abs(dy) > visibleHeight) continue;
         row.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], {
           duration: 200,
-          easing: 'cubic-bezier(0.215, 0.61, 0.355, 1)',
+          easing: EASE_OUT,
         });
       }
     });
   });
 </script>
+
+{#snippet marked(text: string, ranges: Range16[] | undefined)}{#each highlightParts(text, ranges) as part, i (i)}{#if part.match}<mark>{part.text}</mark>{:else}{part.text}{/if}{/each}{/snippet}
 
 <div
   class="viewport"
@@ -223,9 +360,11 @@
         {avatarLetter(entry.title)}
       </span>
       <span class="names">
-        <span class="title" data-testid="entry-title">{entry.title}</span>
+        <span class="title" data-testid="entry-title">{@render marked(entry.title, entry.titleRanges)}</span>
         {#if entry.username}
-          <span class="username" data-testid="entry-username">{entry.username}</span>
+          <span class="username" data-testid="entry-username"
+            >{@render marked(entry.username, entry.usernameRanges)}</span
+          >
         {/if}
       </span>
       <span class="domain" data-testid="entry-domain">{entry.domain}</span>
@@ -247,6 +386,8 @@
 
 <style>
   .viewport {
+    /* Holds the fading copies of rows that drop out of a search. */
+    position: relative;
     height: 100%;
     overflow-y: auto;
     padding: 0 var(--space-3);
@@ -292,6 +433,12 @@
     20% {
       opacity: 1;
     }
+  }
+
+  mark {
+    border-radius: 3px;
+    background: var(--mark);
+    color: var(--text);
   }
 
   .avatar {

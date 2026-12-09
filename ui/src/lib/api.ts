@@ -81,6 +81,18 @@ export interface EntrySummary {
   modified: string;
 }
 
+/** A highlighted span `[start, end)` in UTF-16 code units, so `slice` works on it. */
+export interface Range16 {
+  start: number;
+  end: number;
+}
+
+/** A search result (US-11): a list row plus where the query matched. */
+export interface SearchHit extends EntrySummary {
+  titleRanges: Range16[];
+  usernameRanges: Range16[];
+}
+
 /** The details panel (US-06). The password itself only comes from `revealPassword`. */
 export interface EntryDetail extends EntrySummary {
   url: string;
@@ -190,6 +202,8 @@ export const api = {
   activity: () => call<void>('activity'),
 
   listEntries: (view: View) => call<EntrySummary[]>('list_entries', { view }),
+  /** All entries, whatever the view (US-11). An empty query returns nothing. */
+  searchEntries: (query: string) => call<SearchHit[]>('search_entries', { query }),
   entryDetail: (id: string) => call<EntryDetail>('entry_detail', { id }),
   revealPassword: (id: string) => call<string>('reveal_password', { id }),
   addEntry: (entry: EntryInput) => call<ChangeResult>('add_entry', { entry }),

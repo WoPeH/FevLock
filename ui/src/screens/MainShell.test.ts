@@ -4,7 +4,18 @@ import userEvent from '@testing-library/user-event';
 import { emit } from '@tauri-apps/api/event';
 import MainShell from './MainShell.svelte';
 import { OVERVIEW, detailOf, fakeBackend, fail, summary, type Handler } from '../test/ipc';
-import type { EntryInput, EntrySummary, VaultOverview } from '../lib/api';
+import type { EntryInput, EntrySummary, SearchHit, VaultOverview } from '../lib/api';
+
+/** Like the Rust core: titles only here, ignoring case, with the match positions. */
+function searchIn(entries: EntrySummary[], query: string): SearchHit[] {
+  const q = query.toLowerCase();
+  return entries
+    .filter((e) => e.title.toLowerCase().includes(q))
+    .map((e) => {
+      const start = e.title.toLowerCase().indexOf(q);
+      return { ...e, titleRanges: [{ start, end: start + q.length }], usernameRanges: [] };
+    });
+}
 
 /** A fake vault in memory: enough of the Rust side for the main view. */
 function setup(options: { entries?: EntrySummary[]; overview?: VaultOverview; handlers?: Record<string, Handler> } = {}) {
@@ -14,6 +25,7 @@ function setup(options: { entries?: EntrySummary[]; overview?: VaultOverview; ha
   const calls = fakeBackend(
     {
       list_entries: () => entries,
+      search_entries: ({ query }) => searchIn(entries, query as string),
       entry_detail: ({ id }) => detailOf(entries.find((e) => e.id === id)!),
       add_entry: ({ entry }) => {
         const input = entry as EntryInput;
@@ -43,8 +55,9 @@ function setup(options: { entries?: EntrySummary[]; overview?: VaultOverview; ha
   return { calls, props, user: userEvent.setup() };
 }
 
+/** By title text, also when a search highlight splits it into several elements. */
 const row = async (title: string) =>
-  (await screen.findAllByTestId('entry-row')).find((r) => within(r).queryByText(title))!;
+  (await screen.findAllByTestId('entry-row')).find((r) => within(r).getByTestId('entry-title').textContent === title)!;
 
 describe('MainShell', () => {
   it('lists all entries after unlock (US-04 AC 1)', async () => {
@@ -221,5 +234,146 @@ describe('MainShell', () => {
     await user.click(await screen.findByTestId('external-change-reload'));
     await waitFor(() => expect(screen.queryByTestId('external-change-banner')).not.toBeInTheDocument());
     expect(calls.some((c) => c.cmd === 'reload_vault')).toBe(true);
+  });
+});
+
+describe('MainShell search (US-11)', () => {
+  const titles = () => screen.queryAllByTestId('entry-title').map((t) => t.textContent);
+
+  it('filters as I type and highlights the match (AC 2, AC 4)', async () => {
+    const { calls, user } = setup();
+    await screen.findAllByTestId('entry-row');
+    await user.type(screen.getByTestId('search-input'), 'FLI');
+    await waitFor(() => expect(titles()).toEqual(['Netflix']));
+    expect(screen.getByTestId('list-title')).toHaveTextContent('Results');
+    expect(screen.getByTestId('list-count')).toHaveTextContent('1');
+    expect(screen.getByTestId('entry-title').querySelector('mark')).toHaveTextContent('fli');
+    const queries = calls.filter((c) => c.cmd === 'search_entries').map((c) => c.args.query);
+    expect(queries).toEqual(['F', 'FL', 'FLI']);
+  });
+
+  it('searches all entries from any view, and Esc brings the view back (AC 3, AC 6)', async () => {
+    // Every view lists nothing here; search still looks at all entries.
+    const { user } = setup({ handlers: { list_entries: () => [] } });
+    await user.click(screen.getByTestId('sidebar-favorites'));
+    expect(await screen.findByTestId('list-empty')).toBeInTheDocument();
+    const input = screen.getByTestId('search-input');
+    await user.type(input, 'git');
+    await waitFor(() => expect(titles()).toEqual(['GitHub']));
+    await user.keyboard('{Escape}');
+    expect(input).toHaveValue('');
+    expect(screen.getByTestId('list-title')).toHaveTextContent('Favorites');
+    expect(await screen.findByTestId('list-empty')).toBeInTheDocument();
+  });
+
+  it('Esc in the field clears only the search; the open panel stays', async () => {
+    const { user } = setup();
+    await user.click(await row('GitHub'));
+    await screen.findByTestId('detail-title');
+    await user.type(screen.getByTestId('search-input'), 'git');
+    await waitFor(() => expect(titles()).toEqual(['GitHub']));
+    await user.keyboard('{Escape}');
+    expect(screen.getByTestId('search-input')).toHaveValue('');
+    expect(screen.getByTestId('panel')).toBeInTheDocument();
+    // With the field empty, Esc does what it does elsewhere: close the panel.
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByTestId('panel')).not.toBeInTheDocument());
+  });
+
+  it('× clears the search', async () => {
+    const { user } = setup();
+    await screen.findAllByTestId('entry-row');
+    await user.type(screen.getByTestId('search-input'), 'git');
+    await waitFor(() => expect(titles()).toEqual(['GitHub']));
+    await user.click(screen.getByTestId('search-clear'));
+    await waitFor(() => expect(titles()).toEqual(['GitHub', 'Netflix']));
+    expect(screen.getByTestId('search-input')).toHaveFocus();
+  });
+
+  it('says when nothing matches (AC 5)', async () => {
+    const { user } = setup();
+    await screen.findAllByTestId('entry-row');
+    await user.type(screen.getByTestId('search-input'), 'zzz');
+    expect(await screen.findByTestId('search-empty')).toHaveTextContent("No entries match 'zzz'");
+  });
+
+  it('Ctrl+F focuses the field and selects its text (AC 1)', async () => {
+    const { user } = setup();
+    await user.click(await row('GitHub'));
+    await user.keyboard('{Control>}f{/Control}');
+    const input = screen.getByTestId('search-input') as HTMLInputElement;
+    expect(input).toHaveFocus();
+    await user.keyboard('net');
+    await waitFor(() => expect(titles()).toEqual(['Netflix']));
+    await user.click(await row('Netflix'));
+    await user.keyboard('{Control>}f{/Control}');
+    expect(input).toHaveFocus();
+    expect([input.selectionStart, input.selectionEnd]).toEqual([0, 3]);
+  });
+
+  it('↓ in the field moves to the first result (AC 9)', async () => {
+    const { user } = setup();
+    await screen.findAllByTestId('entry-row');
+    await user.type(screen.getByTestId('search-input'), 'e');
+    await waitFor(() => expect(titles()).toEqual(['Netflix']));
+    await user.keyboard('{ArrowDown}');
+    expect(screen.getByTestId('entry-list')).toHaveFocus();
+    expect(await row('Netflix')).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('never shows results for an older query over a newer one (AC 10)', async () => {
+    let releaseFirst: () => void = () => {};
+    const entries = [summary(1, { title: 'GitHub' }), summary(2, { title: 'Gmail' })];
+    const { user } = setup({
+      entries,
+      handlers: {
+        search_entries: ({ query }) =>
+          query === 'g'
+            ? new Promise((resolve) => (releaseFirst = () => resolve(searchIn(entries, 'g'))))
+            : searchIn(entries, query as string),
+      },
+    });
+    await screen.findAllByTestId('entry-row');
+    await user.type(screen.getByTestId('search-input'), 'gi');
+    await waitFor(() => expect(titles()).toEqual(['GitHub']));
+    releaseFirst();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(titles()).toEqual(['GitHub']);
+    expect(screen.getByTestId('list-count')).toHaveTextContent('1');
+  });
+
+  it('runs the search again after a delete', async () => {
+    const { calls, user } = setup();
+    await screen.findAllByTestId('entry-row');
+    await user.type(screen.getByTestId('search-input'), 't');
+    await waitFor(() => expect(titles()).toEqual(['GitHub', 'Netflix']));
+    await user.pointer({ keys: '[MouseRight]', target: await row('Netflix') });
+    await user.click(within(screen.getByTestId('context-menu')).getByTestId('menu-delete'));
+    await waitFor(() => expect(titles()).toEqual(['GitHub']));
+    expect(calls.filter((c) => c.cmd === 'search_entries').at(-1)?.args).toEqual({ query: 't' });
+    expect(screen.getByTestId('list-title')).toHaveTextContent('Results');
+  });
+
+  it('adding an entry clears the search so the new entry shows', async () => {
+    const { user } = setup();
+    await screen.findAllByTestId('entry-row');
+    await user.type(screen.getByTestId('search-input'), 'git');
+    await waitFor(() => expect(titles()).toEqual(['GitHub']));
+    await user.keyboard('{Control>}n{/Control}');
+    await user.type(await screen.findByTestId('form-title'), 'Dropbox');
+    await user.click(screen.getByTestId('form-save'));
+    expect(await row('Dropbox')).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByTestId('search-input')).toHaveValue('');
+    expect(screen.getByTestId('list-title')).toHaveTextContent('All entries');
+  });
+
+  it('a sidebar click ends the search', async () => {
+    const { user } = setup();
+    await screen.findAllByTestId('entry-row');
+    await user.type(screen.getByTestId('search-input'), 'git');
+    await waitFor(() => expect(titles()).toEqual(['GitHub']));
+    await user.click(screen.getByTestId('sidebar-group'));
+    expect(screen.getByTestId('search-input')).toHaveValue('');
+    expect(screen.getByTestId('list-title')).toHaveTextContent('General');
   });
 });

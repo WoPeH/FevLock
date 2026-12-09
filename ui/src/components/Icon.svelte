@@ -18,6 +18,7 @@
     warning: 'M12 4L2.5 20h19z M12 10v4 M12 17h.01',
     user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z M4 20a8 8 0 0 1 16 0',
     key: 'M14 10a4 4 0 1 0-1.2 2.9L20 20 M17 17l2-2',
+    search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14Z M20 20l-4-4',
   } as const;
 
   export type IconName = keyof typeof PATHS;

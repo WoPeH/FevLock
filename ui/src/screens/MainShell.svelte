@@ -1,7 +1,7 @@
 <script lang="ts">
   // The main window (US-14): sidebar, entry list, details/edit panel and status bar.
-  // It owns the view, the selection and the panel, and runs every entry action
-  // (US-04 to US-10) and the save-problem actions (US-17).
+  // It owns the view, the search, the selection and the panel, and runs every entry
+  // action (US-04 to US-11) and the save-problem actions (US-17).
   import { onDestroy, onMount, tick } from 'svelte';
   import { fade, fly } from 'svelte/transition';
   import { cubicIn, cubicOut } from 'svelte/easing';
@@ -14,6 +14,7 @@
   import Icon from '../components/Icon.svelte';
   import Logo from '../components/Logo.svelte';
   import SaveBanner from '../components/SaveBanner.svelte';
+  import SearchField from '../components/SearchField.svelte';
   import Toasts from '../components/Toasts.svelte';
   import {
     api,
@@ -25,6 +26,7 @@
     type EntryInput,
     type EntrySummary,
     type SaveProblem,
+    type SearchHit,
     type VaultOverview,
     type View,
   } from '../lib/api';
@@ -63,10 +65,29 @@
   let conflictOpen = $state(false);
   let list = $state<EntryList>();
   let form = $state<EntryForm>();
+  let searchField = $state<SearchField>();
+
+  // ----- Search (US-11) --------------------------------------------------------------
+  // Only kept here, in memory, while the vault is open (AC 8).
+
+  /** What is in the search field. */
+  let query = $state('');
+  /** Results shown, or `null` when no search is active (the view's entries are shown). */
+  let results = $state<SearchHit[] | null>(null);
+  /** The query `results` belong to; it can lag one key press behind `query`. */
+  let resultsQuery = $state<string | null>(null);
+  /** Numbers each search, so an answer to an older query is dropped (AC 10). */
+  let searchSeq = 0;
+
+  const searching = $derived(results !== null);
+  /** What the list shows: search results (all entries, AC 3) or the view. */
+  const shown = $derived<EntrySummary[]>(results ?? entries);
 
   const defaultGroupId = $derived(overview.groups.find((g) => g.isDefault)?.id ?? overview.groups[0]?.id ?? '');
   const viewTitle = $derived(
-    view.kind === 'all'
+    searching
+      ? 'Results'
+      : view.kind === 'all'
       ? 'All entries'
       : view.kind === 'favorites'
         ? 'Favorites'
@@ -98,6 +119,43 @@
       (e) => showError(e),
     );
   });
+
+  /** After a change: reload the view, and the results if a search is shown. */
+  async function refresh() {
+    await loadEntries();
+    if (query.trim() !== '') await runSearch(query);
+  }
+
+  async function runSearch(q: string) {
+    const seq = ++searchSeq;
+    try {
+      const hits = await api.searchEntries(q);
+      if (seq !== searchSeq) return;
+      results = hits;
+      resultsQuery = q;
+    } catch (e) {
+      if (seq === searchSeq) showError(e);
+    }
+  }
+
+  function onSearchInput(value: string) {
+    query = value;
+    if (value.trim() === '') dropResults();
+    else void runSearch(value);
+  }
+
+  /** Back to the view; an answer still on its way is ignored. */
+  function dropResults() {
+    searchSeq += 1;
+    results = null;
+    resultsQuery = null;
+  }
+
+  /** Esc or × (AC 6): the previous view comes back. */
+  function clearSearch() {
+    query = '';
+    dropResults();
+  }
 
   async function loadDetail(id: string) {
     try {
@@ -132,6 +190,7 @@
 
   function setView(next: View) {
     if (formOpen()) return form?.requestCancel();
+    clearSearch();
     view = next;
     selectedId = null;
     closePanel(false);
@@ -220,6 +279,8 @@
         const result = await change(() => api.addEntry(input));
         applyResult(result);
         const id = result.id as string;
+        // A new entry may not match the search; show it in its view instead.
+        clearSearch();
         flash(id);
         await loadEntries();
         selectedId = id;
@@ -231,7 +292,7 @@
         const id = detail.id;
         const result = await change(() => api.updateEntry(id, input));
         applyResult(result);
-        await loadEntries();
+        await refresh();
         await loadDetail(id);
         panel = 'detail';
         await tick();
@@ -252,7 +313,7 @@
         selectedId = null;
         if (panel !== 'closed') closePanel(false);
       }
-      await loadEntries();
+      await refresh();
       toasts.show({
         kind: 'undo',
         message: 'Entry deleted',
@@ -269,7 +330,7 @@
       const result: ChangeResult = await change(() => api.undoDelete(id));
       applyResult(result);
       flash(id);
-      await loadEntries();
+      await refresh();
       selectedId = id;
       await tick();
       list?.reveal(id);
@@ -348,8 +409,8 @@
     if (ok) {
       externalChange = false;
       if (formOpen()) panel = 'closed';
-      await loadEntries();
-      if (selectedId && entries.some((e) => e.id === selectedId)) {
+      await refresh();
+      if (selectedId && shown.some((e) => e.id === selectedId)) {
         if (panel === 'detail') await loadDetail(selectedId);
       } else {
         selectedId = null;
@@ -387,6 +448,10 @@
     if (mod && !event.altKey && !event.shiftKey && key === 'n') {
       event.preventDefault();
       openAdd();
+    } else if (mod && !event.altKey && !event.shiftKey && key === 'f') {
+      event.preventDefault();
+      menu = null;
+      searchField?.focus();
     } else if (mod && !event.altKey && !event.shiftKey && key === 'e' && !isEditable(event.target)) {
       event.preventDefault();
       if (selectedId) void openEdit(selectedId);
@@ -394,6 +459,7 @@
       if (menu) menu = null;
       else if (formOpen()) form?.requestCancel();
       else if (panel === 'detail') closePanel();
+      else if (query !== '') clearSearch();
     }
   }
 
@@ -491,8 +557,18 @@
     <header class="list-header">
       <h1 data-testid="list-title">{viewTitle}</h1>
       {#if loaded}
-        <span class="muted" data-testid="list-count">{entries.length}</span>
+        <span class="muted" data-testid="list-count">{shown.length}</span>
       {/if}
+      <span class="spacer"></span>
+      <div class="search-slot">
+        <SearchField
+          bind:this={searchField}
+          value={query}
+          oninput={onSearchInput}
+          onclear={clearSearch}
+          ondown={() => list?.focusFirst()}
+        />
+      </div>
     </header>
 
     <SaveBanner
@@ -509,7 +585,12 @@
     />
 
     <div class="list-area">
-      {#if loaded && entries.length === 0}
+      {#if searching && shown.length === 0}
+        <div class="empty" data-testid="search-empty" in:fade={{ duration: 150 }}>
+          <p class="title">No entries match '{resultsQuery}'</p>
+          <p class="muted">Search looks at titles, usernames, websites and notes.</p>
+        </div>
+      {:else if !searching && loaded && entries.length === 0}
         <div class="empty" data-testid="list-empty" in:fade={{ duration: 150 }}>
           <p class="title">No entries yet</p>
           <p class="muted">Entries you add will show up here.</p>
@@ -518,9 +599,10 @@
       {:else}
         <EntryList
           bind:this={list}
-          {entries}
+          entries={shown}
           {selectedId}
           {addedId}
+          filterKey={resultsQuery}
           onselect={select}
           onopen={openDetail}
           oncopyusername={(id) => void copy(id, 'username')}
@@ -742,6 +824,11 @@
     align-items: baseline;
     gap: var(--space-2);
     padding: var(--space-5) var(--space-5) var(--space-3);
+  }
+
+  .search-slot {
+    align-self: center;
+    min-width: 0;
   }
 
   h1 {

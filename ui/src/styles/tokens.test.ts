@@ -46,6 +46,10 @@ describe('colour tokens', () => {
     });
   }
 
+  it('highlighted search text is at least 4.5:1 (US-11 AC 4)', () => {
+    expect(contrast(token('text'), token('mark'))).toBeGreaterThanOrEqual(4.5);
+  });
+
   it('text on the primary button is at least 4.5:1', () => {
     expect(contrast(token('on-accent'), token('accent'))).toBeGreaterThanOrEqual(4.5);
     expect(contrast(token('on-accent'), token('accent-hover'))).toBeGreaterThanOrEqual(4.5);

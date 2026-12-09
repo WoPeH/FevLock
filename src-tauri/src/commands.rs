@@ -7,7 +7,9 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::Instant;
 
-use fevlock_core::{EntryDetail, EntrySummary, GeneratorOptions, SecretString, StrengthReport};
+use fevlock_core::{
+    EntryDetail, EntrySummary, GeneratorOptions, SearchHit, SecretString, StrengthReport,
+};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, Runtime, State};
 use tauri_plugin_dialog::DialogExt;
@@ -245,6 +247,15 @@ pub fn list_entries(
     view: ViewArg,
 ) -> Result<Vec<EntrySummary>, CommandError> {
     state.lock().list_entries(view.into())
+}
+
+/// US-11. The UI drops answers to older queries itself (AC 10).
+#[tauri::command]
+pub fn search_entries(
+    state: State<'_, AppState>,
+    query: String,
+) -> Result<Vec<SearchHit>, CommandError> {
+    state.lock().search_entries(&query)
 }
 
 #[tauri::command]

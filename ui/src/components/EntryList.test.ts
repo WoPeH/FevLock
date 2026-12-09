@@ -152,5 +152,53 @@ describe('EntryList (US-04)', () => {
       await result.rerender({ entries: many.slice(3, 6) });
       expect(animations()).toEqual([]);
     });
+
+    it('on a new search, slides staying rows, fades new ones in and dropped ones out', async () => {
+      const { result } = setup(many.slice(0, 4));
+      const animations = watchAnimations();
+      // e0000 and e0002 drop out, e0003 moves up by two rows, e0009 is new.
+      await result.rerender({ entries: [many[1], many[3], many[9]], filterKey: 'q' });
+      expect(animations()).toEqual([
+        ['e0001', 'translateY(52px)'],
+        ['e0003', 'translateY(104px)'],
+        ['e0009', undefined],
+        [undefined, undefined],
+        [undefined, undefined],
+      ]);
+      // The fading copies are not rows: tests and screen readers only see the results.
+      expect(rows().map((r) => r.dataset.entryId)).toEqual(['e0001', 'e0003', 'e0009']);
+    });
+
+    it('fading copies are removed when their animation ends', async () => {
+      const { result } = setup(many.slice(0, 3));
+      await result.rerender({ entries: [many[0]], filterKey: 'q' });
+      await Promise.resolve();
+      expect(document.querySelectorAll('.ghost')).toHaveLength(0);
+    });
+  });
+});
+
+describe('EntryList search results (US-11)', () => {
+  it('highlights matches in titles and usernames (AC 4)', () => {
+    setup([
+      {
+        ...summary(1, { title: 'My GitHub', username: 'git@mail.com' }),
+        titleRanges: [{ start: 3, end: 6 }],
+        usernameRanges: [{ start: 0, end: 3 }],
+      } as EntrySummary,
+    ]);
+    const [first] = rows();
+    const title = within(first).getByTestId('entry-title');
+    expect(title).toHaveTextContent('My GitHub');
+    expect([...title.querySelectorAll('mark')].map((m) => m.textContent)).toEqual(['Git']);
+    const username = within(first).getByTestId('entry-username');
+    expect([...username.querySelectorAll('mark')].map((m) => m.textContent)).toEqual(['git']);
+  });
+
+  it('focusFirst selects the first row and focuses the list (AC 9)', () => {
+    const { props, result } = setup([summary(1), summary(2)]);
+    (result.component as unknown as { focusFirst(): void }).focusFirst();
+    expect(props.onselect).toHaveBeenCalledWith('e0001');
+    expect(screen.getByTestId('entry-list')).toHaveFocus();
   });
 });
