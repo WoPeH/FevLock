@@ -217,7 +217,7 @@
     position: relative;
     display: grid;
     place-items: center;
-    height: 30px;
+    height: var(--small-control);
     border-radius: var(--radius-sm);
     background: var(--bg-raised);
     color: var(--text-muted);
@@ -265,7 +265,7 @@
   }
 
   .use {
-    min-height: 34px;
+    min-height: var(--button-height);
     padding: 0 var(--space-4);
     border: none;
     border-radius: var(--radius);

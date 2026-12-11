@@ -333,7 +333,7 @@
 
   input,
   select {
-    height: 36px;
+    height: var(--control-height);
     padding: 0 var(--space-3);
   }
 

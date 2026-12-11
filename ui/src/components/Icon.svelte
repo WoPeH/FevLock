@@ -19,6 +19,9 @@
     user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z M4 20a8 8 0 0 1 16 0',
     key: 'M14 10a4 4 0 1 0-1.2 2.9L20 20 M17 17l2-2',
     search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14Z M20 20l-4-4',
+    back: 'M19 12H5 M11 6l-6 6 6 6',
+    list: 'M9 6h11 M9 12h11 M9 18h11 M4.5 6h.01 M4.5 12h.01 M4.5 18h.01',
+    folder: 'M3 7a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1Z',
   } as const;
 
   export type IconName = keyof typeof PATHS;

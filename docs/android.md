@@ -64,4 +64,4 @@ Result and the chosen default: technical-decisions.md, "Spike S1 result".
   picker files (AC 11, 12; spike S3). "Open existing vault" is hidden on Android.
 - Copying (AC 5, US-09; spike S2): needs a small Kotlin plugin. Copy shows an error.
 - `FLAG_SECURE` (AC 9), the 30 s background lock (AC 15), "Remove animations" (AC 16).
-- The phone layout of the main view (AC 1–8): the desktop layout is shown for now.
+- Swipe to delete or copy, long-press menus (AC 5, 6).

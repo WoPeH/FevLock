@@ -2,6 +2,9 @@
   // The main window (US-14): sidebar, entry list, details/edit panel and status bar.
   // It owns the view, the search, the selection and the panel, and runs every entry
   // action (US-04 to US-11) and the save-problem actions (US-17).
+  // On Android the same logic gets the phone layout (US-16): app bar, list, bottom bar
+  // (All / Favorites / Groups), + button, and full-screen details and forms that the
+  // system back gesture closes.
   import { onDestroy, onMount, tick, untrack } from 'svelte';
   import { fade, fly } from 'svelte/transition';
   import { cubicIn, cubicOut } from 'svelte/easing';
@@ -37,6 +40,7 @@
   import { prefersReducedMotion } from '../lib/motion';
   import { entryDrag } from '../lib/entryDrag.svelte';
   import { avatarColour, avatarLetter } from '../lib/avatar';
+  import { isAndroid } from '../lib/platform';
 
   interface Props {
     overview: VaultOverview;
@@ -81,6 +85,11 @@
   /** The group waiting for "Delete group?" (US-12 AC 5). */
   let deletingGroup = $state<GroupInfo | null>(null);
   let groupBusy = $state(false);
+
+  /** The phone layout (US-16). Read once: the platform doesn't change. */
+  const mobile = isAndroid;
+  /** Phone: the Groups tab shows the list of groups (AC 2) until one is opened. */
+  let showGroups = $state(false);
 
   // ----- Search (US-11) --------------------------------------------------------------
   // Only kept here, in memory, while the vault is open (AC 8).
@@ -239,7 +248,8 @@
     panel = 'closed';
     detail = null;
     formError = null;
-    if (focusList) list?.focus();
+    // On the phone, focusing the list would only bring up a focus mark.
+    if (focusList && !mobile) list?.focus();
   }
 
   function openAdd() {
@@ -698,8 +708,121 @@
     };
   });
 
-  // Locking ends "Undo" for good (US-08 AC 4); its toast must go too.
-  onDestroy(() => toasts.clear());
+  // ----- Phone layout (US-16) ---------------------------------------------------------
+
+  type Tab = 'all' | 'favorites' | 'groups';
+  const TABS: { id: Tab; label: string; icon: 'list' | 'heart' | 'folder' }[] = [
+    { id: 'all', label: 'All', icon: 'list' },
+    { id: 'favorites', label: 'Favorites', icon: 'heart' },
+    { id: 'groups', label: 'Groups', icon: 'folder' },
+  ];
+  const tab = $derived<Tab>(showGroups || view.kind === 'group' ? 'groups' : view.kind);
+  const mobileTitle = $derived(showGroups ? 'Groups' : viewTitle);
+  /** A group opened from the Groups tab: back returns to the list of groups. */
+  const inGroup = $derived(view.kind === 'group' && !showGroups);
+
+  function showTab(next: Tab) {
+    menu = null;
+    if (next === 'groups') {
+      clearSearch();
+      selectedId = null;
+      closePanel(false);
+      showGroups = true;
+    } else {
+      showGroups = false;
+      setView({ kind: next });
+    }
+  }
+
+  function openGroup(id: string) {
+    showGroups = false;
+    setView({ kind: 'group', id });
+  }
+
+  // The system back gesture (AC 3, AC 15). Tauri's Android activity calls the webview's
+  // goBack() while it has history, and leaves the app otherwise. So one history entry
+  // is kept per open layer: a group from the Groups tab, a search, the details screen,
+  // and the edit form on top of it. Back closes the top layer; on the plain list it
+  // leaves the app as usual (it doesn't lock, US-03 decides that).
+  const backDepth = $derived(
+    !mobile
+      ? 0
+      : (inGroup ? 1 : 0) + (query !== '' ? 1 : 0) + (panel === 'closed' ? 0 : panel === 'edit' ? 2 : 1),
+  );
+  /** History entries added for the layers. */
+  let pushed = 0;
+  /** popstate events caused by our own `history.go`, to ignore. */
+  let ownPops = 0;
+
+  function syncHistory() {
+    if (!mobile) return;
+    const want = backDepth;
+    if (want > pushed) {
+      while (pushed < want) history.pushState({ fevlock: ++pushed }, '');
+    } else if (want < pushed) {
+      ownPops += 1;
+      history.go(want - pushed);
+      pushed = want;
+    }
+  }
+
+  $effect(() => {
+    void backDepth;
+    untrack(syncHistory);
+  });
+
+  function onPopState() {
+    if (!mobile) return;
+    if (ownPops > 0) {
+      ownPops -= 1;
+      return;
+    }
+    pushed = Math.max(0, pushed - 1);
+    closeTopLayer();
+    // The layer may stay open (the form asks "Discard changes?" first): add the entry back.
+    void tick().then(syncHistory);
+  }
+
+  /** What back does, top layer first. */
+  function closeTopLayer() {
+    if (menu) menu = null;
+    else if (groupMenu) groupMenu = null;
+    else if (formOpen()) form?.requestCancel();
+    else if (panel === 'detail') closePanel(false);
+    else if (query !== '') clearSearch();
+    else if (inGroup) showGroups = true;
+  }
+
+  /** The back arrows on screen do what the system back does. */
+  function goBack() {
+    if (pushed > 0) history.back();
+    else closeTopLayer();
+  }
+
+  function screenIn(node: Element) {
+    if (prefersReducedMotion()) return fade(node, { duration: 120 });
+    // The add form comes up as a sheet (AC 4); details slide in from the side (AC 3).
+    return panel === 'add'
+      ? fly(node, { y: '100%', duration: 260, easing: cubicOut, opacity: 1 })
+      : fly(node, { x: '100%', duration: 240, easing: cubicOut, opacity: 1 });
+  }
+
+  function screenOut(node: Element) {
+    if (prefersReducedMotion()) return fade(node, { duration: 100 });
+    return (node as HTMLElement).dataset.mode === 'add'
+      ? fly(node, { y: '100%', duration: 200, easing: cubicIn, opacity: 1 })
+      : fly(node, { x: '100%', duration: 200, easing: cubicIn, opacity: 1 });
+  }
+
+  // Locking ends "Undo" for good (US-08 AC 4); its toast must go too. On the phone, the
+  // history entries of the open layers go too, so back on the unlock screen leaves.
+  onDestroy(() => {
+    toasts.clear();
+    if (mobile && pushed > 0) {
+      history.go(-pushed);
+      pushed = 0;
+    }
+  });
 
   function panelIn(node: Element) {
     return prefersReducedMotion()
@@ -714,8 +837,173 @@
   }
 </script>
 
-<svelte:window onkeydown={onWindowKeydown} onfocus={() => void onWindowFocus()} />
+<svelte:window onkeydown={onWindowKeydown} onfocus={() => void onWindowFocus()} onpopstate={onPopState} />
 
+{#snippet banner()}
+  <SaveBanner
+    problem={overview.saveProblem}
+    {externalChange}
+    busy={bannerBusy}
+    error={bannerError}
+    onretry={() => void bannerAction(() => api.retrySave())}
+    onforcesave={() => void bannerAction(() => api.forceSave())}
+    onsavecopy={() => void bannerAction(() => api.saveCopyAs())}
+    onresolve={() => (conflictOpen = true)}
+    onreload={() => void reload()}
+    ondismissexternal={() => (externalChange = false)}
+  />
+{/snippet}
+
+{#snippet listArea()}
+  <div class="list-area">
+    {#if searching && shown.length === 0}
+      <div class="empty" data-testid="search-empty" in:fade={{ duration: 150 }}>
+        <p class="title">No entries match '{resultsQuery}'</p>
+        <p class="muted">Search looks at titles, usernames, websites and notes.</p>
+      </div>
+    {:else if !searching && loaded && entries.length === 0}
+      <div class="empty" data-testid="list-empty" in:fade={{ duration: 150 }}>
+        <p class="title">No entries yet</p>
+        <p class="muted">Entries you add will show up here.</p>
+        <Button variant="primary" testid="list-add-entry" onclick={openAdd}>Add entry</Button>
+      </div>
+    {:else}
+      <EntryList
+        bind:this={list}
+        entries={shown}
+        {selectedId}
+        {addedId}
+        filterKey={resultsQuery}
+        onselect={select}
+        onopen={openDetail}
+        oncopyusername={(id) => void copy(id, 'username')}
+        oncopypassword={(id) => void copy(id, 'password')}
+        oncontextmenu={(id, x, y) => (menu = { id, x, y })}
+        onfavorite={setFavorite}
+        onmove={(id, groupId) => void moveEntry(id, groupId)}
+      />
+    {/if}
+  </div>
+{/snippet}
+
+{#snippet panelContent(screen: boolean)}
+  {#key panelKey}
+    <div class="panel-layer" in:fade={{ duration: 160, delay: 60 }} out:fade={{ duration: 100 }}>
+      {#if panel === 'add'}
+        <EntryForm
+          bind:this={form}
+          mode="add"
+          groups={overview.groups}
+          initialGroupId={view.kind === 'group' ? view.id : defaultGroupId}
+          busy={formBusy}
+          error={formError}
+          onsave={(input, changed) => void save(input, changed)}
+          oncancel={formCancelled}
+        />
+      {:else if panel === 'edit' && shownDetail}
+        <EntryForm
+          bind:this={form}
+          mode="edit"
+          entry={shownDetail}
+          groups={overview.groups}
+          initialGroupId={shownDetail.groupId}
+          busy={formBusy}
+          error={formError}
+          onsave={(input, changed) => void save(input, changed)}
+          oncancel={formCancelled}
+        />
+      {:else if panel === 'detail' && shownDetail}
+        {@const entry = shownDetail}
+        <EntryDetailPanel
+          {entry}
+          {screen}
+          groupName={overview.groups.find((g) => g.id === entry.groupId)?.name ?? ''}
+          onedit={() => void openEdit(entry.id)}
+          ondelete={() => void remove(entry.id)}
+          onfavorite={(favorite) => setFavorite(entry.id, favorite)}
+          onclose={screen ? goBack : () => closePanel()}
+          oncopied={copied}
+          onerror={(message) => toasts.show({ kind: 'error', message, duration: 4000 })}
+        />
+      {/if}
+    </div>
+  {/key}
+{/snippet}
+
+{#if mobile}
+  <div class="phone" data-testid="screen-main" data-layout="phone">
+    <header class="appbar">
+      {#if inGroup}
+        <button type="button" class="appbar-btn" aria-label="Back to groups" data-testid="appbar-back" onclick={goBack}>
+          <Icon name="back" size={20} />
+        </button>
+      {/if}
+      <h1 data-testid="list-title">{mobileTitle}</h1>
+      {#if !showGroups && loaded}
+        <span class="muted" data-testid="list-count">{shown.length}</span>
+      {/if}
+      <span class="spacer"></span>
+      <button type="button" class="appbar-btn" aria-label="Lock" data-testid="appbar-lock" onclick={onlock}>
+        <Icon name="lock" size={20} />
+      </button>
+    </header>
+
+    {@render banner()}
+
+    {#if showGroups}
+      <div class="groups-screen" data-testid="groups-screen">
+        <GroupList
+          bind:this={groupList}
+          groups={overview.groups}
+          activeId={null}
+          onselect={openGroup}
+          oncreate={createGroup}
+          onrename={renameGroup}
+          oncontextmenu={(id, x, y) => {
+            menu = null;
+            groupMenu = { id, x, y };
+          }}
+        />
+      </div>
+    {:else}
+      <div class="search-row">
+        <SearchField
+          bind:this={searchField}
+          value={query}
+          oninput={onSearchInput}
+          onclear={clearSearch}
+          ondown={() => list?.focusFirst()}
+        />
+      </div>
+      {@render listArea()}
+      <button type="button" class="fab" aria-label="New entry" data-testid="fab-new-entry" onclick={openAdd}>
+        <Icon name="plus" size={24} />
+      </button>
+    {/if}
+
+    <nav class="bottom-nav" aria-label="Vault">
+      {#each TABS as item (item.id)}
+        <button
+          type="button"
+          class="tab"
+          class:active={tab === item.id}
+          aria-current={tab === item.id ? 'page' : undefined}
+          data-testid="nav-{item.id}"
+          onclick={() => showTab(item.id)}
+        >
+          <span class="tab-icon"><Icon name={item.icon} size={22} /></span>
+          <span class="tab-label">{item.label}</span>
+        </button>
+      {/each}
+    </nav>
+
+    {#if panel !== 'closed'}
+      <section class="screen" aria-label="Entry" data-testid="panel" data-mode={panel} in:screenIn out:screenOut>
+        {@render panelContent(true)}
+      </section>
+    {/if}
+  </div>
+{:else}
 <div class="shell" class:panel-open={panel !== 'closed'} data-testid="screen-main">
   <nav class="sidebar" aria-label="Vault">
     <div class="brand">
@@ -814,92 +1102,14 @@
       </div>
     </header>
 
-    <SaveBanner
-      problem={overview.saveProblem}
-      {externalChange}
-      busy={bannerBusy}
-      error={bannerError}
-      onretry={() => void bannerAction(() => api.retrySave())}
-      onforcesave={() => void bannerAction(() => api.forceSave())}
-      onsavecopy={() => void bannerAction(() => api.saveCopyAs())}
-      onresolve={() => (conflictOpen = true)}
-      onreload={() => void reload()}
-      ondismissexternal={() => (externalChange = false)}
-    />
+    {@render banner()}
 
-    <div class="list-area">
-      {#if searching && shown.length === 0}
-        <div class="empty" data-testid="search-empty" in:fade={{ duration: 150 }}>
-          <p class="title">No entries match '{resultsQuery}'</p>
-          <p class="muted">Search looks at titles, usernames, websites and notes.</p>
-        </div>
-      {:else if !searching && loaded && entries.length === 0}
-        <div class="empty" data-testid="list-empty" in:fade={{ duration: 150 }}>
-          <p class="title">No entries yet</p>
-          <p class="muted">Entries you add will show up here.</p>
-          <Button variant="primary" testid="list-add-entry" onclick={openAdd}>Add entry</Button>
-        </div>
-      {:else}
-        <EntryList
-          bind:this={list}
-          entries={shown}
-          {selectedId}
-          {addedId}
-          filterKey={resultsQuery}
-          onselect={select}
-          onopen={openDetail}
-          oncopyusername={(id) => void copy(id, 'username')}
-          oncopypassword={(id) => void copy(id, 'password')}
-          oncontextmenu={(id, x, y) => (menu = { id, x, y })}
-          onfavorite={setFavorite}
-          onmove={(id, groupId) => void moveEntry(id, groupId)}
-        />
-      {/if}
-    </div>
+    {@render listArea()}
   </main>
 
   {#if panel !== 'closed'}
     <aside class="panel" aria-label="Entry" data-testid="panel" data-mode={panel} in:panelIn out:panelOut>
-      {#key panelKey}
-        <div class="panel-layer" in:fade={{ duration: 160, delay: 60 }} out:fade={{ duration: 100 }}>
-          {#if panel === 'add'}
-            <EntryForm
-              bind:this={form}
-              mode="add"
-              groups={overview.groups}
-              initialGroupId={view.kind === 'group' ? view.id : defaultGroupId}
-              busy={formBusy}
-              error={formError}
-              onsave={(input, changed) => void save(input, changed)}
-              oncancel={formCancelled}
-            />
-          {:else if panel === 'edit' && shownDetail}
-            <EntryForm
-              bind:this={form}
-              mode="edit"
-              entry={shownDetail}
-              groups={overview.groups}
-              initialGroupId={shownDetail.groupId}
-              busy={formBusy}
-              error={formError}
-              onsave={(input, changed) => void save(input, changed)}
-              oncancel={formCancelled}
-            />
-          {:else if panel === 'detail' && shownDetail}
-            {@const entry = shownDetail}
-            <EntryDetailPanel
-              {entry}
-              groupName={overview.groups.find((g) => g.id === entry.groupId)?.name ?? ''}
-              onedit={() => void openEdit(entry.id)}
-              ondelete={() => void remove(entry.id)}
-              onfavorite={(favorite) => setFavorite(entry.id, favorite)}
-              onclose={() => closePanel()}
-              oncopied={copied}
-              onerror={(message) => toasts.show({ kind: 'error', message, duration: 4000 })}
-            />
-          {/if}
-        </div>
-      {/key}
+      {@render panelContent(false)}
     </aside>
   {/if}
 
@@ -925,8 +1135,9 @@
     </button>
   </footer>
 </div>
+{/if}
 
-<Toasts />
+<Toasts bottom={mobile ? 'calc(var(--bottom-nav-height) + var(--fab-size) + 2 * var(--space-4))' : undefined} />
 
 {#if menu}
   <ContextMenu x={menu.x} y={menu.y} items={menuItemsFor(menu.id)} onclose={() => (menu = null)} />
@@ -1288,5 +1499,165 @@
 
   .save.not-saved:hover {
     background: var(--bg-hover);
+  }
+
+  /* ----- Phone layout (US-16) ----------------------------------------------------- */
+
+  .phone {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    overflow: clip;
+    background: var(--bg-app);
+  }
+
+  .appbar {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--space-2);
+    height: var(--appbar-height);
+    padding: 0 var(--space-2) 0 var(--space-4);
+  }
+
+  .appbar:has(.appbar-btn:first-child) {
+    padding-left: var(--space-1);
+  }
+
+  .appbar h1 {
+    overflow: hidden;
+    font-size: var(--text-xl);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .appbar-btn {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 48px;
+    height: 48px;
+    border: none;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--text);
+  }
+
+  .appbar-btn:active {
+    background: var(--bg-hover);
+  }
+
+  .search-row {
+    flex: none;
+    padding: 0 var(--space-4) var(--space-2);
+  }
+
+  .search-row :global(.search) {
+    width: 100%;
+  }
+
+  .phone .list-area {
+    flex: 1;
+  }
+
+  /* Room under the last row, so the + button never covers it. */
+  .phone .list-area :global(.viewport) {
+    padding-bottom: calc(var(--fab-size) + 2 * var(--space-4));
+  }
+
+  .phone .empty {
+    padding: 0 var(--space-5);
+  }
+
+  .groups-screen {
+    flex: 1;
+    min-height: 0;
+    padding: 0 var(--space-3);
+    overflow-y: auto;
+  }
+
+  /* The sidebar's group list, at phone size (AC 2, AC 7). */
+  .groups-screen :global(.item),
+  .groups-screen :global(input) {
+    height: 56px;
+    font-size: var(--text-base);
+  }
+
+  .fab {
+    position: absolute;
+    right: var(--space-4);
+    bottom: calc(var(--bottom-nav-height) + var(--space-4));
+    z-index: 2;
+    display: grid;
+    place-items: center;
+    width: var(--fab-size);
+    height: var(--fab-size);
+    border: none;
+    border-radius: 16px;
+    background: var(--accent);
+    color: var(--on-accent);
+    box-shadow: 0 6px 20px rgb(0 0 0 / 0.45);
+    transition: transform var(--dur-fast) var(--ease-out);
+  }
+
+  .fab:active {
+    transform: scale(0.94);
+  }
+
+  .bottom-nav {
+    display: flex;
+    flex: none;
+    height: var(--bottom-nav-height);
+    background: var(--bg-panel);
+  }
+
+  .tab {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    border: none;
+    background: transparent;
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+    transition: color var(--dur-fast) var(--ease-out);
+  }
+
+  .tab-icon {
+    display: grid;
+    place-items: center;
+    width: 56px;
+    height: 30px;
+    border-radius: 15px;
+    transition: background-color var(--dur) var(--ease-out);
+  }
+
+  .tab.active {
+    color: var(--text);
+  }
+
+  .tab.active .tab-icon {
+    background: var(--bg-raised);
+  }
+
+  /* Details and forms cover the whole app, bottom bar included (AC 3, AC 4). */
+  .screen {
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    background: var(--bg-app);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .tab-icon,
+    .fab {
+      transition: none;
+    }
   }
 </style>

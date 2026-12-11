@@ -628,6 +628,22 @@
     opacity: 1;
   }
 
+  /* Phones (US-16 AC 7, from 360 dp): no website column, a larger avatar. */
+  @media (max-width: 600px) {
+    .row {
+      grid-template-columns: 40px minmax(0, 1fr) 24px auto;
+    }
+
+    .avatar {
+      width: 40px;
+      height: 40px;
+    }
+
+    .domain {
+      display: none;
+    }
+  }
+
   /* US-13 AC 6: a 48 × 48 touch target without changing the row's layout. */
   @media (pointer: coarse) {
     .heart::after {

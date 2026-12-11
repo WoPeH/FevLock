@@ -87,7 +87,7 @@
 
   input {
     width: 100%;
-    height: 32px;
+    height: var(--search-height);
     padding: 0 32px 0 34px;
     border: none;
     border-radius: var(--radius);

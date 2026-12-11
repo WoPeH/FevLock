@@ -5,6 +5,7 @@
   // password is dropped when another entry is selected, the panel closes or the vault
   // locks.
   import { onDestroy } from 'svelte';
+  import Button from './Button.svelte';
   import Icon from './Icon.svelte';
   import { api, toCommandError, type EntryDetail } from '../lib/api';
   import { avatarColour, avatarLetter } from '../lib/avatar';
@@ -23,9 +24,15 @@
     onclose: () => void;
     oncopied: (what: 'username' | 'password') => void;
     onerror: (message: string) => void;
+    /**
+     * A full screen on the phone (US-16 AC 3): a back arrow instead of ×, and large copy
+     * buttons, since copying is the main thing people do there.
+     */
+    screen?: boolean;
   }
 
-  let { entry, groupName, onedit, ondelete, onfavorite, onclose, oncopied, onerror }: Props = $props();
+  let { entry, groupName, onedit, ondelete, onfavorite, onclose, oncopied, onerror, screen = false }: Props =
+    $props();
 
   let revealed = $state<string | null>(null);
   let copied = $state<'username' | 'password' | null>(null);
@@ -70,7 +77,12 @@
 </script>
 
 <section class="detail" aria-labelledby="detail-title" data-testid="entry-detail" data-entry-id={entry.id}>
-  <header>
+  <header class:screen>
+    {#if screen}
+      <button type="button" class="icon-btn back" aria-label="Back" data-testid="detail-back" onclick={onclose}>
+        <Icon name="back" size={20} />
+      </button>
+    {/if}
     <span class="avatar" style:background={avatarColour(entry.title)} aria-hidden="true">
       {avatarLetter(entry.title)}
     </span>
@@ -98,9 +110,11 @@
       <button type="button" class="icon-btn" title="Delete" aria-label="Delete" data-testid="detail-delete" onclick={ondelete}>
         <Icon name="trash" />
       </button>
-      <button type="button" class="icon-btn" title="Close (Esc)" aria-label="Close" data-testid="detail-close" onclick={onclose}>
-        <Icon name="close" />
-      </button>
+      {#if !screen}
+        <button type="button" class="icon-btn" title="Close (Esc)" aria-label="Close" data-testid="detail-close" onclick={onclose}>
+          <Icon name="close" />
+        </button>
+      {/if}
     </div>
   </header>
 
@@ -183,6 +197,21 @@
       <dd><span class="value" data-testid="detail-group">{groupName}</span></dd>
     </div>
   </dl>
+
+  {#if screen && (entry.username || entry.hasPassword)}
+    <div class="copy-buttons">
+      {#if entry.username}
+        <Button testid="detail-copy-username-large" onclick={() => void copy('username')}>
+          <Icon name={copied === 'username' ? 'check' : 'user'} /> Copy username
+        </Button>
+      {/if}
+      {#if entry.hasPassword}
+        <Button variant="primary" testid="detail-copy-password-large" onclick={() => void copy('password')}>
+          <Icon name={copied === 'password' ? 'check' : 'key'} /> Copy password
+        </Button>
+      {/if}
+    </div>
+  {/if}
 
   <footer>
     <span data-testid="detail-modified">Modified {fullTime(entry.modified)}</span>
@@ -299,8 +328,39 @@
 
   .icon-btn {
     justify-content: center;
-    width: 32px;
-    height: 32px;
+    width: var(--icon-button);
+    height: var(--icon-button);
+  }
+
+  /* Full screen (phone): back and the actions on top, the avatar and title below, so a
+     long title has the whole width. */
+  header.screen {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    row-gap: var(--space-3);
+  }
+
+  header.screen .back {
+    grid-area: 1 / 1;
+    margin-left: calc(-1 * var(--space-2));
+  }
+
+  header.screen .actions {
+    grid-area: 1 / 3;
+  }
+
+  header.screen .avatar {
+    grid-area: 2 / 1;
+  }
+
+  header.screen h2 {
+    grid-area: 2 / 2 / 3 / 4;
+  }
+
+  .copy-buttons {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
   }
 
   .icon-btn:hover,

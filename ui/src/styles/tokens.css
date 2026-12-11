@@ -80,12 +80,21 @@
   --control-height: 36px;
   --button-height: 34px;
   --icon-button: 32px;
+  --search-height: 32px;
+  --small-control: 30px;
+
+  /* Phone layout (US-16) */
+  --appbar-height: 56px;
+  --bottom-nav-height: 64px;
+  --fab-size: 56px;
 }
 
 @media (pointer: coarse) {
   :root {
     --control-height: 48px;
     --button-height: 48px;
-    --icon-button: 44px;
+    --icon-button: 48px;
+    --search-height: 48px;
+    --small-control: 48px;
   }
 }

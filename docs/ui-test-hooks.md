@@ -122,6 +122,30 @@ unlock again and check the dialog appears and restores the change (US-17 AC 4).
 | `statusbar-count` | "0 entries" / "1 entry" / "1000 entries" (whole vault) |
 | `statusbar-save-state` | "Saving…" / "✓ Saved" / "⚠ Not saved"; attribute `data-state` = `saving` \| `saved` \| `notSaved`. "Saving…" appears only if a save takes longer than 300 ms. Clickable when not saved |
 
+## Main view on Android (US-16)
+
+The same screen with the phone layout. `screen-main` has `data-layout="phone"`; there is
+no sidebar and no status bar. Rows, search, details and the form keep their test ids.
+
+| Test id | What it is |
+|---|---|
+| `list-title`, `list-count` | In the top app bar: the view's name and count, or "Groups" |
+| `appbar-lock` | Lock, in the top app bar (AC 8) |
+| `appbar-back` | ← in the app bar while a group opened from the Groups tab is shown |
+| `nav-all`, `nav-favorites`, `nav-groups` | The bottom bar; the active tab has `aria-current="page"` |
+| `groups-screen` | The Groups tab: the group list (`sidebar-group` rows, `sidebar-new-group`). A tap opens the group (AC 2) |
+| `fab-new-entry` | The + button; opens the add form as a full-screen sheet (AC 4) |
+| `panel` | The full-screen details or form, `data-mode` as on desktop. Details slide in from the right, the add form comes up from the bottom |
+| `detail-back` | ← on the details screen (instead of `detail-close`) |
+| `detail-copy-username-large`, `detail-copy-password-large` | The large copy buttons on the details screen |
+
+**System back** (AC 3, AC 15) closes the top layer, in this order: a menu, the form
+(it asks first if something changed), the details screen, the search, a group opened from
+the Groups tab. On the plain list it leaves the app (it doesn't lock). The app keeps one
+browser-history entry per open layer for this; Tauri turns the back gesture into
+`history.back()` while there is history. The list stays in place under the details
+screen, so back returns to the same scroll position.
+
 ## Entry list (US-04)
 
 | `data-testid` | Element |

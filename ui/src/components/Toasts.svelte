@@ -7,6 +7,9 @@
   import { toasts } from '../lib/toasts.svelte';
   import { prefersReducedMotion } from '../lib/motion';
 
+  /** Distance from the bottom; the phone layout keeps toasts above its bottom bar. */
+  let { bottom }: { bottom?: string } = $props();
+
   function enter(node: Element) {
     return prefersReducedMotion()
       ? fade(node, { duration: 120 })
@@ -20,7 +23,7 @@
   }
 </script>
 
-<div class="toasts" aria-live="polite">
+<div class="toasts" aria-live="polite" style:bottom>
   {#each toasts.items as toast (toast.id)}
     <div
       class="toast"
