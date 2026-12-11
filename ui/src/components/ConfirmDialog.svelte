@@ -27,8 +27,29 @@
     dialog.querySelector<HTMLButtonElement>('button')?.focus();
   });
 
+  /** Tab and Shift+Tab stay inside the dialog: what is behind it can't be used now. */
+  function keepFocusInside(event: KeyboardEvent) {
+    const focusable = [...dialog.querySelectorAll<HTMLElement>('button:not(:disabled), [href], input, select, textarea')];
+    if (focusable.length === 0) {
+      event.preventDefault();
+      return;
+    }
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    const active = document.activeElement;
+    if (event.shiftKey && (active === first || active === dialog)) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && active === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  }
+
   function onkeydown(event: KeyboardEvent) {
-    if (event.key === 'Escape') {
+    if (event.key === 'Tab') {
+      keepFocusInside(event);
+    } else if (event.key === 'Escape') {
       const cancel = actions.find((a) => a.cancel);
       if (cancel && !busy) {
         event.stopPropagation();

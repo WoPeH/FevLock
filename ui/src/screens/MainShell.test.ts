@@ -284,6 +284,86 @@ describe('MainShell', () => {
   });
 });
 
+describe('MainShell keyboard (US-14 AC 5)', () => {
+  it('Tab reaches every control in order: sidebar, search, list, panel', async () => {
+    const { user } = setup({ groups: [{ id: 'g1', name: 'General' }, { id: 'g2', name: 'Work' }] });
+    await user.click(await row('GitHub'));
+    await screen.findByTestId('detail-title');
+    (document.activeElement as HTMLElement | null)?.blur();
+    const order: string[] = [];
+    for (let i = 0; i < 8; i++) {
+      await user.tab();
+      const el = document.activeElement as HTMLElement | null;
+      order.push(el?.dataset.testid ?? el?.tagName ?? '');
+    }
+    // The views are one Tab stop (the active one); the arrows move between them.
+    expect(order).toEqual([
+      'sidebar-all',
+      'sidebar-new-group',
+      'sidebar-new-entry',
+      'sidebar-lock',
+      'search-input',
+      'entry-list',
+      'detail-favorite',
+      'detail-edit',
+    ]);
+  });
+
+  it('↑/↓, Home and End move between the views in the sidebar and show them', async () => {
+    const { calls, user } = setup({ groups: [{ id: 'g1', name: 'General' }, { id: 'g2', name: 'Work' }] });
+    await screen.findAllByTestId('entry-row');
+    screen.getByTestId('sidebar-all').focus();
+    await user.keyboard('{ArrowDown}');
+    expect(screen.getByTestId('sidebar-favorites')).toHaveFocus();
+    expect(screen.getByTestId('sidebar-favorites')).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByTestId('list-title')).toHaveTextContent('Favorites');
+    await user.keyboard('{End}');
+    const work = screen.getAllByTestId('sidebar-group')[1];
+    expect(work).toHaveFocus();
+    expect(work).toHaveAttribute('aria-current', 'page');
+    expect(work).toHaveAttribute('tabindex', '0');
+    expect(screen.getByTestId('sidebar-all')).toHaveAttribute('tabindex', '-1');
+    await user.keyboard('{ArrowDown}');
+    expect(work).toHaveFocus();
+    await user.keyboard('{ArrowUp}');
+    expect(screen.getAllByTestId('sidebar-group')[0]).toHaveFocus();
+    await user.keyboard('{Home}');
+    expect(screen.getByTestId('sidebar-all')).toHaveFocus();
+    const views = calls.filter((c) => c.cmd === 'list_entries').map((c) => c.args.view);
+    expect(views).toEqual([
+      { kind: 'all' },
+      { kind: 'favorites' },
+      { kind: 'group', id: 'g2' },
+      { kind: 'group', id: 'g1' },
+      { kind: 'all' },
+    ]);
+  });
+});
+
+describe('MainShell sidebar highlight (US-15 "Sidebar")', () => {
+  const indicator = () => screen.getByTestId('sidebar-indicator');
+
+  it('follows the active item: All entries, Favorites, a group', async () => {
+    const { user } = setup({ groups: [{ id: 'g1', name: 'General' }, { id: 'g2', name: 'Work' }] });
+    await waitFor(() => expect(indicator()).toHaveAttribute('data-for', 'sidebar-all'));
+    await user.click(screen.getByTestId('sidebar-favorites'));
+    await waitFor(() => expect(indicator()).toHaveAttribute('data-for', 'sidebar-favorites'));
+    await user.click(screen.getAllByTestId('sidebar-group')[1]);
+    await waitFor(() => expect(indicator()).toHaveAttribute('data-for', 'g2'));
+  });
+
+  it('hides while the active group is being renamed, and comes back', async () => {
+    const { user } = setup({ groups: [{ id: 'g1', name: 'General' }, { id: 'g2', name: 'Work' }] });
+    const work = screen.getAllByTestId('sidebar-group')[1];
+    await user.click(work);
+    await waitFor(() => expect(indicator()).toHaveAttribute('data-for', 'g2'));
+    await user.dblClick(work);
+    await waitFor(() => expect(screen.queryByTestId('sidebar-indicator')).not.toBeInTheDocument());
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(indicator()).toHaveAttribute('data-for', 'g2'));
+  });
+});
+
 describe('MainShell search (US-11)', () => {
   const titles = () => screen.queryAllByTestId('entry-title').map((t) => t.textContent);
 

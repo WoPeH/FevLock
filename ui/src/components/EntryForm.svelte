@@ -344,6 +344,15 @@
 
   select {
     color: var(--text);
+    cursor: pointer;
+    transition:
+      box-shadow var(--dur-fast) var(--ease-out),
+      background-color var(--dur-fast) var(--ease-out);
+  }
+
+  /* US-14 AC 6: the Group list is clickable, so it reacts to hover. */
+  select:hover {
+    background: var(--bg-hover);
   }
 
   input:focus-visible,

@@ -125,6 +125,8 @@
           class="item"
           class:active
           aria-current={active ? 'page' : undefined}
+          tabindex={active ? 0 : -1}
+          data-nav-item
           title={group.isDefault ? 'Default group' : undefined}
           data-testid="sidebar-group"
           data-group-id={group.id}
@@ -166,6 +168,8 @@
   }
 
   .item {
+    /* Above the sidebar's gliding highlight. */
+    position: relative;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -188,9 +192,13 @@
     color: var(--text);
   }
 
+  /* The background comes from the sidebar's gliding highlight (MainShell). */
   .item.active {
-    background: var(--bg-raised);
     color: var(--text);
+  }
+
+  .item.active:hover {
+    background: transparent;
   }
 
   /* An entry dragged over this group would move here (US-12 AC 9). */

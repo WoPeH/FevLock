@@ -196,6 +196,61 @@ describe('EntryList (US-04)', () => {
   });
 });
 
+describe('EntryList selection highlight (US-15 "List row")', () => {
+  const many = Array.from({ length: 1000 }, (_, i) => summary(i));
+  const highlight = () => screen.queryByTestId('selection-highlight');
+
+  it('sits behind the selected row and appears without gliding', () => {
+    setup(many.slice(0, 5), 'e0002');
+    expect(highlight()).toHaveStyle({ transform: 'translateY(104px)' });
+    expect(highlight()).toHaveAttribute('data-glide', 'false');
+  });
+
+  it('is absent without a selection', () => {
+    setup(many.slice(0, 5));
+    expect(highlight()).not.toBeInTheDocument();
+  });
+
+  it('glides to a nearby row (click, arrow keys)', async () => {
+    const { result } = setup(many.slice(0, 5), 'e0002');
+    await result.rerender({ selectedId: 'e0003' });
+    expect(highlight()).toHaveStyle({ transform: 'translateY(156px)' });
+    expect(highlight()).toHaveAttribute('data-glide', 'true');
+  });
+
+  it('jumps, without gliding, to a row more than a screen away (Home/End)', async () => {
+    const { result } = setup(many, 'e0001');
+    await result.rerender({ selectedId: 'e0900' });
+    expect(highlight()).toHaveStyle({ transform: `translateY(${900 * 52}px)` });
+    expect(highlight()).toHaveAttribute('data-glide', 'false');
+  });
+
+  it('stays the same element in the same place while scrolling (no flicker)', async () => {
+    setup(many, 'e0003');
+    const before = highlight();
+    const list = screen.getByTestId('entry-list');
+    Object.defineProperty(list, 'scrollTop', { value: 52 * 100, configurable: true });
+    await fireEvent.scroll(list);
+    expect(highlight()).toBe(before);
+    expect(highlight()).toHaveStyle({ transform: 'translateY(156px)' });
+  });
+
+  it('moves with its row when a row above is deleted', async () => {
+    const entries = many.slice(0, 5);
+    const { result } = setup(entries, 'e0003');
+    await result.rerender({ entries: entries.filter((e) => e.id !== 'e0001') });
+    expect(highlight()).toHaveStyle({ transform: 'translateY(104px)' });
+    expect(highlight()).toHaveAttribute('data-glide', 'true');
+  });
+
+  it('does not glide into a new search or another view', async () => {
+    const { result } = setup(many.slice(0, 10), 'e0004');
+    await result.rerender({ entries: [many[2], many[4]], filterKey: 'q' });
+    expect(highlight()).toHaveStyle({ transform: 'translateY(52px)' });
+    expect(highlight()).toHaveAttribute('data-glide', 'false');
+  });
+});
+
 describe('EntryList favorites (US-13)', () => {
   it('the heart sets favorite without selecting or opening the row (AC 1, AC 2)', async () => {
     const { props, user } = setup([summary(1), summary(2, { favorite: true })]);

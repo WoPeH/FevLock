@@ -107,6 +107,7 @@ unlock again and check the dialog appears and restores the change (US-17 AC 4).
 | `data-testid` | Element |
 |---------------|---------|
 | `sidebar-all` | *All entries*. The active view has `aria-current="page"` |
+| `sidebar-indicator` | The highlight behind the active item (US-15). It glides in 180 ms when the view changes; attribute `data-for` = the active item's test id, or its group id. Absent while the active group is being renamed. All entries, Favorites and the groups scroll together |
 | `sidebar-favorites` | *Favorites* |
 | `sidebar-favorites-count` | Number of favorites in the vault |
 | `sidebar-group` | One per group, default group first, then A–Z; attributes `data-group-id`, `data-default`. Double-click renames; right-click opens the group menu |
@@ -127,6 +128,7 @@ unlock again and check the dialog appears and restores the change (US-17 AC 4).
 |---------------|---------|
 | `entry-list` | The list (`role="listbox"`, focusable). Keyboard shortcuts work while it has focus |
 | `entry-row` | A row (`role="option"`); attributes `data-entry-id`, `aria-selected` |
+| `selection-highlight` | The selected row's background, one element behind the rows (US-15). It glides in 150 ms to a row less than a screen away (attribute `data-glide="true"`) and appears without gliding for Home/End, longer jumps, another view or a new search. It never changes while scrolling |
 | `entry-title` / `entry-username` / `entry-domain` / `entry-modified` | Row parts. `entry-username` is absent when empty. In search results the matched text is wrapped in `<mark>`, so match on `textContent`, not on a single text node |
 | `entry-favorite` | Heart button (US-13): "Add to favorites" / "Remove from favorites", `aria-pressed`, attribute `data-favorite` = `true` \| `false`. Clicking it does not select or open the row, and it never takes focus from the list |
 | `list-empty` | "No entries yet" empty state |
@@ -353,12 +355,28 @@ vault (AC 9).
 | `Ctrl+C` | Copy password | Entry list has focus and no text is selected; otherwise normal copy |
 | `Ctrl+L` | Lock | Vault open |
 | `↑` `↓` `PageUp` `PageDown` `Home` `End` | Move the selection | Entry list has focus |
+| `↑` `↓` `Home` `End` | Move to another view and show it | A sidebar view has focus |
 | `↓` | Select the first result and focus the list | Search field has focus |
 | `Enter` | Open details / submit the focused form | |
 | `Esc` | While dragging a row: cancel the drag. In the search field with text: clear the search. In a group name field: cancel it. Otherwise: close menu → close generator → cancel form → close panel → clear the search; Cancel in dialogs; Back on the create screen | |
 | F5, Ctrl+R, Ctrl+P, Ctrl +/−/0, Ctrl+wheel, right-click outside rows | Do nothing (webview defaults are off) | |
 
-Shortcuts other than Esc do nothing while a dialog is open.
+Shortcuts other than Esc do nothing while a dialog is open, and Tab / Shift+Tab stay inside
+the dialog.
+
+**Tab order in the main view (US-14 AC 5):** the active view in the sidebar (one Tab stop
+for All entries, Favorites and the groups) → + New group → + New entry → Lock → search field
+(and × when it has text) → save banner buttons, if shown → entry list → details panel or
+form → the status bar's save state, when it can be clicked. Hearts in rows are left out on
+purpose (Tab would stop on every row); use the details-panel heart or the right-click menu.
+
+- **Sidebar:** with a view focused, `↑`/`↓` move to the previous/next view and show it,
+  `Home`/`End` to the first/last; the item scrolls into sight. Only the active view has
+  `tabindex="0"`; the views carry the attribute `data-nav-item`.
+- **Focus marks:** every focused control shows a ring; in the sidebar it is drawn inside the
+  item. The entry list shows keyboard focus as a thin ring on the selected row (on
+  `selection-highlight`), not around the whole list; with nothing selected, a thin ring
+  marks the list. Mouse clicks don't show these rings.
 
 ## Settings that help testing
 

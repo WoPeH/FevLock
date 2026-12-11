@@ -2,7 +2,7 @@
   // The main window (US-14): sidebar, entry list, details/edit panel and status bar.
   // It owns the view, the search, the selection and the panel, and runs every entry
   // action (US-04 to US-11) and the save-problem actions (US-17).
-  import { onDestroy, onMount, tick } from 'svelte';
+  import { onDestroy, onMount, tick, untrack } from 'svelte';
   import { fade, fly } from 'svelte/transition';
   import { cubicIn, cubicOut } from 'svelte/easing';
   import Button from '../components/Button.svelte';
@@ -71,6 +71,12 @@
   let form = $state<EntryForm>();
   let searchField = $state<SearchField>();
   let groupList = $state<GroupList>();
+  /** All entries, Favorites and the groups scroll together, under one highlight. */
+  let sidebarScroll = $state<HTMLDivElement>();
+  /** The active item's place, for the highlight that glides between items (US-15). */
+  let indicator = $state<{ top: number; left: number; width: number; height: number; for: string } | null>(null);
+  /** No glide for the first placement: the highlight starts where it belongs. */
+  let indicatorReady = $state(false);
   let groupMenu = $state<{ id: string; x: number; y: number } | null>(null);
   /** The group waiting for "Delete group?" (US-12 AC 5). */
   let deletingGroup = $state<GroupInfo | null>(null);
@@ -625,6 +631,73 @@
     ),
   );
 
+  // ----- Sidebar keyboard (US-14 AC 5) -------------------------------------------------
+  // The views (All entries, Favorites, the groups) are one Tab stop, the active one.
+  // ↑/↓ move to the previous/next view and show it, Home/End to the first/last,
+  // like the arrows in the entry list. The item scrolls into sight.
+
+  function onSidebarKeydown(event: KeyboardEvent) {
+    if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+    const target = event.target as HTMLElement;
+    if (!target.matches('[data-nav-item]') || !sidebarScroll) return;
+    const items = [...sidebarScroll.querySelectorAll<HTMLElement>('[data-nav-item]')];
+    const index = items.indexOf(target);
+    const next =
+      event.key === 'ArrowDown'
+        ? items[Math.min(items.length - 1, index + 1)]
+        : event.key === 'ArrowUp'
+          ? items[Math.max(0, index - 1)]
+          : event.key === 'Home'
+            ? items[0]
+            : event.key === 'End'
+              ? items[items.length - 1]
+              : undefined;
+    if (!next) return;
+    event.preventDefault();
+    if (next === target) return;
+    next.focus();
+    next.scrollIntoView?.({ block: 'nearest' });
+    next.click();
+  }
+
+  // ----- Sidebar highlight (US-15 "Sidebar") ------------------------------------------
+
+  /** Puts the highlight behind the item with `aria-current="page"`, or hides it. */
+  function placeIndicator() {
+    const active = sidebarScroll?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!active) {
+      indicator = null;
+      return;
+    }
+    const box = active.getBoundingClientRect();
+    const root = (sidebarScroll as HTMLDivElement).getBoundingClientRect();
+    indicator = {
+      // In the scroll area's content, so it scrolls with the items.
+      top: box.top - root.top + (sidebarScroll as HTMLDivElement).scrollTop,
+      left: box.left - root.left,
+      width: box.width,
+      height: box.height,
+      for: active.dataset.groupId ?? active.dataset.testid ?? '',
+    };
+    if (!indicatorReady) requestAnimationFrame(() => (indicatorReady = true));
+  }
+
+  // Any change in there (view, group added, renamed, deleted, a name field opened)
+  // moves the highlight; so does a size change.
+  $effect(() => {
+    const root = sidebarScroll;
+    if (!root) return;
+    untrack(placeIndicator);
+    const mutations = new MutationObserver(placeIndicator);
+    mutations.observe(root, { subtree: true, childList: true, attributes: true, attributeFilter: ['aria-current'] });
+    const resize = typeof ResizeObserver === 'function' ? new ResizeObserver(placeIndicator) : null;
+    resize?.observe(root);
+    return () => {
+      mutations.disconnect();
+      resize?.disconnect();
+    };
+  });
+
   // Locking ends "Undo" for good (US-08 AC 4); its toast must go too.
   onDestroy(() => toasts.clear());
 
@@ -650,48 +723,67 @@
       <span>FevLock</span>
     </div>
 
-    <ul class="nav">
-      <li>
-        <button
-          class="item"
-          class:active={view.kind === 'all'}
-          aria-current={view.kind === 'all' ? 'page' : undefined}
-          data-testid="sidebar-all"
-          onclick={() => setView({ kind: 'all' })}
-        >
-          <span>All entries</span>
-          <span class="count">{overview.entryCount}</span>
-        </button>
-      </li>
-      <li>
-        <button
-          class="item"
-          class:active={view.kind === 'favorites'}
-          aria-current={view.kind === 'favorites' ? 'page' : undefined}
-          data-testid="sidebar-favorites"
-          onclick={() => setView({ kind: 'favorites' })}
-        >
-          <span>Favorites</span>
-          <span class="count" data-testid="sidebar-favorites-count">{overview.favoriteCount}</span>
-        </button>
-      </li>
-    </ul>
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
+    <div class="sidebar-scroll" bind:this={sidebarScroll} onkeydown={onSidebarKeydown}>
+      {#if indicator}
+        <span
+          class="indicator"
+          class:ready={indicatorReady}
+          aria-hidden="true"
+          data-testid="sidebar-indicator"
+          data-for={indicator.for}
+          style:width="{indicator.width}px"
+          style:height="{indicator.height}px"
+          style:transform="translate({indicator.left}px, {indicator.top}px)"
+        ></span>
+      {/if}
+      <ul class="nav">
+        <li>
+          <button
+            class="item"
+            class:active={view.kind === 'all'}
+            aria-current={view.kind === 'all' ? 'page' : undefined}
+            tabindex={view.kind === 'all' ? 0 : -1}
+            data-nav-item
+            data-testid="sidebar-all"
+            onclick={() => setView({ kind: 'all' })}
+          >
+            <span>All entries</span>
+            <span class="count">{overview.entryCount}</span>
+          </button>
+        </li>
+        <li>
+          <button
+            class="item"
+            class:active={view.kind === 'favorites'}
+            aria-current={view.kind === 'favorites' ? 'page' : undefined}
+            tabindex={view.kind === 'favorites' ? 0 : -1}
+            data-nav-item
+            data-testid="sidebar-favorites"
+            onclick={() => setView({ kind: 'favorites' })}
+          >
+            <span>Favorites</span>
+            <span class="count" data-testid="sidebar-favorites-count">{overview.favoriteCount}</span>
+          </button>
+        </li>
+      </ul>
 
-    <hr />
+      <hr />
 
-    <div class="groups">
-      <GroupList
-        bind:this={groupList}
-        groups={overview.groups}
-        activeId={view.kind === 'group' ? view.id : null}
-        onselect={(id) => setView({ kind: 'group', id })}
-        oncreate={createGroup}
-        onrename={renameGroup}
-        oncontextmenu={(id, x, y) => {
-          menu = null;
-          groupMenu = { id, x, y };
-        }}
-      />
+      <div class="groups">
+        <GroupList
+          bind:this={groupList}
+          groups={overview.groups}
+          activeId={view.kind === 'group' ? view.id : null}
+          onselect={(id) => setView({ kind: 'group', id })}
+          oncreate={createGroup}
+          onrename={renameGroup}
+          oncontextmenu={(id, x, y) => {
+            menu = null;
+            groupMenu = { id, x, y };
+          }}
+        />
+      </div>
     </div>
 
     <div class="bottom">
@@ -936,12 +1028,48 @@
     list-style: none;
   }
 
-  .groups {
+  .sidebar-scroll {
+    position: relative;
+    display: flex;
     flex: 1;
+    flex-direction: column;
+    gap: var(--space-2);
+    min-height: 0;
     overflow-y: auto;
   }
 
+  /* Items fill the scroll area's width, which would cut an outer focus ring off. */
+  .sidebar-scroll :global(.item:focus-visible) {
+    outline-offset: -2px;
+  }
+
+  /* One highlight behind the active item; it glides when the view changes (US-15). */
+  .indicator {
+    position: absolute;
+    top: 0;
+    left: 0;
+    border-radius: var(--radius);
+    background: var(--bg-raised);
+    pointer-events: none;
+  }
+
+  .indicator.ready {
+    transition:
+      transform var(--dur) var(--ease-out),
+      width var(--dur) var(--ease-out),
+      height var(--dur) var(--ease-out);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .indicator.ready {
+      transition: none;
+    }
+  }
+
+
   .item {
+    /* Above the gliding highlight. */
+    position: relative;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -964,9 +1092,13 @@
     color: var(--text);
   }
 
+  /* The background comes from the gliding highlight. */
   .item.active {
-    background: var(--bg-raised);
     color: var(--text);
+  }
+
+  .item.active:hover {
+    background: transparent;
   }
 
   .count {

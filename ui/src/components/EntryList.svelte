@@ -79,6 +79,31 @@
   const rows = $derived(entries.slice(start, end));
   const selectedIndex = $derived(selectedId ? entries.findIndex((e) => e.id === selectedId) : -1);
 
+  // ----- Selection highlight (US-15 "List row": it glides to the new row) ------------
+  // One element behind the rows, in the list's content, so it scrolls with them and
+  // never flickers when rows enter or leave the window. It glides for a nearby move
+  // (click, arrow keys, the rows sliding after a change) and simply appears for a jump:
+  // Home/End, more than a screen away, another view or a new search.
+
+  let glide = $state(false);
+  let glideFrom = { index: -1, entries: [] as ListEntry[], key: null as string | null };
+
+  $effect.pre(() => {
+    const index = selectedIndex;
+    const list = entries;
+    const key = filterKey;
+    untrack(() => {
+      const sameList = list === glideFrom.entries || (key === glideFrom.key && isSmallChange(glideFrom.entries, list));
+      glide =
+        sameList &&
+        glideFrom.index >= 0 &&
+        index >= 0 &&
+        Math.abs(index - glideFrom.index) * ROW_HEIGHT <= visibleHeight &&
+        !prefersReducedMotion();
+      glideFrom = { index, entries: list, key };
+    });
+  });
+
   onMount(() => {
     height = viewport.clientHeight;
     const observer =
@@ -351,6 +376,16 @@
   {onkeydown}
   data-testid="entry-list"
 >
+  {#if selectedIndex >= 0}
+    <div
+      class="selection"
+      class:glide
+      aria-hidden="true"
+      data-testid="selection-highlight"
+      data-glide={glide}
+      style:transform="translateY({selectedIndex * ROW_HEIGHT}px)"
+    ></div>
+  {/if}
   <div style:height="{start * ROW_HEIGHT}px" aria-hidden="true"></div>
   {#each rows as entry (entry.id)}
     <div
@@ -431,11 +466,45 @@
     overflow-anchor: none;
   }
 
+  /* Keyboard focus (US-14 AC 5) is shown on the selected row, not as a box around the
+     whole list. With nothing selected, a quiet ring marks the list itself. */
   .viewport:focus-visible {
-    outline-offset: -2px;
+    outline: none;
+  }
+
+  .viewport:focus-visible .selection {
+    box-shadow: inset 0 0 0 1px var(--accent);
+  }
+
+  .viewport:focus-visible:not(:has(.selection)) {
+    border-radius: var(--radius);
+    box-shadow: inset 0 0 0 1px var(--accent);
+  }
+
+  /* Behind the rows (they come later and are positioned too). */
+  .selection {
+    position: absolute;
+    top: 0;
+    right: var(--space-3);
+    left: var(--space-3);
+    height: 52px;
+    border-radius: var(--radius);
+    background: var(--bg-raised);
+    pointer-events: none;
+  }
+
+  .selection.glide {
+    transition: transform 150ms var(--ease-out);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .selection.glide {
+      transition: none;
+    }
   }
 
   .row {
+    position: relative;
     display: grid;
     grid-template-columns: 32px minmax(0, 1.4fr) minmax(0, 1fr) 20px 84px;
     align-items: center;
@@ -451,8 +520,10 @@
     background: var(--bg-panel);
   }
 
-  .row.selected {
-    background: var(--bg-raised);
+  /* The selected row's background is the gliding highlight; hover adds nothing. */
+  .row.selected,
+  .row.selected:hover {
+    background: transparent;
   }
 
   .row.added {
