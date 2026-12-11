@@ -1,6 +1,6 @@
 // The phone layout of the main view (US-16): the same MainShell on Android.
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import MainShell from './MainShell.svelte';
 import { OVERVIEW, detailOf, fakeBackend, summary } from '../test/ipc';
@@ -9,7 +9,7 @@ import type { EntrySummary, GroupInfo, SearchHit, VaultOverview, View } from '..
 vi.mock('../lib/platform', () => ({ isAndroid: true, kdfBenchEnabled: false }));
 
 function setup() {
-  const entries: EntrySummary[] = [
+  let entries: EntrySummary[] = [
     summary(1, { title: 'GitHub' }),
     summary(2, { title: 'Netflix', favorite: true }),
     summary(3, { title: 'Bank', groupId: 'g2' }),
@@ -43,6 +43,10 @@ function setup() {
       entry_detail: ({ id }) => detailOf(entries.find((e) => e.id === id)!),
       copy_password: () => null,
       copy_username: () => null,
+      delete_entry: ({ id }) => {
+        entries = entries.filter((e) => e.id !== id);
+        return { overview: { ...overview, entryCount: entries.length }, id: null };
+      },
     },
     { events: true },
   );
@@ -153,5 +157,135 @@ describe('Phone layout (US-16)', () => {
     await systemBack();
     expect(screen.getByTestId('search-input')).toHaveValue('');
     await waitFor(() => expect(screen.getAllByTestId('entry-row')).toHaveLength(3));
+  });
+});
+
+/** A finger on a row: down, a few moves, up. */
+function swipeRow(row: HTMLElement, path: [number, number][], end: 'pointerUp' | 'pointerCancel' = 'pointerUp') {
+  const touch = { pointerType: 'touch', isPrimary: true, pointerId: 7 };
+  const [x0, y0] = path[0];
+  fireEvent.pointerDown(row, { ...touch, clientX: x0, clientY: y0 });
+  for (const [x, y] of path.slice(1)) fireEvent.pointerMove(row, { ...touch, clientX: x, clientY: y });
+  const [x1, y1] = path[path.length - 1];
+  fireEvent[end](row, { ...touch, clientX: x1, clientY: y1 });
+}
+
+async function hold(element: HTMLElement) {
+  fireEvent.pointerDown(element, { pointerType: 'touch', isPrimary: true, pointerId: 8, clientX: 50, clientY: 20 });
+  await new Promise((resolve) => setTimeout(resolve, 560));
+  fireEvent.pointerUp(element, { pointerType: 'touch', isPrimary: true, pointerId: 8, clientX: 50, clientY: 20 });
+}
+
+describe('Phone gestures (US-16 AC 5, AC 6)', () => {
+  it('swipe left deletes the entry, with Undo', async () => {
+    const { calls } = setup();
+    const github = await row('GitHub');
+    const touch = { pointerType: 'touch', isPrimary: true, pointerId: 7 };
+    fireEvent.pointerDown(github, { ...touch, clientX: 300, clientY: 20 });
+    fireEvent.pointerMove(github, { ...touch, clientX: 280, clientY: 21 });
+    fireEvent.pointerMove(github, { ...touch, clientX: 120, clientY: 22 });
+    // While swiping, the strip behind says what letting go does.
+    expect(screen.getByTestId('swipe-action')).toHaveAttribute('data-action', 'delete');
+    expect(screen.getByTestId('swipe-action')).toHaveAttribute('data-armed', 'true');
+    fireEvent.pointerUp(github, { ...touch, clientX: 120, clientY: 22 });
+    await waitFor(() => expect(calls.some((c) => c.cmd === 'delete_entry')).toBe(true));
+    await waitFor(() => expect(screen.getAllByTestId('entry-row')).toHaveLength(2));
+    expect(screen.getByTestId('toast-undo')).toBeInTheDocument();
+    expect(screen.queryByTestId('panel')).toBeNull();
+  });
+
+  it('swipe right copies the password and keeps the row', async () => {
+    const { calls } = setup();
+    const github = await row('GitHub');
+    swipeRow(github, [
+      [40, 20],
+      [60, 20],
+      [220, 22],
+    ]);
+    expect(calls.filter((c) => c.cmd === 'copy_password')).toEqual([{ cmd: 'copy_password', args: { id: github.dataset.entryId } }]);
+    await waitFor(() => expect(screen.queryByTestId('swipe-action')).toBeNull());
+    expect(screen.getAllByTestId('entry-row')).toHaveLength(3);
+    expect(calls.some((c) => c.cmd === 'delete_entry')).toBe(false);
+  });
+
+  it('a short swipe, a vertical move or a cancelled one does nothing', async () => {
+    const { calls } = setup();
+    const github = await row('GitHub');
+    swipeRow(github, [
+      [300, 20],
+      [315, 20],
+      [330, 21],
+    ]);
+    swipeRow(github, [
+      [300, 20],
+      [302, 60],
+      [100, 200],
+    ]);
+    swipeRow(
+      github,
+      [
+        [300, 20],
+        [280, 20],
+        [60, 20],
+      ],
+      'pointerCancel',
+    );
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    expect(calls.some((c) => c.cmd === 'delete_entry' || c.cmd.startsWith('copy_'))).toBe(false);
+    expect(screen.queryByTestId('swipe-action')).toBeNull();
+  });
+
+  it('the tap that ends a swipe does not open the entry', async () => {
+    setup();
+    const github = await row('GitHub');
+    swipeRow(github, [
+      [40, 20],
+      [60, 20],
+      [80, 20],
+    ]);
+    fireEvent.click(github);
+    expect(screen.queryByTestId('panel')).toBeNull();
+  });
+
+  it('a long-press opens the row menu as a bottom sheet; back closes it', async () => {
+    const { user } = setup();
+    await hold(await row('Netflix'));
+    const sheet = await screen.findByTestId('context-menu');
+    expect(sheet).toHaveAttribute('data-sheet', 'true');
+    expect(screen.getByTestId('context-menu-title')).toHaveTextContent('Netflix');
+    for (const id of ['menu-copy-username', 'menu-copy-password', 'menu-edit', 'menu-delete']) {
+      expect(within(sheet).getByTestId(id)).toBeInTheDocument();
+    }
+    // The click that ends the long-press doesn't open the entry.
+    expect(screen.queryByTestId('panel')).toBeNull();
+    await systemBack();
+    await waitFor(() => expect(screen.queryByTestId('context-menu')).toBeNull());
+
+    // A tap outside closes the sheet, and only that: the row under it stays closed.
+    await hold(await row('Netflix'));
+    await screen.findByTestId('context-menu');
+    // Touching down must not close it yet: the backdrop has to be there for the click.
+    const backdrop = screen.getByTestId('context-menu-backdrop');
+    fireEvent.pointerDown(backdrop, { pointerType: 'touch', isPrimary: true, pointerId: 9 });
+    expect(screen.getByTestId('context-menu')).toBeInTheDocument();
+    await user.click(backdrop);
+    await waitFor(() => expect(screen.queryByTestId('context-menu')).toBeNull());
+    expect(screen.queryByTestId('panel')).toBeNull();
+
+    await hold(await row('Netflix'));
+    await user.click(within(await screen.findByTestId('context-menu')).getByTestId('menu-edit'));
+    expect(await screen.findByTestId('entry-form')).toHaveAttribute('data-mode', 'edit');
+  });
+
+  it('a long-press on a group opens its menu (US-12 AC 4)', async () => {
+    const { user } = setup();
+    await screen.findAllByTestId('entry-row');
+    await user.click(screen.getByTestId('nav-groups'));
+    const money = within(screen.getByTestId('groups-screen')).getAllByTestId('sidebar-group')[1];
+    await hold(money);
+    expect(await screen.findByTestId('context-menu-title')).toHaveTextContent('Money');
+    expect(within(screen.getByTestId('context-menu')).getByTestId('menu-rename-group')).toBeInTheDocument();
+    // Still on the groups list: the long-press didn't open the group.
+    expect(screen.getByTestId('groups-screen')).toBeInTheDocument();
   });
 });

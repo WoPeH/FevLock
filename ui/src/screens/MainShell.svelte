@@ -734,6 +734,12 @@
     }
   }
 
+  /** Swipe left deletes (with Undo), swipe right copies the password (AC 5). */
+  function onSwipe(id: string, direction: 'left' | 'right') {
+    if (direction === 'left') void remove(id);
+    else void copy(id, 'password');
+  }
+
   function openGroup(id: string) {
     showGroups = false;
     setView({ kind: 'group', id });
@@ -747,7 +753,10 @@
   const backDepth = $derived(
     !mobile
       ? 0
-      : (inGroup ? 1 : 0) + (query !== '' ? 1 : 0) + (panel === 'closed' ? 0 : panel === 'edit' ? 2 : 1),
+      : (inGroup ? 1 : 0) +
+          (query !== '' ? 1 : 0) +
+          (panel === 'closed' ? 0 : panel === 'edit' ? 2 : 1) +
+          (menu || groupMenu ? 1 : 0),
   );
   /** History entries added for the layers. */
   let pushed = 0;
@@ -755,7 +764,8 @@
   let ownPops = 0;
 
   function syncHistory() {
-    if (!mobile) return;
+    // While our own `history.go` is on its way, wait for it (onPopState syncs again).
+    if (!mobile || ownPops > 0) return;
     const want = backDepth;
     if (want > pushed) {
       while (pushed < want) history.pushState({ fevlock: ++pushed }, '');
@@ -775,6 +785,8 @@
     if (!mobile) return;
     if (ownPops > 0) {
       ownPops -= 1;
+      // Layers may have opened or closed meanwhile (a menu item that opens a form).
+      syncHistory();
       return;
     }
     pushed = Math.max(0, pushed - 1);
@@ -881,6 +893,7 @@
         oncontextmenu={(id, x, y) => (menu = { id, x, y })}
         onfavorite={setFavorite}
         onmove={(id, groupId) => void moveEntry(id, groupId)}
+        onswipe={mobile ? onSwipe : undefined}
       />
     {/if}
   </div>
@@ -956,6 +969,7 @@
           bind:this={groupList}
           groups={overview.groups}
           activeId={null}
+          touch
           onselect={openGroup}
           oncreate={createGroup}
           onrename={renameGroup}
@@ -1140,7 +1154,15 @@
 <Toasts bottom={mobile ? 'calc(var(--bottom-nav-height) + var(--fab-size) + 2 * var(--space-4))' : undefined} />
 
 {#if menu}
-  <ContextMenu x={menu.x} y={menu.y} items={menuItemsFor(menu.id)} onclose={() => (menu = null)} />
+  {@const menuId = menu.id}
+  <ContextMenu
+    x={menu.x}
+    y={menu.y}
+    items={menuItemsFor(menuId)}
+    sheet={mobile}
+    title={shown.find((e) => e.id === menuId)?.title}
+    onclose={() => (menu = null)}
+  />
 {/if}
 
 {#if entryDrag.entry}
@@ -1158,7 +1180,15 @@
 {/if}
 
 {#if groupMenu}
-  <ContextMenu x={groupMenu.x} y={groupMenu.y} items={groupMenuItems(groupMenu.id)} onclose={() => (groupMenu = null)} />
+  {@const groupMenuId = groupMenu.id}
+  <ContextMenu
+    x={groupMenu.x}
+    y={groupMenu.y}
+    items={groupMenuItems(groupMenuId)}
+    sheet={mobile}
+    title={overview.groups.find((g) => g.id === groupMenuId)?.name}
+    onclose={() => (groupMenu = null)}
+  />
 {/if}
 
 {#if deletingGroup}
@@ -1578,6 +1608,10 @@
   }
 
   /* The sidebar's group list, at phone size (AC 2, AC 7). */
+  .groups-screen :global(.item) {
+    -webkit-touch-callout: none;
+  }
+
   .groups-screen :global(.item),
   .groups-screen :global(input) {
     height: 56px;

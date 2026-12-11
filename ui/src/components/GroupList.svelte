@@ -8,6 +8,7 @@
   import type { GroupInfo } from '../lib/api';
   import { toasts } from '../lib/toasts.svelte';
   import { entryDrag } from '../lib/entryDrag.svelte';
+  import { longPress } from '../lib/longPress';
 
   interface Props {
     groups: GroupInfo[];
@@ -18,9 +19,11 @@
     oncreate: (name: string) => Promise<string | null>;
     onrename: (id: string, name: string) => Promise<string | null>;
     oncontextmenu: (id: string, x: number, y: number) => void;
+    /** Phone (US-16): a long-press opens the menu; no double-tap rename. */
+    touch?: boolean;
   }
 
-  let { groups, activeId, onselect, oncreate, onrename, oncontextmenu }: Props = $props();
+  let { groups, activeId, onselect, oncreate, onrename, oncontextmenu, touch = false }: Props = $props();
 
   /** `id: null` is a new group. */
   let editing = $state<{ id: string | null } | null>(null);
@@ -134,11 +137,14 @@
           data-drop-group={group.id}
           class:drop-target={entryDrag.over === group.id}
           onclick={() => onselect(group.id)}
-          ondblclick={() => startRename(group.id)}
+          ondblclick={() => {
+            if (!touch) startRename(group.id);
+          }}
           oncontextmenu={(event) => {
             event.preventDefault();
             oncontextmenu(group.id, event.clientX, event.clientY);
           }}
+          use:longPress={{ enabled: touch, onlongpress: (x, y) => oncontextmenu(group.id, x, y) }}
         >
           <span class="name">{group.name}</span>
           <span class="count">{group.entryCount}</span>

@@ -23,6 +23,7 @@
   import { entryDrag } from '../lib/entryDrag.svelte';
   import { relativeTime } from '../lib/time';
   import { popHeart, prefersReducedMotion } from '../lib/motion';
+  import { longPress } from '../lib/longPress';
 
   const ROW_HEIGHT = 52;
   const OVERSCAN = 8;
@@ -50,6 +51,11 @@
     onfavorite: (id: string, favorite: boolean) => void;
     /** A row dropped on a group in the sidebar (US-12 AC 9). Without it rows don't drag. */
     onmove?: (id: string, groupId: string) => void;
+    /**
+     * Touch (US-16 AC 5, 6): swiping a row left or right past the line runs this, and a
+     * long-press opens `oncontextmenu`. Without it rows don't swipe.
+     */
+    onswipe?: (id: string, direction: 'left' | 'right') => void;
   }
 
   let {
@@ -64,6 +70,7 @@
     oncontextmenu,
     onfavorite,
     onmove,
+    onswipe,
   }: Props = $props();
 
   let viewport: HTMLDivElement;
@@ -247,6 +254,116 @@
     return node;
   }
 
+  // ----- Swipe (US-16 AC 5) ------------------------------------------------------------
+  // Left deletes (with Undo), right copies the password. The row follows the finger
+  // over a strip that names the action; past a third of the width, or with a quick
+  // flick, letting go runs it. A mostly vertical move is a scroll and is left alone
+  // (rows have `touch-action: pan-y`).
+
+  const SWIPE_SHARE = 0.35;
+  /** px/ms */
+  const FLICK_SPEED = 0.6;
+  /** Movement before the direction is decided: the same as the long-press slop. */
+  const SWIPE_DECIDE = 10;
+  const SETTLE_MS = 180;
+
+  let swipe = $state<{ id: string; dx: number; width: number; dir: 'left' | 'right'; settling: boolean } | null>(
+    null,
+  );
+  let track: {
+    id: string;
+    pointerId: number;
+    x0: number;
+    y0: number;
+    axis: 'x' | 'y' | null;
+    lastX: number;
+    lastT: number;
+    speed: number;
+  } | null = null;
+  /** The click after a swipe must not open the entry. */
+  let swallowClickUntil = 0;
+  let settleTimer: ReturnType<typeof setTimeout> | undefined;
+
+  const swipeIndex = $derived(swipe ? entries.findIndex((e) => e.id === swipe?.id) : -1);
+  const swipeArmed = $derived(swipe !== null && Math.abs(swipe.dx) >= swipe.width * SWIPE_SHARE);
+
+  // A row swiped away is done once the list no longer has it.
+  $effect(() => {
+    if (swipe && swipeIndex < 0) swipe = null;
+  });
+
+  function swipeDown(event: PointerEvent, id: string) {
+    if (!onswipe || event.pointerType !== 'touch' || !event.isPrimary || swipe?.settling) return;
+    track = {
+      id,
+      pointerId: event.pointerId,
+      x0: event.clientX,
+      y0: event.clientY,
+      axis: null,
+      lastX: event.clientX,
+      lastT: event.timeStamp,
+      speed: 0,
+    };
+  }
+
+  function swipeMove(event: PointerEvent) {
+    if (!track || event.pointerId !== track.pointerId) return;
+    const dx = event.clientX - track.x0;
+    const dy = event.clientY - track.y0;
+    if (track.axis === null) {
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < SWIPE_DECIDE) return;
+      track.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+      if (track.axis === 'y') {
+        track = null;
+        return;
+      }
+      (event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId);
+    }
+    const dt = event.timeStamp - track.lastT;
+    if (dt > 0) track.speed = (event.clientX - track.lastX) / dt;
+    track.lastX = event.clientX;
+    track.lastT = event.timeStamp;
+    const width = (event.currentTarget as HTMLElement).offsetWidth || 360;
+    // Right (copy) stops at 60 % of the width: the row comes back anyway.
+    const clamped = Math.max(-width, Math.min(width * 0.6, dx));
+    swipe = { id: track.id, dx: clamped, width, dir: clamped < 0 ? 'left' : 'right', settling: false };
+  }
+
+  function swipeEnd(event: PointerEvent) {
+    if (!track || event.pointerId !== track.pointerId) return;
+    const gesture = track;
+    track = null;
+    if (gesture.axis !== 'x' || !swipe) return;
+    swallowClickUntil = performance.now() + 400;
+    const { id, dx, width, dir } = swipe;
+    const far = Math.abs(dx) >= width * SWIPE_SHARE;
+    const flick =
+      Math.abs(gesture.speed) >= FLICK_SPEED && Math.sign(gesture.speed) === Math.sign(dx) && Math.abs(dx) > 40;
+    const run = event.type !== 'pointercancel' && (far || flick);
+    clearTimeout(settleTimer);
+    if (run && dx < 0) {
+      // Out it goes; the list then closes the gap as for any delete.
+      swipe = { id, dx: -width, width, dir, settling: true };
+      const done = () => onswipe?.(id, 'left');
+      if (prefersReducedMotion()) done();
+      else setTimeout(done, SETTLE_MS);
+      // If the delete fails, the row comes back.
+      settleTimer = setTimeout(() => settleBack(id), 2000);
+    } else {
+      if (run) onswipe?.(id, 'right');
+      settleBack(id);
+    }
+  }
+
+  function settleBack(id: string) {
+    if (swipe?.id !== id) return;
+    swipe = { ...swipe, dx: 0, settling: true };
+    clearTimeout(settleTimer);
+    settleTimer = setTimeout(() => {
+      if (swipe?.id === id && swipe.dx === 0) swipe = null;
+    }, SETTLE_MS + 20);
+  }
+
   /** A new search starts at the top; back in the view, the selected row is in sight. */
   function scrollTargetFor(next: ListEntry[], key: string | null): number {
     if (key !== null) return 0;
@@ -367,6 +484,7 @@
 
 <div
   class="viewport"
+  class:swipeable={onswipe !== undefined}
   bind:this={viewport}
   onscroll={() => (scrollTop = viewport.scrollTop)}
   role="listbox"
@@ -386,6 +504,23 @@
       style:transform="translateY({selectedIndex * ROW_HEIGHT}px)"
     ></div>
   {/if}
+  {#if swipe && swipeIndex >= 0}
+    <div
+      class="swipe-action {swipe.dir}"
+      class:armed={swipeArmed}
+      aria-hidden="true"
+      data-testid="swipe-action"
+      data-action={swipe.dir === 'left' ? 'delete' : 'copy'}
+      data-armed={swipeArmed}
+      style:transform="translateY({swipeIndex * ROW_HEIGHT}px)"
+    >
+      {#if swipe.dir === 'right'}
+        <span class="swipe-label"><Icon name="key" size={18} /> Copy password</span>
+      {:else}
+        <span class="swipe-label">Delete <Icon name="trash" size={18} /></span>
+      {/if}
+    </div>
+  {/if}
   <div style:height="{start * ROW_HEIGHT}px" aria-hidden="true"></div>
   {#each rows as entry (entry.id)}
     <div
@@ -394,17 +529,32 @@
       class:selected={entry.id === selectedId}
       class:added={entry.id === addedId}
       class:dragged={entry.id === entryDrag.entry?.id}
+      class:swiping={swipe?.id === entry.id}
+      class:settling={swipe?.id === entry.id && swipe.settling}
+      style:transform={swipe?.id === entry.id ? `translateX(${swipe.dx}px)` : undefined}
       role="option"
       aria-selected={entry.id === selectedId}
       tabindex="-1"
       data-testid="entry-row"
       data-entry-id={entry.id}
       onclick={() => {
+        if (performance.now() < swallowClickUntil) return;
         onselect(entry.id);
         onopen(entry.id);
         viewport.focus();
       }}
       onkeydown={() => {}}
+      onpointerdown={(event) => swipeDown(event, entry.id)}
+      onpointermove={swipeMove}
+      onpointerup={swipeEnd}
+      onpointercancel={swipeEnd}
+      use:longPress={{
+        enabled: onswipe !== undefined,
+        onlongpress: (x, y) => {
+          onselect(entry.id);
+          oncontextmenu(entry.id, x, y);
+        },
+      }}
       onmousedown={(event) => {
         if (!onmove || (event.target as Element).closest('.heart')) return;
         entryDrag.press(event, { id: entry.id, title: entry.title, groupId: entry.groupId }, onmove);
@@ -482,6 +632,67 @@
   }
 
   /* Behind the rows (they come later and are positioned too). */
+  /* Behind a row being swiped (US-16 AC 5): what letting go will do. */
+  .swipe-action {
+    position: absolute;
+    top: 0;
+    right: var(--space-3);
+    left: var(--space-3);
+    display: flex;
+    align-items: center;
+    height: 52px;
+    padding: 0 var(--space-4);
+    border-radius: var(--radius);
+    background: var(--bg-panel);
+    color: var(--text-muted);
+    font-weight: 550;
+    pointer-events: none;
+    transition:
+      background-color var(--dur-fast) var(--ease-out),
+      color var(--dur-fast) var(--ease-out);
+  }
+
+  .swipe-action.left {
+    justify-content: flex-end;
+  }
+
+  .swipe-action.left.armed {
+    background: rgb(240 180 41 / 0.16);
+    color: var(--warning);
+  }
+
+  .swipe-action.right.armed {
+    background: var(--bg-hover);
+    color: var(--text);
+  }
+
+  .swipe-label {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .swipeable .row {
+    touch-action: pan-y;
+    -webkit-touch-callout: none;
+  }
+
+  /* A swiped row covers the action strip. */
+  .row.swiping,
+  .row.swiping:hover {
+    background: var(--bg-app);
+  }
+
+  .row.swiping.selected {
+    background: var(--bg-raised);
+  }
+
+  .row.settling {
+    transition:
+      transform 180ms var(--ease-out),
+      background-color var(--dur-fast) var(--ease-out);
+  }
+
   .selection {
     position: absolute;
     top: 0;

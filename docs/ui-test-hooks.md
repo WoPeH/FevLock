@@ -138,6 +138,12 @@ no sidebar and no status bar. Rows, search, details and the form keep their test
 | `panel` | The full-screen details or form, `data-mode` as on desktop. Details slide in from the right, the add form comes up from the bottom |
 | `detail-back` | ← on the details screen (instead of `detail-close`) |
 | `detail-copy-username-large`, `detail-copy-password-large` | The large copy buttons on the details screen |
+| `swipe-action` | The strip behind a row being swiped: `data-action="delete"` (left) or `"copy"` (right), `data-armed="true"` once letting go runs it (a third of the width, or a quick flick) |
+| `context-menu` | After a long-press (500 ms, the finger moving under 10 px) on a row or a group: a bottom sheet, `data-sheet="true"`, heading `context-menu-title` (the entry title or group name). Same items as the right-click menu |
+
+**Gestures** (AC 5, 6): swipe a row left to delete it (toast with Undo), right to copy
+its password (the row slides back). A mostly vertical move scrolls instead. The tap that
+ends a swipe or a long-press doesn't open the entry.
 
 **System back** (AC 3, AC 15) closes the top layer, in this order: a menu, the form
 (it asks first if something changed), the details screen, the search, a group opened from
