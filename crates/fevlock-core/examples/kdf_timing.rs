@@ -25,11 +25,11 @@ fn main() {
         eprintln!("warning: debug build; run with --release for real numbers");
     }
     let sets = [
-        ("default (64 MiB, t=3, p=4)", KdfParams::DEFAULT),
+        ("default (64 MiB, t=3, p=1)", KdfParams::DEFAULT),
         (
-            "default with p=1",
+            "default with p=4 (the old default)",
             KdfParams {
-                parallelism: 1,
+                parallelism: 4,
                 ..KdfParams::DEFAULT
             },
         ),

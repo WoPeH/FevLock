@@ -52,12 +52,11 @@ Release builds have **no INTERNET permission**; debug builds add it for the dev 
 
 - shows "Unlocked in N s" after every unlock, and
 - has **Test unlock speed** on the welcome and unlock screens: it runs Argon2 with the
-  current default (64 MiB, 3 passes, 4 lanes), the same with 1 lane, and the two OWASP
+  current default (64 MiB, 3 passes, 1 lane), the same with 4 lanes, and the two OWASP
   alternatives (46 MiB / 1 / 1 and 19 MiB / 2 / 1), twice each, and shows the faster run.
 
 Normal builds have neither (`FEVLOCK_KDF_BENCH` / `VITE_FEVLOCK_KDF_BENCH` at build time).
-The `argon2` crate (0.5) runs the lanes one after another, not in parallel, so 4 lanes
-cost about the same as 1.
+Result and the chosen default: technical-decisions.md, "Spike S1 result".
 
 ## Not done yet
 

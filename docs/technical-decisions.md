@@ -30,7 +30,7 @@ KDBX import/export can come later as a separate feature.
 | Part | Choice |
 |------|--------|
 | Vault id | Random UUID made when the vault is created. It **never changes** for this file. It names recovery copies (TD-02) and is stored in the app config (TD-04). "Save a copy" gives the copy a **new** id |
-| Key derivation | **Argon2id**. Defaults: memory 64 MiB, iterations 3, parallelism 4, to be confirmed by spike S1. Output: 32-byte key |
+| Key derivation | **Argon2id**. Defaults: memory 64 MiB, iterations 3, parallelism 1 (chosen from spike S1, see below). Output: 32-byte key |
 | Encryption | **XChaCha20-Poly1305** (AEAD). The whole header is passed as *associated data*, so any change to the header makes decryption fail |
 | Nonce | 24 random bytes, **new on every save**. It also identifies the file version for change detection (TD-02) |
 | Parent nonce | The nonce of the version this save replaced (all zeros for the first save). It links each version to the one before, so FevLock can tell which of two files is newer (recovery rules in TD-02) |
@@ -52,6 +52,20 @@ KDBX import/export can come later as a separate feature.
 The KDF params are stored in the vault file, so a vault made on a fast desktop costs the same to unlock on a phone.
 The defaults must therefore fit the **slowest target: a mid-range Android phone**, with unlock in about 1 s (US-02).
 If spike S1 shows the defaults are too slow, use one of the OWASP alternatives (46 MiB / t=1 / p=1 or 19 MiB / t=2 / p=1).
+
+**Spike S1 result (2026-12-11, Samsung Galaxy S23 FE, release build, 8 CPU threads):**
+
+| Params | Time |
+|---|---|
+| 64 MiB, t=3, p=4 (first default) | 0.17 s |
+| 64 MiB, t=3, p=1 | 0.16 s |
+| 46 MiB, t=1, p=1 | 0.06 s |
+| 19 MiB, t=2, p=1 | 0.03 s |
+
+A full unlock took 0.20 s. The `argon2` crate (0.5) runs the lanes one after another, so
+p=4 costs as much as p=1 with no gain. **Final default: 64 MiB, t=3, p=1.** It stays well
+under 1 s on this phone, which leaves room for slower budget phones. Vaults keep the params
+they were created with.
 
 ### Payload (decrypted)
 
@@ -231,7 +245,7 @@ Run these in the first week, before building on top of them. Each one is a short
 
 | ID | What to check | Affects |
 |----|---------------|---------|
-| **S1** | Argon2 unlock time with the default params on a **mid-range Android phone** (release build). Target: about 1 s. Also check whether the `argon2` crate really uses several threads for `p=4`. If it does not, `p > 1` only adds time, so use `p=1`. Choose the final defaults from the results | TD-01, US-02 |
+| **S1** ✓ | Argon2 unlock time with the default params on a **mid-range Android phone** (release build). Target: about 1 s. Also check whether the `argon2` crate really uses several threads for `p=4`. If it does not, `p > 1` only adds time, so use `p=1`. Choose the final defaults from the results | TD-01, US-02 |
 | **S2** | Android clipboard: can FevLock clear the clipboard while in the background (Android 10+)? Does `EXTRA_IS_SENSITIVE` hide the preview (Android 13+)? How reliable is the 30 s timer in the background? | US-09, US-03 |
 | **S3** | SAF save (TD-02 B) with local storage (Downloads), Google Drive and one more provider (for example Dropbox): truncate behaviour, read-back check, and whether the permission survives a reboot | TD-02, US-16, US-17 |
 | **S4** | Shortcut interception and turned-off webview defaults in WebView2 (Windows), WebKitGTK (Linux) and WKWebView (macOS) | TD-03, US-14 |

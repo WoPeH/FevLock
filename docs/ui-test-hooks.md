@@ -384,5 +384,5 @@ purpose (Tab would stop on every row); use the details-panel heart or the right-
 - **Devtools (debug builds only):** set `FEVLOCK_DEVTOOLS=1`.
 - **Clean start:** delete `%APPDATA%\io.github.wopeh.fevlock\config.json` to get the welcome screen again.
 - **Recovery copies** live in `%APPDATA%\io.github.wopeh.fevlock\recovery\<vault id>.fevlock`.
-- New vaults use Argon2id with 64 MiB / t=3 / p=4, so creating and unlocking take a moment; wait for the `*-progress` element to disappear. Vaults from `make_test_vault` unlock instantly.
+- New vaults use Argon2id with 64 MiB / t=3 / p=1, so creating and unlocking take a moment; wait for the `*-progress` element to disappear. Vaults from `make_test_vault` unlock instantly.
 - The clipboard is cleared 30 s after a copy (not configurable).

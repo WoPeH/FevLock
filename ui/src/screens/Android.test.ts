@@ -61,7 +61,7 @@ describe('Spike S1 test build', () => {
       kdf_benchmark: () => ({
         cpuThreads: 8,
         timings: [
-          { memoryMib: 64, iterations: 3, parallelism: 4, millis: 1234 },
+          { memoryMib: 64, iterations: 3, parallelism: 1, millis: 1234 },
           { memoryMib: 19, iterations: 2, parallelism: 1, millis: 210 },
         ],
       }),

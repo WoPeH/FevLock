@@ -483,7 +483,7 @@ pub async fn kdf_benchmark() -> Result<KdfBenchmark, CommandError> {
         let candidates = [
             KdfParams::DEFAULT,
             KdfParams {
-                parallelism: 1,
+                parallelism: 4,
                 ..KdfParams::DEFAULT
             },
             KdfParams::OWASP_46M,

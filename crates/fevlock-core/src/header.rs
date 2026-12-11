@@ -44,11 +44,13 @@ pub struct KdfParams {
 }
 
 impl KdfParams {
-    /// Defaults for new vaults. To be confirmed by spike S1 on a mid-range Android phone.
+    /// Defaults for new vaults (spike S1, technical-decisions.md): about 0.2 s to unlock on
+    /// a Galaxy S23 FE. One lane: the `argon2` crate runs lanes one after another, so more
+    /// lanes only add time. Vaults made with other params keep them (they are in the header).
     pub const DEFAULT: KdfParams = KdfParams {
         memory_kib: 64 * 1024,
         iterations: 3,
-        parallelism: 4,
+        parallelism: 1,
     };
     /// OWASP alternative: 46 MiB, t=1, p=1.
     pub const OWASP_46M: KdfParams = KdfParams {
