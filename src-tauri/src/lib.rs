@@ -5,6 +5,7 @@ mod commands;
 mod config;
 mod error;
 mod session;
+#[cfg(desktop)]
 mod window_state;
 
 use std::sync::Mutex;
@@ -16,6 +17,7 @@ use tauri::{AppHandle, Emitter, Manager, Runtime, WindowEvent};
 use commands::{AppState, LockReason};
 use session::{Paths, Session};
 
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let mut builder = tauri::Builder::default();
 
@@ -49,6 +51,7 @@ pub fn run() {
             let window = app
                 .get_webview_window("main")
                 .expect("the main window is defined in tauri.conf.json");
+            #[cfg(desktop)]
             window_state::restore(&window, session.config.window.as_ref());
             app.manage(AppState(Mutex::new(session)));
             window.show()?;
@@ -75,10 +78,13 @@ pub fn run() {
                     let _ = window.emit(commands::CLOSE_BLOCKED_EVENT, ());
                     return;
                 }
+                #[cfg(desktop)]
                 if let Some(geometry) = window_state::capture(&webview) {
                     session.config.window = Some(geometry);
                     session.save_config();
                 }
+                #[cfg(not(desktop))]
+                let _ = webview;
                 // Wipe the key and data now, not whenever the process ends (TD-01), and
                 // clear a copied password (US-09).
                 session.lock();
@@ -119,6 +125,7 @@ pub fn run() {
             commands::save_copy_as,
             commands::check_external_change,
             commands::reload_vault,
+            commands::kdf_benchmark,
         ])
         .run(tauri::generate_context!())
         .expect("error while running FevLock");

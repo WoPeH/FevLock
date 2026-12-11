@@ -1,0 +1,9 @@
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- Dark only, like the app (US-14). The window colour matches the app background,
+         so the areas behind the status and navigation bars blend in. -->
+    <style name="Theme.fevlock_app" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="android:windowBackground">@color/fevlock_bg</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+    </style>
+</resources>

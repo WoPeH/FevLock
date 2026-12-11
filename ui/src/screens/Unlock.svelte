@@ -6,7 +6,10 @@
   import Logo from '../components/Logo.svelte';
   import PasswordField from '../components/PasswordField.svelte';
   import Spinner from '../components/Spinner.svelte';
+  import KdfBench from '../components/KdfBench.svelte';
   import { api, type UnlockResult } from '../lib/api';
+  import { isAndroid, kdfBenchEnabled } from '../lib/platform';
+  import { toasts } from '../lib/toasts.svelte';
 
   interface Props {
     displayName: string;
@@ -32,9 +35,14 @@
     busy = true;
     error = null;
     const attempt = password;
+    const started = performance.now();
     try {
       const result = await api.unlockVault(attempt);
       password = '';
+      if (kdfBenchEnabled) {
+        const seconds = ((performance.now() - started) / 1000).toFixed(2);
+        toasts.show({ kind: 'info', message: `Unlocked in ${seconds} s`, duration: 8000 });
+      }
       onunlocked(result);
     } catch (e) {
       const err = e as { code: string; message: string };
@@ -91,13 +99,18 @@
   </form>
 
   <footer>
-    <Button variant="link" testid="unlock-open-other" disabled={busy} onclick={onopenother}>
-      Open another vault
-    </Button>
+    {#if !isAndroid}
+      <Button variant="link" testid="unlock-open-other" disabled={busy} onclick={onopenother}>
+        Open another vault
+      </Button>
+    {/if}
     <Button variant="link" testid="unlock-create-new" disabled={busy} onclick={oncreatenew}>
       Create new vault
     </Button>
   </footer>
+  {#if kdfBenchEnabled}
+    <KdfBench />
+  {/if}
 </Card>
 
 <style>

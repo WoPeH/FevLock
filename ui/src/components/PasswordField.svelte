@@ -101,7 +101,7 @@
   input {
     flex: 1;
     min-width: 0;
-    height: 36px;
+    height: var(--control-height);
     padding: 0 var(--space-3);
     border: none;
     background: transparent;
@@ -116,8 +116,8 @@
   .eye {
     display: grid;
     place-items: center;
-    width: 32px;
-    height: 32px;
+    width: var(--icon-button);
+    height: var(--icon-button);
     margin-right: var(--space-1);
     border: none;
     border-radius: var(--radius-sm);

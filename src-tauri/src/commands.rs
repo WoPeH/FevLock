@@ -8,7 +8,7 @@ use std::sync::Mutex;
 use std::time::Instant;
 
 use fevlock_core::{
-    EntryDetail, EntrySummary, GeneratorOptions, SearchHit, SecretString, StrengthReport,
+    EntryDetail, EntrySummary, GeneratorOptions, KdfParams, SearchHit, SecretString, StrengthReport,
 };
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, Runtime, State};
@@ -124,12 +124,16 @@ pub async fn choose_new_vault_path<R: Runtime>(
 pub async fn create_vault(
     state: State<'_, AppState>,
     name: String,
-    path: String,
+    // `None` on Android: the vault goes to app-private storage (US-16 AC 10).
+    path: Option<String>,
     password: String,
     overwrite: bool,
 ) -> Result<VaultOverview, CommandError> {
     let password = SecretString::from(password);
-    let path = with_vault_extension(PathBuf::from(path));
+    let path = match path {
+        Some(path) => with_vault_extension(PathBuf::from(path)),
+        None => state.lock().private_vault_path(&name),
+    };
     session::validate_create(&name, &path, &password, overwrite)?;
     let kdf = state.lock().kdf();
     let (path, vault) = blocking(move || {
@@ -445,6 +449,73 @@ pub async fn reload_vault<R: Runtime>(
 }
 
 // ----- Helpers -------------------------------------------------------------------
+
+/// Spike S1 (technical-decisions.md): how long Argon2 takes with the default params and
+/// the alternatives. Only in builds made with `FEVLOCK_KDF_BENCH` set (the phone test
+/// APK), so the result can be read on the phone itself, without a cable.
+pub const KDF_BENCH_ENABLED: bool = option_env!("FEVLOCK_KDF_BENCH").is_some();
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct KdfTiming {
+    pub memory_mib: u32,
+    pub iterations: u32,
+    pub parallelism: u32,
+    /// The faster of two runs; the first also pays for allocating the memory.
+    pub millis: u64,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct KdfBenchmark {
+    pub cpu_threads: usize,
+    pub timings: Vec<KdfTiming>,
+}
+
+#[tauri::command]
+pub async fn kdf_benchmark() -> Result<KdfBenchmark, CommandError> {
+    if !KDF_BENCH_ENABLED {
+        return Err(CommandError::internal(
+            "the unlock speed test is not in this build",
+        ));
+    }
+    blocking(|| {
+        let candidates = [
+            KdfParams::DEFAULT,
+            KdfParams {
+                parallelism: 1,
+                ..KdfParams::DEFAULT
+            },
+            KdfParams::OWASP_46M,
+            KdfParams::OWASP_19M,
+        ];
+        let salt = [7; fevlock_core::header::SALT_LEN];
+        let timings = candidates
+            .into_iter()
+            .map(|params| {
+                let millis = (0..2)
+                    .map(|_| {
+                        let started = Instant::now();
+                        let _ = fevlock_core::crypto::derive_key(b"speed test", &salt, params);
+                        started.elapsed().as_millis() as u64
+                    })
+                    .min()
+                    .unwrap_or_default();
+                KdfTiming {
+                    memory_mib: params.memory_kib / 1024,
+                    iterations: params.iterations,
+                    parallelism: params.parallelism,
+                    millis,
+                }
+            })
+            .collect();
+        KdfBenchmark {
+            cpu_threads: std::thread::available_parallelism().map_or(1, |n| n.get()),
+            timings,
+        }
+    })
+    .await
+}
 
 /// The URL to open for a stored website, or `None` if it isn't a web address.
 /// A bare domain such as `github.com/login` gets `https://`.

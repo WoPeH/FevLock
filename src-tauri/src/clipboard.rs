@@ -118,6 +118,26 @@ impl Clipboard for SystemClipboard {
     }
 }
 
+/// Android: not wired up yet. Copying needs a small Kotlin plugin (the sensitive-content
+/// flag and clearing in the background, spike S2); until then it reports an error.
+#[cfg(target_os = "android")]
+pub struct SystemClipboard;
+
+#[cfg(target_os = "android")]
+impl Clipboard for SystemClipboard {
+    fn read_text(&mut self) -> Option<Zeroizing<String>> {
+        None
+    }
+
+    fn write_secret(&mut self, _value: &str) -> Result<(), String> {
+        Err("not available on Android yet".into())
+    }
+
+    fn clear(&mut self) -> Result<(), String> {
+        Ok(())
+    }
+}
+
 /// A clipboard in memory for tests. Clones share the same content, so a test can
 /// look at it or "copy something else" while the session owns the other clone.
 #[cfg(test)]

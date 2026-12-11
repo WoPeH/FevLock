@@ -8,6 +8,7 @@
   import Spinner from '../components/Spinner.svelte';
   import ConfirmDialog from '../components/ConfirmDialog.svelte';
   import { api, type StrengthReport, type VaultOverview } from '../lib/api';
+  import { isAndroid } from '../lib/platform';
 
   const MIN_LENGTH = 8;
   const STRENGTH_DEBOUNCE_MS = 150;
@@ -34,7 +35,11 @@
   const mismatch = $derived(confirm.length > 0 && password !== confirm);
   const weak = $derived(!tooShort && length > 0 && report?.strength === 'Weak');
   const canCreate = $derived(
-    name.trim().length > 0 && path.length > 0 && length >= MIN_LENGTH && password === confirm && !busy,
+    name.trim().length > 0 &&
+      (isAndroid || path.length > 0) &&
+      length >= MIN_LENGTH &&
+      password === confirm &&
+      !busy,
   );
 
   onMount(() => nameInput.focus());
@@ -74,7 +79,13 @@
     busy = true;
     error = null;
     try {
-      const overview = await api.createVault({ name: name.trim(), path, password, overwrite });
+      // On Android the vault goes to app-private storage (US-16 AC 10).
+      const overview = await api.createVault({
+        name: name.trim(),
+        path: isAndroid ? null : path,
+        password,
+        overwrite,
+      });
       // Drop the master password from UI state as soon as Rust has it (TD-03).
       password = '';
       confirm = '';
@@ -135,6 +146,11 @@
       />
     </div>
 
+    {#if isAndroid}
+      <p class="stored-here" data-testid="create-stored-here">
+        The vault is stored on this phone, inside FevLock.
+      </p>
+    {:else}
     <div class="field">
       <span class="label" id="create-location-label">Location</span>
       <div class="location">
@@ -151,6 +167,7 @@
         </Button>
       </div>
     </div>
+    {/if}
 
     <PasswordField
       id="create-password"
@@ -250,7 +267,7 @@
   }
 
   input {
-    height: 36px;
+    height: var(--control-height);
     padding: 0 var(--space-3);
     border: none;
     border-radius: var(--radius);
@@ -261,6 +278,11 @@
   input:focus-visible {
     outline: none;
     box-shadow: inset 0 0 0 1px var(--accent);
+  }
+
+  .stored-here {
+    color: var(--text-muted);
+    font-size: var(--text-sm);
   }
 
   .location {

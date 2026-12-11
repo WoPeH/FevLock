@@ -2,7 +2,9 @@
 *.fevlock.tmp
 node_modules/
 /ui/dist/
-/src-tauri/gen/
+# The Android project in src-tauri/gen/android is kept (its own .gitignore leaves out
+# build output); the generated permission schemas are not.
+/src-tauri/gen/schemas/
 
 # Your own screenshots of issues (never committed)
 /screenshots/

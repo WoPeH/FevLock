@@ -43,6 +43,12 @@ export type StartupState =
 
 export type Strength = 'Weak' | 'Fair' | 'Strong';
 
+/** Spike S1: Argon2 timings on this device (`kdf_benchmark`). */
+export interface KdfBenchmark {
+  cpuThreads: number;
+  timings: { memoryMib: number; iterations: number; parallelism: number; millis: number }[];
+}
+
 export interface StrengthReport {
   strength: Strength;
   longEnough: boolean;
@@ -191,10 +197,12 @@ async function call<T>(command: string, args?: Record<string, unknown>): Promise
 
 export const api = {
   startupState: () => call<StartupState>('startup_state'),
+  kdfBenchmark: () => call<KdfBenchmark>('kdf_benchmark'),
   checkStrength: (password: string) => call<StrengthReport>('check_strength', { password }),
   chooseNewVaultPath: (suggestedName: string) =>
     call<string | null>('choose_new_vault_path', { suggestedName }),
-  createVault: (args: { name: string; path: string; password: string; overwrite: boolean }) =>
+  /** `path: null` stores the vault in app-private storage (Android, US-16 AC 10). */
+  createVault: (args: { name: string; path: string | null; password: string; overwrite: boolean }) =>
     call<VaultOverview>('create_vault', args),
   unlockVault: (password: string) => call<UnlockResult>('unlock_vault', { password }),
   chooseExistingVault: () => call<StartupState | null>('choose_existing_vault'),

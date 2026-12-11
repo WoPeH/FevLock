@@ -75,4 +75,17 @@
   --panel-width: 320px;
   --statusbar-height: 28px;
   --card-width: 380px;
+
+  /* Control sizes. Touch screens get 48 px targets (US-16 AC 7). */
+  --control-height: 36px;
+  --button-height: 34px;
+  --icon-button: 32px;
+}
+
+@media (pointer: coarse) {
+  :root {
+    --control-height: 48px;
+    --button-height: 48px;
+    --icon-button: 44px;
+  }
 }

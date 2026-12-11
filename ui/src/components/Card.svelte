@@ -29,4 +29,15 @@
     border-radius: var(--radius-lg);
     background: var(--bg-panel);
   }
+
+  /* Phones (US-16 AC 7, from 360 dp): less space around the card. */
+  @media (max-width: 480px) {
+    .stage {
+      padding: var(--space-3);
+    }
+
+    .card {
+      padding: var(--space-5) var(--space-4);
+    }
+  }
 </style>

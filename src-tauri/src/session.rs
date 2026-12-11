@@ -270,6 +270,21 @@ pub fn validate_create(
 }
 
 /// Creates the vault in memory (Argon2) and writes it to `path` (US-01 AC 2).
+/// Where a vault created on Android goes: app-private storage, `<app data>/vaults/`
+/// (US-16 AC 10). A name already in use gets " (2)", " (3)", …, so an older vault in
+/// that folder is never overwritten.
+pub fn private_vault_path(app_data_dir: &Path, name: &str) -> PathBuf {
+    let dir = app_data_dir.join("vaults");
+    let stem = crate::commands::safe_file_stem(name);
+    let mut path = dir.join(format!("{stem}.fevlock"));
+    let mut n = 2;
+    while path.exists() {
+        path = dir.join(format!("{stem} ({n}).fevlock"));
+        n += 1;
+    }
+    path
+}
+
 pub fn create_vault_file(
     name: &str,
     path: &Path,
@@ -277,6 +292,10 @@ pub fn create_vault_file(
     kdf: KdfParams,
 ) -> Result<UnlockedVault, CommandError> {
     let mut vault = fevlock_core::create(name.trim(), password, kdf);
+    // The private folder (Android) doesn't exist before the first vault.
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(CommandError::internal)?;
+    }
     store::save_new(path, &mut vault)?;
     Ok(vault)
 }
@@ -309,6 +328,11 @@ impl Session {
     pub fn with_idle_after(mut self, idle_after: Duration) -> Self {
         self.idle_after = idle_after;
         self
+    }
+
+    /// See [`private_vault_path`].
+    pub fn private_vault_path(&self, name: &str) -> PathBuf {
+        private_vault_path(&self.paths.app_data_dir, name)
     }
 
     pub fn kdf(&self) -> KdfParams {
@@ -907,6 +931,23 @@ mod tests {
     fn fresh_start_is_welcome() {
         let dir = TempDir::new().unwrap();
         assert_eq!(session(&dir).startup_state(), StartupState::Welcome);
+    }
+
+    #[test]
+    fn private_vault_paths_never_reuse_a_file() {
+        let dir = TempDir::new().unwrap();
+        let first = private_vault_path(dir.path(), "My: Vault");
+        assert_eq!(first.parent().unwrap(), dir.path().join("vaults"));
+        let v = create_vault_file("My: Vault", &first, &pw(MASTER), KdfParams::MINIMUM).unwrap();
+        drop(v);
+        assert!(first.exists(), "the vaults folder is created");
+        let second = private_vault_path(dir.path(), "My: Vault");
+        assert_ne!(first, second);
+        let name = |p: &std::path::Path| p.file_name().unwrap().to_string_lossy().into_owned();
+        assert_eq!(
+            name(&second),
+            name(&first).replace(".fevlock", " (2).fevlock")
+        );
     }
 
     #[test]
