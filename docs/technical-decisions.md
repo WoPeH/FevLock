@@ -229,7 +229,7 @@ Rules:
 
 | Topic | Decision |
 |-------|----------|
-| **Platforms** | Desktop: Windows, macOS, Linux. Mobile: **Android only**, Android 9 (API 28) or newer. In every story, "mobile" means Android. iOS is out of scope |
+| **Platforms** | Desktop: Windows, macOS, Linux. Mobile: **Android only**, Android 9 (API 28) or newer, with **Android System WebView 105 or newer**. The WebView updates through Google Play, separately from Android; Android 9 shipped with WebView 69, which can't run the UI (it is built for ES2022; `:has()` needs 105). In every story, "mobile" means Android. iOS is out of scope |
 | **App config** | `config.json` in the Tauri app config folder (on Windows `%APPDATA%\<app id>\`). It holds: the last vault location (file path, or content URI on Android), its **vault id** and display name, and the desktop window size and position. **Never secrets.** If the file is missing or broken, it is ignored and the welcome screen is shown |
 | **Master password strength** | The `zxcvbn` crate in Rust. Score 0–1 = Weak, 2 = Fair, 3–4 = Strong. The UI calls it with a 150 ms debounce. The only hard rule is a minimum of 8 characters. A Weak password shows a warning but is allowed |
 | **Group names** | Leading and trailing spaces are removed, 1–64 characters, and names must be **unique ignoring case** ("Work" and "work " are the same) |

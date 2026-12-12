@@ -8,7 +8,7 @@ What makes it different is how it feels: a plain, modern interface with snappy, 
 ## Platforms
 
 - **Desktop:** Windows, macOS, Linux
-- **Mobile:** **Android only** (Android 9 / API 28 or newer). Wherever a story says "mobile", it means Android.
+- **Mobile:** **Android only** (Android 9 / API 28 or newer, with Android System WebView 105 or newer, see TD-04). Wherever a story says "mobile", it means Android.
 - iOS is out of scope.
 
 ## MVP scope

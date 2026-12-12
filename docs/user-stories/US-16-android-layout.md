@@ -6,7 +6,7 @@
 As an **Android user**, I want **the same app adapted to my phone screen**,
 so that **I can use my vault on the go**.
 
-> Mobile means **Android only** (Android 9 / API 28 or newer). iOS is out of scope.
+> Mobile means **Android only** (Android 9 / API 28 or newer, with Android System WebView 105 or newer). iOS is out of scope.
 
 ## Acceptance criteria
 1. **Given** I unlock the vault on a phone, **then** the entry list is the home screen, with the search field at the top and a **bottom navigation bar**: *All*, *Favorites*, *Groups*.
