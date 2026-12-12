@@ -80,7 +80,8 @@ Tests wipe app data before each test. Therefore:
 1. Tests run only on the dedicated AVDs, never on an emulator with personal data.
 2. The e2e APK installs under its own application id (`io.github.wopeh.fevlock.e2e`), so it
    cannot reach the data of an installed release app (plan task T1).
-3. AutoQA refuses to start on a device serial that is not in its allow-list.
+3. AutoQA stops before the first test unless the target is an emulator whose AVD name starts
+   with `fevlock-e2e`, or a physical device whose serial is listed in `AUTOQA_ALLOWED_SERIALS`.
 
 ### Builds
 

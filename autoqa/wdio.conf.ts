@@ -1,0 +1,73 @@
+// WebdriverIO configuration for AutoQA (Android E2E). Settings come from support/config.ts.
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { SevereServiceError } from 'webdriverio';
+import { adb } from './support/adb.ts';
+import { config as run, RUN_DIR } from './support/config.ts';
+import { assertSafeDevice, ensureApkInstalled } from './support/device.ts';
+import { saveEvidence } from './support/evidence.ts';
+
+process.env.APPIUM_HOME = run.appiumHome;
+
+export const config: WebdriverIO.Config = {
+  runner: 'local',
+  specs: ['./specs/**/*.e2e.ts'],
+  // One device, one session: tests share the emulator, so they run one at a time.
+  maxInstances: 1,
+  capabilities: [{
+    platformName: 'Android',
+    'appium:automationName': 'UiAutomator2',
+    'appium:udid': run.device,
+    'appium:appPackage': run.appId,
+    'appium:appActivity': '.MainActivity',
+    // Tests start the app themselves (support/app.ts) after wiping its data.
+    'appium:autoLaunch': false,
+    'appium:noReset': true,
+    'appium:newCommandTimeout': 300,
+  }],
+
+  hostname: '127.0.0.1',
+  port: run.appiumPort,
+  services: [['appium', {
+    logPath: RUN_DIR,
+    args: {
+      address: '127.0.0.1',
+      port: run.appiumPort,
+      // Appium downloads the Chromedriver that matches the device's WebView.
+      allowInsecure: 'uiautomator2:chromedriver_autodownload',
+    },
+  }]],
+
+  logLevel: 'warn',
+  outputDir: RUN_DIR,
+  waitforTimeout: 10_000,
+  connectionRetryTimeout: 120_000,
+  connectionRetryCount: 1,
+
+  framework: 'mocha',
+  mochaOpts: {
+    ui: 'bdd',
+    // The first run on a WebView version downloads its Chromedriver (about 25 s).
+    timeout: 120_000,
+  },
+  reporters: [
+    'spec',
+    ['junit', { outputDir: join(RUN_DIR, 'junit'), outputFileFormat: ({ cid }) => `results-${cid}.xml` }],
+  ],
+
+  onPrepare() {
+    mkdirSync(RUN_DIR, { recursive: true });
+    try {
+      const target = assertSafeDevice(adb);
+      const apk = ensureApkInstalled(adb);
+      console.log(`AutoQA: device ${target}; APK ${apk}; evidence in ${RUN_DIR}`);
+    } catch (e) {
+      // WebdriverIO only logs other errors thrown here and starts the tests anyway.
+      throw new SevereServiceError(e instanceof Error ? e.message : String(e));
+    }
+  },
+
+  async afterTest(test, _context, { passed }) {
+    await saveEvidence(`${test.parent} ${test.title}`, passed);
+  },
+};

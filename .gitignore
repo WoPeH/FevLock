@@ -8,3 +8,7 @@ node_modules/
 
 # Your own screenshots of issues (never committed)
 /screenshots/
+
+# AutoQA: run evidence and the Appium drivers installed by `npm run autoqa:setup`
+/autoqa/.artifacts/
+/autoqa/.appium/

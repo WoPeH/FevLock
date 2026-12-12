@@ -3,7 +3,7 @@
 Work items, order and status of the Android E2E suite. Approach: [test-strategy.md](test-strategy.md).
 Coverage: [traceability.md](traceability.md).
 
-**Status (2026-12-12):** phase 0 complete; phase 1 next.
+**Status (2026-12-12):** phases 0 and 1 complete; phase 2 next.
 
 Each phase is reviewed before it is committed.
 
@@ -28,7 +28,7 @@ Each phase is reviewed before it is committed.
 | Phase | Deliverable | Status |
 |---|---|---|
 | 0 | AVDs, Appium installed, spikes SP1–SP6 completed | done |
-| 1 | AutoQA skeleton: one passing test, failure evidence | — |
+| 1 | AutoQA skeleton: one passing test, failure evidence | done |
 | 2 | Testability tasks T1–T4, seeding helpers, screen objects, `@smoke` | — |
 | 3 | Regression for US-01…US-13 | — |
 | 4 | `@android-platform` | — |
@@ -50,13 +50,16 @@ Each phase is reviewed before it is committed.
 
 ### Phase 1 — AutoQA skeleton
 
-- [ ] `autoqa/` npm workspace: `package.json`, `tsconfig.json`, `wdio.conf.ts`; root script `npm run autoqa`.
-- [ ] Configuration from the environment: `AUTOQA_DEVICE`, `AUTOQA_APK`, device allow-list.
-- [ ] `support/adb.ts`: shell, install, push, `run-as`, `screencap`, logcat (clear, read since a mark).
-- [ ] `support/contexts.ts`: switch to and wait for the WebView or native context.
-- [ ] `afterEach` failure evidence in `autoqa/.artifacts/`.
-- [ ] First test: `US-01 AC1: first start shows the welcome screen`.
-- [ ] `autoqa/README.md`: prerequisites, starting the emulator and Appium, running tests.
+- [x] `autoqa/` npm workspace: `package.json`, `tsconfig.json`, `wdio.conf.ts`; root scripts `npm run autoqa`, `autoqa:setup` (UiAutomator2 driver into `autoqa/.appium/`), `autoqa:emulator -- [stop] api37|api28`. WebdriverIO's Appium service starts and stops Appium; Appium is pinned in `autoqa/package.json`.
+- [x] Configuration from the environment: `AUTOQA_DEVICE`, `AUTOQA_APK`, `AUTOQA_APP_ID`, `AUTOQA_SCREENSHOTS`, `AUTOQA_ALLOWED_SERIALS`, `AUTOQA_APPIUM_PORT`.
+- [x] Data-safety check before the first test: emulators must have an AVD name starting with `fevlock-e2e`; physical devices must be in `AUTOQA_ALLOWED_SERIALS`. The check throws `SevereServiceError`, since WebdriverIO only logs other errors from `onPrepare` and starts the tests.
+- [x] APK install when the device has no install of the exact APK file (size and modification time, stamped in `/data/local/tmp`).
+- [x] `support/adb.ts`: shell, install, push, push into app storage, `run-as`, `screencap`, logcat since a mark.
+- [x] `support/contexts.ts`: wait for and switch to the WebView; native context; `inNative()`.
+- [x] `support/app.ts`: `startFresh()` (force-stop, `pm clear`, `mobile: activateApp`), called in each spec's `beforeEach` (WebdriverIO's `beforeTest` runs after `beforeEach`, too late for seeding).
+- [x] `afterTest` evidence in `autoqa/.artifacts/<run>/<test>/`: screenshot, `webview.html`, `native.xml`, `logcat.txt`; Appium log and JUnit XML per run.
+- [x] First test: `US-01 AC1: first start shows the welcome screen`; passes on API 37 and API 28 (about 3 s per test once the Chromedriver is cached).
+- [x] `autoqa/README.md`: prerequisites, running, variables, data safety, evidence, layout.
 
 **Exit:** one command runs the test green; a deliberately failing assertion produces a
 screenshot, page source and logcat in `.artifacts/`.

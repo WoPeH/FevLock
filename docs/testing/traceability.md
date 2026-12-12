@@ -17,7 +17,7 @@ once it exists. The rules behind it are in [test-strategy.md](test-strategy.md).
 gate (release gate), perf (phase 8). Tests are named after the criterion, for example
 `US-08 AC3: …`, so a search for `US-08 AC3` finds them.
 
-Last updated: 2026-12-12 (nothing automated yet).
+Last updated: 2026-12-12.
 
 ---
 
@@ -25,7 +25,7 @@ Last updated: 2026-12-12 (nothing automated yet).
 
 | AC | What is checked on Android | Suite | Status | Test |
 |---|---|---|---|---|
-| 1 | First start shows Create and Open | smoke | planned | — |
+| 1 | First start shows Create and Open | smoke | automated | `specs/us-01-create-vault.e2e.ts` |
 | 2 | Create (no location step) → empty list; file is in app storage `vaults/` | smoke | planned | — |
 | 3 | Mismatch disables Create | — | lower-level | — |
 | 4 | Under 8 characters disables Create | — | lower-level | — |

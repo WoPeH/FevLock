@@ -1,0 +1,75 @@
+# AutoQA
+
+Android end-to-end tests for FevLock: Appium (UiAutomator2) + WebdriverIO + Mocha, in
+TypeScript. Strategy and plan: [docs/testing](../docs/testing/).
+
+## Prerequisites
+
+- Node.js 22.23.4+, 24.22.1+ or 26.12.1+ (the WebdriverIO 10 requirement), and the repository's npm dependencies (`npm install` in the root).
+- Android SDK with `platform-tools` and `emulator`; `ANDROID_HOME` points to it.
+- The AVDs `fevlock-e2e` (API 37) and `fevlock-e2e-api28` (API 28, Android System WebView
+  105), set up as described in [the plan](../docs/testing/android-e2e-plan.md#phase-0--setup-and-spikes).
+- A debug x86_64 APK: `npm run tauri android build -- --debug --apk --target x86_64`.
+- The Appium driver, installed once into `autoqa/.appium/`:
+
+  ```
+  npm run autoqa:setup
+  ```
+
+## Running
+
+```
+npm run autoqa:emulator -- api37     # boots emulator-5560 headless (api28: emulator-5562; --window shows it)
+npm run autoqa                       # runs all tests on emulator-5560
+npm run autoqa:emulator -- stop api37
+```
+
+WebdriverIO starts and stops Appium itself. The first run on a WebView version downloads the
+matching Chromedriver into `autoqa/.appium/`.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `AUTOQA_DEVICE` | `emulator-5560` | adb serial of the target device |
+| `AUTOQA_APK` | debug universal APK in `src-tauri/gen/android/…/debug/` | APK under test; installed when the device has no install of this exact file |
+| `AUTOQA_APP_ID` | `io.github.wopeh.fevlock` | Application id of that APK |
+| `AUTOQA_SCREENSHOTS` | `failures` | `all` also keeps a screenshot of each passing test |
+| `AUTOQA_ALLOWED_SERIALS` | (empty) | Comma-separated serials of physical devices allowed as targets |
+| `AUTOQA_APPIUM_PORT` | `4723` | Port of the Appium server |
+
+Example: `AUTOQA_DEVICE=emulator-5562 npm run autoqa` runs the tests on API 28.
+
+## Data safety
+
+Every test wipes the app's data. AutoQA stops before the first test unless the target is an
+emulator whose AVD name starts with `fevlock-e2e`, or a physical device listed in
+`AUTOQA_ALLOWED_SERIALS`.
+
+## Evidence
+
+Each run writes to `autoqa/.artifacts/<date>_<time>/`: `wdio-appium.log`, JUnit XML in
+`junit/`, and for each failed test a folder with `screenshot.png`, `webview.html` (the DOM),
+`native.xml` (the native view tree) and `logcat.txt` (the device log since the test started).
+`autoqa/.artifacts/` is not committed.
+
+## Layout
+
+| Path | Content |
+|---|---|
+| `wdio.conf.ts` | WebdriverIO configuration: capabilities, Appium service, reporters, hooks |
+| `specs/` | Tests, one file per user story: `us-NN-<name>.e2e.ts`; test titles start with `US-NN ACn:`, so a search for `US-01 AC1` finds the test |
+| `support/config.ts` | Settings from the environment |
+| `support/adb.ts` | adb commands: shell, install, push into app storage, screenshots, logcat |
+| `support/device.ts` | Data-safety check and APK install, run once before the tests |
+| `support/app.ts` | App lifecycle: `startFresh()` wipes app data and starts the app |
+| `support/contexts.ts` | Switching between the WebView and the native context |
+| `support/selectors.ts` | `byTestId()`: elements by `data-testid` ([docs/ui-test-hooks.md](../docs/ui-test-hooks.md)) |
+| `support/evidence.ts` | Failure evidence |
+| `scripts/` | `emulator.ts` (start/stop AVDs), `setup.ts` (Appium driver install) |
+
+## Writing a test
+
+- Start each test with `await startFresh()` in `beforeEach`, then `await toWebview()`.
+- Find elements with `byTestId()`; switch to the native context (`inNative()`) only for system
+  UI such as the file picker.
+- Assert with `expect(...)` from WebdriverIO: it retries until the condition holds or
+  `waitforTimeout` (10 s) passes, so tests need no sleeps.

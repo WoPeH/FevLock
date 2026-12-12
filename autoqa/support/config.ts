@@ -1,0 +1,40 @@
+// Run settings, read once from the environment. Tests never read process.env directly.
+import { fileURLToPath } from 'node:url';
+import { dirname, join, resolve } from 'node:path';
+
+export const AUTOQA_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+export const REPO_DIR = resolve(AUTOQA_DIR, '..');
+
+const env = (name: string, fallback: string) => process.env[name]?.trim() || fallback;
+
+/** Emulator profiles started by `npm run autoqa:emulator`; the port fixes the adb serial. */
+export const EMULATORS = {
+  api37: { avd: 'fevlock-e2e', port: 5560 },
+  api28: { avd: 'fevlock-e2e-api28', port: 5562 },
+} as const;
+export type EmulatorName = keyof typeof EMULATORS;
+
+/** AVD names AutoQA may wipe app data on. */
+export const AVD_PREFIX = 'fevlock-e2e';
+
+export const config = {
+  /** adb serial of the target device. */
+  device: env('AUTOQA_DEVICE', `emulator-${EMULATORS.api37.port}`),
+  /** Physical devices allowed as targets (comma-separated serials); emulators are checked by AVD name. */
+  allowedSerials: env('AUTOQA_ALLOWED_SERIALS', '').split(',').map((s) => s.trim()).filter(Boolean),
+  apk: resolve(env('AUTOQA_APK', join(REPO_DIR, 'src-tauri/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk'))),
+  appId: env('AUTOQA_APP_ID', 'io.github.wopeh.fevlock'),
+  /** `all` keeps a screenshot of passing tests too; the default keeps evidence of failures only. */
+  screenshots: env('AUTOQA_SCREENSHOTS', 'failures') === 'all' ? 'all' : 'failures',
+  androidHome: env('ANDROID_HOME', env('ANDROID_SDK_ROOT', '')),
+  appiumHome: join(AUTOQA_DIR, '.appium'),
+  appiumPort: Number(env('AUTOQA_APPIUM_PORT', '4723')),
+  artifactsDir: join(AUTOQA_DIR, '.artifacts'),
+} as const;
+
+/** The run id is created by the launcher and inherited by the workers, so all write to one folder. */
+const pad = (n: number) => String(n).padStart(2, '0');
+const now = new Date();
+process.env.AUTOQA_RUN_ID ??= `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}_${pad(now.getHours())}-${pad(now.getMinutes())}-${pad(now.getSeconds())}`;
+export const RUN_ID = process.env.AUTOQA_RUN_ID;
+export const RUN_DIR = join(config.artifactsDir, RUN_ID);

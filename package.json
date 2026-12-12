@@ -2,7 +2,8 @@
   "name": "fevlock",
   "private": true,
   "workspaces": [
-    "ui"
+    "ui",
+    "autoqa"
   ],
   "scripts": {
     "dev": "tauri dev",
@@ -10,10 +11,13 @@
     "bundle": "tauri build",
     "tauri": "tauri",
     "test": "npm run test -w ui",
-    "check": "npm run check -w ui",
+    "check": "npm run check -w ui && npm run check -w autoqa",
     "android:dev": "tauri android dev",
     "android:apk": "tauri android build --apk --target aarch64",
-    "android:speed-test": "node scripts/android-speed-test.mjs"
+    "android:speed-test": "node scripts/android-speed-test.mjs",
+    "autoqa": "npm run test -w autoqa",
+    "autoqa:emulator": "npm run emulator -w autoqa --",
+    "autoqa:setup": "npm run setup -w autoqa"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.13.0"
