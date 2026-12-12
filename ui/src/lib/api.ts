@@ -166,7 +166,7 @@ export interface UnlockResult {
 
 export type RecoveryChoice = 'restore' | 'discard' | 'saveAsCopy';
 
-export type LockReason = 'manual' | 'idle' | 'external';
+export type LockReason = 'manual' | 'idle' | 'external' | 'background';
 
 export const VAULT_LOCKED_EVENT = 'vault-locked';
 export const CLOSE_BLOCKED_EVENT = 'close-blocked';

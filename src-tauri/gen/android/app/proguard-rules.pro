@@ -19,3 +19,8 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# FevLock's Kotlin plugin is found by name from Rust (src-tauri/src/android.rs), and its
+# argument classes are filled in by Jackson: keep both as they are.
+-keep class io.github.wopeh.fevlock.FevLockPlugin { *; }
+-keep class io.github.wopeh.fevlock.*Args { *; }

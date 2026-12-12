@@ -44,6 +44,8 @@ pub const CLIPBOARD_CLEARED_EVENT: &str = "clipboard-cleared";
 pub enum LockReason {
     Manual,
     Idle,
+    /// Android: 30 s in the background (US-03 AC 3).
+    Background,
     /// "Reload" could not read the changed file (US-17 AC 7).
     External,
 }

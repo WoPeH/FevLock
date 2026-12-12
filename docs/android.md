@@ -58,9 +58,32 @@ Release builds have **no INTERNET permission**; debug builds add it for the dev 
 Normal builds have neither (`FEVLOCK_KDF_BENCH` / `VITE_FEVLOCK_KDF_BENCH` at build time).
 Result and the chosen default: technical-decisions.md, "Spike S1 result".
 
+## Native side (`FevLockPlugin.kt`)
+
+A small Kotlin plugin in the Android project, called only from Rust
+(`src-tauri/src/android.rs`), never from the webview. Calls go through one worker
+thread, because a Kotlin call made from Android's main thread would never return.
+
+- **Copying (US-09, AC 5):** the clip is flagged `EXTRA_IS_SENSITIVE`, so Android 13+
+  shows dots in its preview. After 30 s, or on lock, FevLock clears it if it still holds
+  FevLock's copy. It knows its copy by a random marker on the clip, or by a clip that
+  appeared within 2 s of it: the emulator mirrors the clipboard to the computer and
+  writes it back as "host clipboard", and phone clipboard managers may do the same. It
+  never reads the text, which makes Android show "FevLock pasted from your clipboard".
+  In the background Android hides the clipboard from every app, so FevLock then clears
+  it without checking (US-09 table), by writing an empty clip over it.
+- **Background lock (US-03 AC 3):** `onPause` / `onResume` arrive as window events.
+  After 30 s in the background the timer locks the vault (saving first, like the idle
+  lock). If Android froze the app meanwhile, coming back locks it instead. Wall-clock
+  time, because the phone's monotonic clock stops while it sleeps.
+- **`FLAG_SECURE` (AC 9):** set in `MainActivity` for release builds. Debug builds
+  (`android:dev`, the emulator) leave it off, so issues can still be screenshotted.
+- **Remove animations (AC 16):** the WebView turns it into
+  `prefers-reduced-motion: reduce` by itself. It is read when the app starts, so a
+  change takes effect after FevLock is restarted.
+
 ## Not done yet
 
 - Opening an existing vault with the system file picker, **Save a copy…**, saving to
   picker files (AC 11, 12; spike S3). "Open existing vault" is hidden on Android.
-- Copying (AC 5, US-09; spike S2): needs a small Kotlin plugin. Copy shows an error.
-- `FLAG_SECURE` (AC 9), the 30 s background lock (AC 15), "Remove animations" (AC 16).
+- The one-time "stored only on this phone" banner (AC 13), with **Save a copy**.

@@ -20,6 +20,15 @@ pub trait Clipboard: Send {
     /// Writes a secret, kept out of clipboard history where the OS supports it (US-09 AC 7).
     fn write_secret(&mut self, value: &str) -> Result<(), String>;
     fn clear(&mut self) -> Result<(), String>;
+
+    /// Clears the clipboard **only if it still holds** `value` (US-09): anything copied
+    /// since is left alone. Android checks this natively (see `android.rs`).
+    fn clear_if_ours(&mut self, value: &str) -> Result<(), String> {
+        let still_ours = self
+            .read_text()
+            .is_some_and(|current| current.as_str() == value);
+        if still_ours { self.clear() } else { Ok(()) }
+    }
 }
 
 /// Remembers what FevLock copied, so it can be cleared later **only if the clipboard
@@ -64,11 +73,7 @@ impl ClipboardGuard {
         let Some((value, _)) = self.copied.take() else {
             return false;
         };
-        let still_ours = self
-            .board
-            .read_text()
-            .is_some_and(|current| current.as_str() == value.expose_secret());
-        if still_ours && let Err(e) = self.board.clear() {
+        if let Err(e) = self.board.clear_if_ours(value.expose_secret()) {
             eprintln!("could not clear the clipboard: {e}");
         }
         true
@@ -115,26 +120,6 @@ impl Clipboard for SystemClipboard {
         arboard::Clipboard::new()
             .and_then(|mut board| board.clear())
             .map_err(|e| e.to_string())
-    }
-}
-
-/// Android: not wired up yet. Copying needs a small Kotlin plugin (the sensitive-content
-/// flag and clearing in the background, spike S2); until then it reports an error.
-#[cfg(target_os = "android")]
-pub struct SystemClipboard;
-
-#[cfg(target_os = "android")]
-impl Clipboard for SystemClipboard {
-    fn read_text(&mut self) -> Option<Zeroizing<String>> {
-        None
-    }
-
-    fn write_secret(&mut self, _value: &str) -> Result<(), String> {
-        Err("not available on Android yet".into())
-    }
-
-    fn clear(&mut self) -> Result<(), String> {
-        Ok(())
     }
 }
 

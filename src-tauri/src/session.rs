@@ -6,7 +6,7 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use fevlock_core::recovery::{self, FoundRecovery, RecoveryCase};
 use fevlock_core::{
@@ -23,6 +23,8 @@ use crate::error::CommandError;
 
 /// Auto-lock after this long without input (US-03 AC 2).
 pub const IDLE_LOCK_AFTER: Duration = Duration::from_secs(5 * 60);
+/// Android: more than this in the background locks the vault (US-03 AC 3).
+pub const BACKGROUND_LOCK_AFTER: Duration = Duration::from_secs(30);
 /// The master password minimum (US-01 AC 4).
 pub const MIN_MASTER_PASSWORD_CHARS: usize = fevlock_core::strength::MIN_MASTER_PASSWORD_CHARS;
 /// "Undo" works while the toast is visible (5 s, US-08 AC 2) plus a second of grace
@@ -42,6 +44,9 @@ pub struct Session {
     idle_after: Duration,
     open: Option<OpenVault>,
     last_activity: Instant,
+    /// Android: when the app went to the background. Wall-clock time, because the
+    /// monotonic clock stops while the phone sleeps.
+    background_since: Option<SystemTime>,
     pending_recovery: Option<FoundRecovery>,
     clipboard: ClipboardGuard,
 }
@@ -320,6 +325,7 @@ impl Session {
             idle_after: IDLE_LOCK_AFTER,
             open: None,
             last_activity: Instant::now(),
+            background_since: None,
             pending_recovery: None,
             clipboard: ClipboardGuard::new(clipboard),
         }
@@ -794,6 +800,32 @@ impl Session {
     /// Any keyboard, mouse or touch input (US-03 AC 2).
     pub fn touch(&mut self, now: Instant) {
         self.last_activity = now;
+    }
+
+    /// Android `onPause` (US-03 AC 3).
+    #[cfg_attr(desktop, allow(dead_code))]
+    pub fn went_to_background(&mut self, now: SystemTime) {
+        self.background_since = Some(now);
+    }
+
+    /// Android `onResume`: back in front. Locks if it was in the background too long
+    /// (the timer may not have run: Android freezes apps in the background).
+    #[cfg_attr(desktop, allow(dead_code))]
+    pub fn came_to_foreground(&mut self, now: SystemTime) -> bool {
+        let locked = self.lock_if_long_in_background(now);
+        self.background_since = None;
+        locked
+    }
+
+    /// Run every second as well, so the vault locks while still in the background,
+    /// before Recents or a return shows it. Saves first, like the idle lock.
+    pub fn lock_if_long_in_background(&mut self, now: SystemTime) -> bool {
+        let Some(since) = self.background_since else {
+            return false;
+        };
+        // A clock set backwards counts as "long ago": locking is the safe side.
+        let away = now.duration_since(since).unwrap_or(BACKGROUND_LOCK_AFTER);
+        self.open.is_some() && away >= BACKGROUND_LOCK_AFTER && self.auto_lock()
     }
 
     pub fn idle_expired(&self, now: Instant) -> bool {
@@ -1644,6 +1676,48 @@ mod tests {
         assert!(s.is_open());
         assert!(s.request_lock(true).unwrap(), "Lock anyway");
         assert!(!s.is_open());
+    }
+
+    #[test]
+    fn locks_after_30_seconds_in_the_background() {
+        let dir = TempDir::new().unwrap();
+        let mut s = session(&dir);
+        create(&mut s, &dir, "V");
+        let t0 = SystemTime::now();
+
+        // Back within 30 s: still open.
+        s.went_to_background(t0);
+        assert!(!s.lock_if_long_in_background(t0 + Duration::from_secs(29)));
+        assert!(!s.came_to_foreground(t0 + Duration::from_secs(29)));
+        assert!(s.is_open());
+        // Being in front again stops the count.
+        assert!(!s.lock_if_long_in_background(t0 + Duration::from_secs(60)));
+
+        // 30 s away: the timer locks it while still in the background.
+        s.went_to_background(t0);
+        assert!(s.lock_if_long_in_background(t0 + BACKGROUND_LOCK_AFTER));
+        assert!(!s.is_open());
+        assert!(
+            !s.came_to_foreground(t0 + Duration::from_secs(40)),
+            "already locked"
+        );
+    }
+
+    #[test]
+    fn coming_back_after_a_frozen_background_locks() {
+        let dir = TempDir::new().unwrap();
+        let mut s = session(&dir);
+        create(&mut s, &dir, "V");
+        let t0 = SystemTime::now();
+        s.went_to_background(t0);
+        // No ticks ran meanwhile (Android froze the app); onResume decides.
+        assert!(s.came_to_foreground(t0 + Duration::from_secs(600)));
+        assert!(!s.is_open());
+
+        // A clock set backwards while away counts as long ago.
+        create(&mut s, &dir, "W");
+        s.went_to_background(t0);
+        assert!(s.came_to_foreground(t0 - Duration::from_secs(5)));
     }
 
     #[test]

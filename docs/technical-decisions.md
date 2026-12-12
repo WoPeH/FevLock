@@ -168,7 +168,7 @@ FevLock also cannot control copies made by sync tools, OS backups or file-histor
 FevLock/
 ├── crates/fevlock-core/   # vault format, crypto, saving, entries, groups, search, generator, strength (pure Rust)
 ├── src-tauri/             # Tauri app: commands, timers, clipboard, config, single instance
-│   └── android-plugin/    # Kotlin: SAF file access, clipboard, FLAG_SECURE
+│   └── gen/android/       # Android project; FevLockPlugin.kt: clipboard, SAF file access (FLAG_SECURE in MainActivity.kt)
 └── ui/                    # Svelte 5 frontend
 ```
 
@@ -246,6 +246,21 @@ Run these in the first week, before building on top of them. Each one is a short
 | ID | What to check | Affects |
 |----|---------------|---------|
 | **S1** ✓ | Argon2 unlock time with the default params on a **mid-range Android phone** (release build). Target: about 1 s. Also check whether the `argon2` crate really uses several threads for `p=4`. If it does not, `p > 1` only adds time, so use `p=1`. Choose the final defaults from the results | TD-01, US-02 |
-| **S2** | Android clipboard: can FevLock clear the clipboard while in the background (Android 10+)? Does `EXTRA_IS_SENSITIVE` hide the preview (Android 13+)? How reliable is the 30 s timer in the background? | US-09, US-03 |
+| **S2** ✓ | Android clipboard: can FevLock clear the clipboard while in the background (Android 10+)? Does `EXTRA_IS_SENSITIVE` hide the preview (Android 13+)? How reliable is the 30 s timer in the background? | US-09, US-03 |
 | **S3** | SAF save (TD-02 B) with local storage (Downloads), Google Drive and one more provider (for example Dropbox): truncate behaviour, read-back check, and whether the permission survives a reboot | TD-02, US-16, US-17 |
 | **S4** | Shortcut interception and turned-off webview defaults in WebView2 (Windows), WebKitGTK (Linux) and WKWebView (macOS) | TD-03, US-14 |
+
+**Spike S2 result (2026-12-12, Android 17 emulator and Samsung Galaxy S23 FE, release build):**
+
+- In the background Android 10+ refuses to let FevLock read **or clear** the clipboard,
+  but it may still write to it. So FevLock writes an empty (sensitive) clip over its copy,
+  then clears. This worked on both devices.
+- Clearing in the foreground must not read the text: Android 17 then shows "FevLock pasted
+  from your clipboard", even for FevLock's own copy. FevLock recognises its copy from the
+  clip's description instead: a random marker, or a clip made within 2 s of its copy. The
+  2 s rule is needed because the emulator mirrors the clipboard to the computer and writes it
+  back as a new "host clipboard" clip, and phone clipboard managers may do the same.
+- `EXTRA_IS_SENSITIVE` works: Gboard's clipboard panel shows the copy as dots.
+- The 30 s timer and the 30 s background lock both fired in the background. Coming back
+  after Android froze the app locks the vault as well (checked with the wall clock on
+  `onResume`).

@@ -1,5 +1,7 @@
 //! FevLock desktop app: the Tauri shell around `fevlock-core`.
 
+#[cfg(target_os = "android")]
+mod android;
 mod clipboard;
 mod commands;
 mod config;
@@ -9,7 +11,7 @@ mod session;
 mod window_state;
 
 use std::sync::Mutex;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use fevlock_core::KdfParams;
 use tauri::{AppHandle, Emitter, Manager, Runtime, WindowEvent};
@@ -34,6 +36,12 @@ pub fn run() {
         }));
     }
 
+    // The Kotlin side: clipboard (US-09) and more (US-16).
+    #[cfg(target_os = "android")]
+    {
+        builder = builder.plugin(android::init());
+    }
+
     builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
@@ -42,12 +50,14 @@ pub fn run() {
                 config_file: app.path().app_config_dir()?.join("config.json"),
                 app_data_dir: app.path().app_data_dir()?,
             };
-            let session = Session::new(
-                paths,
-                KdfParams::DEFAULT,
-                Box::new(clipboard::SystemClipboard),
-            )
-            .with_idle_after(idle_after());
+            #[cfg(not(target_os = "android"))]
+            let board: Box<dyn clipboard::Clipboard> = Box::new(clipboard::SystemClipboard);
+            #[cfg(target_os = "android")]
+            let board: Box<dyn clipboard::Clipboard> = Box::new(android::AndroidClipboard::new(
+                app.state::<android::Bridge<tauri::Wry>>().0.clone(),
+            ));
+            let session =
+                Session::new(paths, KdfParams::DEFAULT, board).with_idle_after(idle_after());
             let window = app
                 .get_webview_window("main")
                 .expect("the main window is defined in tauri.conf.json");
@@ -65,6 +75,26 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
+            // Android onPause / onResume: 30 s in the background locks (US-03 AC 3).
+            #[cfg(mobile)]
+            match event {
+                WindowEvent::Suspended => {
+                    window
+                        .state::<AppState>()
+                        .lock()
+                        .went_to_background(SystemTime::now());
+                }
+                WindowEvent::Resumed => {
+                    let locked = window
+                        .state::<AppState>()
+                        .lock()
+                        .came_to_foreground(SystemTime::now());
+                    if locked {
+                        commands::emit_locked(window.app_handle(), LockReason::Background);
+                    }
+                }
+                _ => {}
+            }
             if let WindowEvent::CloseRequested { api, .. } = event {
                 let Some(webview) = window.app_handle().get_webview_window(window.label()) else {
                     return;
@@ -154,12 +184,19 @@ fn spawn_timers<R: Runtime>(app: AppHandle<R>) {
             loop {
                 std::thread::sleep(Duration::from_secs(1));
                 let state = app.state::<AppState>();
-                let tick = state.lock().tick(Instant::now());
+                let (tick, background_lock) = {
+                    let mut session = state.lock();
+                    let tick = session.tick(Instant::now());
+                    (tick, session.lock_if_long_in_background(SystemTime::now()))
+                };
                 if tick.clipboard_released {
                     let _ = app.emit(commands::CLIPBOARD_CLEARED_EVENT, ());
                 }
                 if tick.locked {
                     commands::emit_locked(&app, LockReason::Idle);
+                }
+                if background_lock {
+                    commands::emit_locked(&app, LockReason::Background);
                 }
             }
         })
