@@ -1,0 +1,256 @@
+# Traceability matrix (Android)
+
+For each acceptance criterion: how it is covered on Android, by which suite, and the test
+once it exists. The rules behind it are in [test-strategy.md](test-strategy.md).
+
+**Status values**
+
+| Status | Meaning |
+|---|---|
+| `planned` | An Android E2E test will cover it; not written yet |
+| `automated` | An E2E test covers it (see the Test column) |
+| `lower-level` | Covered by Rust or Vitest tests; no E2E needed |
+| `manual` | Checked by hand (strategy §12) or by a performance trend |
+| `n/a` | Does not apply to Android (desktop-only: keyboard shortcuts, hover, window size…) |
+
+**Suites:** smoke, reg (regression), plat (`@android-platform`), save (`@save-problems`),
+gate (release gate), perf (phase 8). Tests are named after the criterion, for example
+`US-08 AC3: …`, so a search for `US-08 AC3` finds them.
+
+Last updated: 2026-12-12 (nothing automated yet).
+
+---
+
+## US-01 Create a vault
+
+| AC | What is checked on Android | Suite | Status | Test |
+|---|---|---|---|---|
+| 1 | First start shows Create and Open | smoke | planned | — |
+| 2 | Create (no location step) → empty list; file is in app storage `vaults/` | smoke | planned | — |
+| 3 | Mismatch disables Create | — | lower-level | — |
+| 4 | Under 8 characters disables Create | — | lower-level | — |
+| 5 | Strength meter updates from the real Rust scorer | reg | planned | — |
+| 6 | Weak shows a warning, Create stays enabled | reg | planned | — |
+| 7 | Overwrite question. On Android: a used name gets " (2)" instead | reg | planned | — |
+| 8 | After a restart, the vault is remembered | smoke | planned | — |
+
+## US-02 Unlock a vault
+
+| AC | What is checked on Android | Suite | Status | Test |
+|---|---|---|---|---|
+| 1 | Unlock screen shows the vault name; field focused | smoke | planned | — |
+| 2 | Right password opens the list | smoke | planned | — |
+| 3 | Wrong password: message, field cleared and focused, `shake` class | smoke | planned | — |
+| 4 | Missing file / lost permission → "Vault file not found" + actions; recovery button when a copy exists | plat, save | planned | — |
+| 5 | Broken header / KDF out of limits → "can't be opened" | reg | planned | — |
+| 6 | Newer version → its message | reg | planned | — |
+| 7 | Unknown KDF or cipher → its message | reg | planned | — |
+| 8 | Files from 4–7 unchanged (sha256 before and after) | reg | planned | — |
+| 9 | Open another vault with the picker → it becomes the remembered vault | plat | planned | — |
+| 10 | Progress shown during unlock | reg | planned | — |
+| 10 | About 1 s on a mid-range phone | — | manual | — |
+| 11 | Recovery copy: same / newer / both changed | save | planned | — |
+
+## US-03 Lock the vault
+
+| AC | What is checked on Android | Suite | Status | Test |
+|---|---|---|---|---|
+| 1 | Lock in the app bar → unlock screen | smoke | planned | — |
+| 2 | Idle lock (short time in the e2e APK) | plat | planned | — |
+| 3 | 20 s in the background: still open; 35 s: locked | plat | planned | — |
+| 4 | Unsaved form input is gone after a lock | plat | planned | — |
+| 5 | Clipboard cleared on lock | plat | planned | — |
+| 6 | FLAG_SECURE on the window (release APK) | gate | planned | — |
+| 6 | Recents card is blank | — | manual | — |
+| 7 | Timers work in the background (through AC 3 and US-09 AC 6) | plat | planned | — |
+| 8 | Unsaved changes follow US-17 AC 3–4 | save | planned | — |
+
+## US-04 Browse entries
+
+| AC | What is checked on Android | Suite | Status | Test |
+|---|---|---|---|---|
+| 1 | After unlock, All is active and every entry is counted | reg | planned | — |
+| 2 | A row shows avatar, title, username, domain, heart, relative time | reg | planned | — |
+| 3 | Sorted A–Z ignoring case | reg | planned | — |
+| 4 | Hover and click (desktop) | — | n/a | — |
+| 5 | Arrow keys and Enter (desktop) | — | n/a | — |
+| 6 | Empty state with Add entry | reg | planned | — |
+| 7 | 60 fps with 1,000 entries | perf | manual | — |
+
+## US-05 Add an entry
+
+| AC | What is checked on Android | Suite | Status | Test |
+|---|---|---|---|---|
+| 1 | FAB opens a full-screen sheet, Title focused | smoke | planned | — |
+| 2 | Save disabled with an empty title | — | lower-level | — |
+| 3 | Generate opens the generator | reg | planned | — |
+| 4 | Save → sorted place, details shown, file saved (oracle) | smoke | planned | — |
+| 5 | Cancel or system back asks when something was typed; closes when empty | reg | planned | — |
+| 6 | Created and modified times shown | reg | planned | — |
+
+## US-06 View entry details
+
+| AC | What is checked on Android | Suite | Status | Test |
+|---|---|---|---|---|
+| 1 | Tap → detail screen | smoke | planned | — |
+| 2 | All fields shown; empty ones hidden | reg | planned | — |
+| 3 | Same number of dots for short and long passwords | reg | planned | — |
+| 4 | Reveal shows the password; hidden again after back, another entry, lock | reg | planned | — |
+| 5 | A website URL opens a browser | plat | planned | — |
+| 6 | Copy, Edit and Delete are there | reg | planned | — |
+| 7 | × / Esc (desktop); system back is US-16 AC 3 | — | n/a | — |
+
+## US-07 Edit an entry
+
+| AC | What is checked on Android | Suite | Status | Test |
+|---|---|---|---|---|
+| 1 | Edit opens a filled form, without the password | reg | planned | — |
+| 2 | Password field starts as "Unchanged" | reg | planned | — |
+| 3 | Typing or Generate replaces the password | reg | planned | — |
+| 4 | Reveal in the Unchanged field makes it editable | reg | planned | — |
+| 5 | Untouched password: the old one still copies after saving | reg | planned | — |
+| 6 | Cleared password saves as none | reg | planned | — |
+| 7 | Save applies changes, modified time updated, file saved | reg | planned | — |
+| 8 | Save with no changes doesn't write the file (sha256 unchanged) | reg | planned | — |
+| 9 | Changed title moves the row to its sorted place | reg | planned | — |
+| 10 | Cancel asks when changed; closes when not | reg | planned | — |
+| 11 | Title required | — | lower-level | — |
+| 12 | Cross-fade without a size jump | — | manual | — |
+
+## US-08 Delete an entry
+
+| AC | What is checked on Android | Suite | Status | Test |
+|---|---|---|---|---|
+| 1 | Delete from details, swipe left and the long-press menu | reg, plat | planned | — |
+| 2 | Gone at once, file saved, Undo toast | reg | planned | — |
+| 3 | Undo brings back every field, group and time (oracle hash matches) | smoke | planned | — |
+| 4 | Undo at 4 s works, gone at 6 s; final after a lock | reg | planned | — |
+| 5 | Collapse animation | — | manual | — |
+
+## US-09 Copy username / password
+
+| AC | What is checked on Android | Suite | Status | Test |
+|---|---|---|---|---|
+| 1 | Large copy buttons copy the right values | reg | planned | — |
+| 2 | Ctrl+B / Ctrl+C (desktop) | — | n/a | — |
+| 3 | Copy toast with its time bar | reg | planned | — |
+| 4 | Copy icon turns into a checkmark | reg | planned | — |
+| 5 | Foreground: cleared at 30 s; later user copy kept. Background: cleared | plat | planned | — |
+| 6 | The 30 s timer works with the app in the background | plat | planned | — |
+| 7 | Sensitive flag (dots in the keyboard's clipboard preview) | — | manual | — |
+
+## US-10 Generate a password
+
+| AC | What is checked on Android | Suite | Status | Test |
+|---|---|---|---|---|
+| 1 | Generate opens a bottom sheet with a password | reg | planned | — |
+| 2 | Defaults: 20 characters, all four sets | reg | planned | — |
+| 3 | Slider 8–64; toggles; the last set can't be turned off | reg | planned | — |
+| 4 | Preview updates on every change and Regenerate | reg | planned | — |
+| 5 | Use password fills the field and closes | reg | planned | — |
+| 6 | One sample has every enabled set; randomness and every-set rules in Rust tests | reg | planned | — |
+| 7 | Reopening starts from the defaults | reg | planned | — |
+
+## US-11 Search entries
+
+| AC | What is checked on Android | Suite | Status | Test |
+|---|---|---|---|---|
+| 1 | Search field above the list (Ctrl+F is desktop) | reg | planned | — |
+| 2 | Filters while typing over title, username, URL, notes | reg | planned | — |
+| 3 | Searches every group | reg | planned | — |
+| 4 | Matches highlighted | reg | planned | — |
+| 5 | "No entries match" message | reg | planned | — |
+| 6 | × or system back clears and restores the view | reg | planned | — |
+| 7 | Under 50 ms with 1,000 entries | perf | manual | — |
+| 8 | The query is not in `config.json` or logcat | reg | planned | — |
+| 9 | ↓ to the first result (keyboard) | — | n/a | — |
+| 10 | Older results never replace newer ones | — | lower-level | — |
+
+## US-12 Groups
+
+| AC | What is checked on Android | Suite | Status | Test |
+|---|---|---|---|---|
+| 1 | A new vault has General | reg | planned | — |
+| 2 | Groups tab: counts, default first, others A–Z | reg | planned | — |
+| 3 | New group: saved, trimmed, duplicate (ignoring case) rejected | reg | planned | — |
+| 4 | Rename and delete through the long-press menu | reg | planned | — |
+| 5 | Deleting a group asks, then moves its entries to the default group | reg | planned | — |
+| 6 | The default group can't be deleted | reg | planned | — |
+| 7 | Opening a group lists only its entries | reg | planned | — |
+| 8 | The Group field moves an entry | reg | planned | — |
+| 9 | Drag a row onto a group (desktop) | — | n/a | — |
+
+## US-13 Favorites
+
+| AC | What is checked on Android | Suite | Status | Test |
+|---|---|---|---|---|
+| 1 | Heart toggles in the row and on the detail screen | reg | planned | — |
+| 2 | Pop animation | — | manual | — |
+| 3 | Favorites tab lists only favorites | reg | planned | — |
+| 4 | Saved at once; still a favorite after lock and unlock | reg | planned | — |
+| 5 | Removed favorite leaves the Favorites list | reg | planned | — |
+| 6 | Heart touch target at least 48 × 48 dp | plat | planned | — |
+
+## US-14 Look and layout (desktop)
+
+| AC | What is checked on Android | Suite | Status | Test |
+|---|---|---|---|---|
+| 1–3, 5, 6, 8 | Desktop window, keyboard and hover rules | — | n/a | — |
+| 4 | Text contrast (optional axe-core scan in the WebView) | perf | manual | — |
+| 7 | Shared spacing and colour tokens (code review) | — | n/a | — |
+
+## US-15 Animations and performance
+
+| AC | What is checked on Android | Suite | Status | Test |
+|---|---|---|---|---|
+| 1 | 60 fps | perf | manual | — |
+| 2 | Input never blocked by an animation | — | manual | — |
+| 3 | Feedback within 100 ms | — | manual | — |
+| 4 | Remove animations is followed (US-16 AC 16) | plat | planned | — |
+| 5 | Cold start within 2 s | gate, perf | manual | — |
+| 6 | UI responsive while the key is derived | — | manual | — |
+
+## US-16 Android layout
+
+| AC | What is checked on Android | Suite | Status | Test |
+|---|---|---|---|---|
+| 1 | List is home; search on top; bottom nav All / Favorites / Groups | smoke | planned | — |
+| 2 | Groups tab → tap a group → its entries | reg | planned | — |
+| 3 | Detail screen; system back returns at the same scroll position | smoke | planned | — |
+| 4 | FAB → full-screen add sheet | smoke | planned | — |
+| 5 | Swipe left deletes with Undo; swipe right copies the password | plat | planned | — |
+| 6 | Long-press menu: Copy username, Copy password, Edit, Delete | plat | planned | — |
+| 7 | 48 dp targets, content clear of system bars and cutouts, 360 dp | plat | planned | — |
+| 8 | Lock in the top app bar | smoke | planned | — |
+| 9 | FLAG_SECURE (release APK) | gate | planned | — |
+| 10 | A created vault is in app storage | reg | planned | — |
+| 11 | Picker open, remembered after an app restart, saves go to the picked file | plat | planned | — |
+| 11 | Permission survives a phone restart | — | manual | — |
+| 12 | Save a copy writes a readable copy with a new vault id (oracle) | plat | planned | — |
+| 13 | One-time "stored only on this phone" banner | smoke | planned | — |
+| 14 | Backup rules in the manifest | gate | planned | — |
+| 14 | Device-to-device transfer | — | manual | — |
+| 15 | Back on the list leaves the app without locking | plat | planned | — |
+| 16 | Remove animations → reduced motion after a restart | plat | planned | — |
+
+## US-17 Save problems
+
+| AC | What is checked on Android | Suite | Status | Test |
+|---|---|---|---|---|
+| 1 | Write error → Not saved banner with Retry and Save a copy as… (method from SP5) | save | planned | — |
+| 2 | Another change retries the save | save | planned | — |
+| 3 | Not saved + Lock → "Your changes aren't saved" dialog | save | planned | — |
+| 4 | Not saved + background lock → recovery copy → restore on unlock | save | planned | — |
+| 5 | Deleted picker file → "moved or deleted" banner and its actions | save | planned | — |
+| 6 | File changed outside → dialog; Cancel leaves the file byte-identical | save | planned | — |
+| 7 | Outside change, nothing unsaved, back to the foreground → Reload | save | planned | — |
+| 8 | Change check by header nonce | — | lower-level | — |
+| 9 | The file is always a complete vault (oracle after each save test) | save | planned | — |
+
+## Definition of Done (shared)
+
+| Rule | What is checked on Android | Suite | Status | Test |
+|---|---|---|---|---|
+| No secrets in logs or files | Canary passwords not in logcat or app files after a run | all | planned | — |
+| Every change saved at once | The oracle after add, edit, delete, undo, favorite and group changes | reg | planned | — |
+| Security boundary (TD-03) | The entry password is not in the page source before Reveal | reg | planned | — |

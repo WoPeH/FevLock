@@ -5,7 +5,8 @@ the ids are part of the app's contract and only change together with this docume
 Inputs also have real `<label>`s, errors use `role="alert"`, dialogs use `role="alertdialog"`,
 and the list is a `listbox` of `option`s, so role/label queries work too.
 
-Covered so far: US-01 to US-13 and US-17 (desktop).
+Covered so far: US-01 to US-13 and US-17 (desktop), and the phone layout (US-16).
+The Android E2E suite that uses these hooks is described in [testing/](testing/test-strategy.md).
 
 Each section ends with **Worth a UI test**: behaviour that the component tests only cover
 with a faked Rust side, so a real end-to-end test adds value.

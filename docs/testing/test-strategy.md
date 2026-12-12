@@ -1,0 +1,195 @@
+# FevLock — Test strategy
+
+| Document | Content |
+|---|---|
+| **test-strategy.md** (this file) | Test levels, tools, environments, test data and rules |
+| [android-e2e-plan.md](android-e2e-plan.md) | Android E2E work items, order and status |
+| [traceability.md](traceability.md) | Coverage of each acceptance criterion |
+
+The test automation code lives in [`autoqa/`](../../autoqa) (**AutoQA**), an npm workspace next
+to `ui/`.
+
+---
+
+## 1. Goals
+
+1. Every acceptance criterion that applies to Android is covered by an automated test, a
+   lower-level test or a documented manual check, as recorded in
+   [traceability.md](traceability.md).
+2. The Android E2E suite verifies the integration of the Svelte UI in the WebView, Tauri IPC,
+   the Rust core, the Kotlin plugin and the Android platform.
+3. Every failure leaves enough evidence to diagnose it without a re-run.
+4. A failed run indicates a defect, not test instability.
+
+## 2. Test levels
+
+| Level | Location | Covers | Command |
+|---|---|---|---|
+| Rust unit and property tests | `crates/fevlock-core`, `src-tauri` | Vault format, cryptography, save strategies, conflict detection, search, generator, group rules | `cargo test` |
+| Component tests | `ui/src/**/*.test.ts` (Vitest) | UI logic and states with the Rust side faked: validation, dialogs, keyboard handling | `npm test` |
+| **Android E2E** | `autoqa/` | The real app on an emulator: flows across UI, Rust, Kotlin and Android | `npm run autoqa` |
+| Release gate | `autoqa/` | Release APK checks that need no UI: permissions, backup rules, FLAG_SECURE | Before a release APK is distributed |
+| Manual checks | §12 | Perceived smoothness, real-device timing, Recents, keyboard clipboard previews | Per release APK |
+
+Each behaviour is tested at the lowest level that can detect its failure. E2E covers one main
+path per acceptance criterion, plus the cases that only exist on a device: the system file
+picker, the clipboard, the app lifecycle, system back and the file on disk.
+
+## 3. Scope
+
+**In scope:** the Android app (Android 9 / API 28 and newer), every acceptance criterion of
+US-01…US-17 that applies to Android, and the shared Definition of Done (no secrets in logs or
+files, every change saved at once).
+
+**Out of scope:**
+
+- Desktop E2E (TD-03 names `tauri-driver`); it can reuse AutoQA's structure later.
+- Automation on physical devices. The suite is device-agnostic (§5), so a physical device
+  can be added by its serial without test changes.
+- Cloud storage providers (spike S3 covered local storage only), iOS, load testing and
+  penetration testing.
+
+## 4. Tools
+
+| Tool | Role | Rationale |
+|---|---|---|
+| **Appium**, **UiAutomator2** driver | Device automation | FevLock is a hybrid app: screens are HTML in a WebView, while the file picker, system back, Recents and backgrounding are native. Appium drives both contexts (`NATIVE_APP`, `WEBVIEW_io.github.wopeh.fevlock`) |
+| **WebdriverIO** | Test client | Widely used Appium client with built-in waiting, retrying assertions and reporters |
+| **TypeScript** | Language | Same language and tooling as `ui/` |
+| **Mocha** | Test framework | WebdriverIO's default; `describe` / `it` / hooks, the same structure as the Vitest tests |
+| **adb** | Device setup and inspection | Install, file push, `run-as`, `screencap`, `logcat`, `dumpsys` |
+| **check_vault** (Rust example) | Test oracle | Reads a vault file independently of the app and reports its id, entry count and content hash |
+
+## 5. Environments
+
+### Devices
+
+| Device | Purpose |
+|---|---|
+| AVD `fevlock-e2e`: Android 17 (API 37), x86_64, Google APIs, 1080 × 2400 at 480 dpi (360 dp, the minimum width in US-16) | Full suite |
+| AVD `fevlock-e2e-api28`: Android 9 (API 28), x86_64 | Smoke suite on the minimum supported version |
+| Physical phone | Manual checklist (§12) |
+
+The target device is selected by `AUTOQA_DEVICE` (an adb serial). Tests contain no
+device-specific values.
+
+### Data safety
+
+Tests wipe app data before each test. Therefore:
+
+1. Tests run only on the dedicated AVDs, never on an emulator with personal data.
+2. The e2e APK installs under its own application id (`io.github.wopeh.fevlock.e2e`), so it
+   cannot reach the data of an installed release app (feasibility checked in plan task T1).
+3. AutoQA refuses to start on a device serial that is not in its allow-list.
+
+### Builds
+
+| APK | Build | Use |
+|---|---|---|
+| e2e APK | Debug build, UI bundled, test hooks enabled (plan task T1) | All UI tests. Debug builds enable WebView debugging, which Appium requires, and leave FLAG_SECURE off, so failure screenshots work |
+| Release APK | `npm run android:apk`, or its x86_64 equivalent for the emulator | Release gate only. Release builds disable WebView debugging, so these checks run from outside the WebView |
+
+### Test hooks in the app
+
+The e2e APK has a build-time idle-lock duration (plan task T2). The 5 s undo window, the 30 s
+clipboard clearing and the 30 s background lock keep their real values, since they are the
+requirements under test.
+
+## 6. Test data
+
+- **Generated vaults:** `make_test_vault <file> <count> <password> <seed>`
+  (`docs/ui-test-hooks.md`), with minimum KDF settings and a fixed seed. Standard sizes:
+  0 (empty state), about 20 (default) and 1,000 (search and scrolling).
+- **Vaults created through the UI** use the production Argon2 settings. Only US-01 tests
+  create vaults this way.
+- **Fixtures** (`autoqa/fixtures/`): a broken header, a newer format version, an unknown KDF,
+  and KDF settings outside the safe limits (US-02 AC 5–7).
+- **Canary secrets:** master and entry passwords use distinctive values (for example
+  `CANARY-master-7f3a`). After each run, logcat and the app's files are scanned for them; a
+  match fails the run.
+- **Seeding:** tests that do not cover vault creation or opening start with a vault and
+  `config.json` placed in app storage through `adb` and `run-as`.
+
+## 7. Test design rules
+
+1. **Independence.** `beforeEach` force-stops the app, wipes its data and seeds the required
+   state. Tests pass in any order and in isolation.
+2. **Setup through adb, behaviour through the UI.** Preconditions are created directly; the
+   behaviour under test is exercised the way a user would.
+3. **Two-sided assertions.** Check the visible result and the stored result (the oracle, or a
+   relaunch).
+4. **No fixed sleeps.** Wait for states: screen roots, `data-state` attributes, toasts.
+   Requirement timers are verified on both sides of the limit (for example, Undo at 4 s and
+   6 s).
+5. **`data-testid` selectors only.** The ids are a contract documented in
+   `docs/ui-test-hooks.md`. Missing ids are added to the app and that document together.
+6. **One behaviour per test**, structured Arrange / Act / Assert. Titles start with the
+   criterion: `US-08 AC3: Undo restores the entry with all its fields`.
+7. **Screen objects.** Each screen is a class that owns its selectors and actions.
+
+## 8. Suites
+
+Tags appear in test titles and are selected with `--mochaOpts.grep`.
+
+| Suite | Content | Time budget | Local | CI |
+|---|---|---|---|---|
+| `@smoke` | Main user path, both AVDs | < 10 min | Before commits that touch the app | Every push |
+| regression | All automated criteria | < 45 min | Before release APKs and large changes | Nightly, on demand |
+| `@android-platform` | Lifecycle, clipboard, gestures, system back, pickers, layout | in regression | as regression | as regression |
+| `@save-problems` | US-17 fault injection, recovery copies | in regression | as regression | as regression |
+| `@slow` | Tests waiting on real 30 s timers | — | in regression | excluded from push runs |
+| release gate | Release APK checks | < 5 min | Before distributing an APK | Release builds |
+
+## 9. Evidence and reporting
+
+- On failure, AutoQA stores a screenshot (`adb exec-out screencap -p`), the WebView page
+  source and the test's logcat lines in `autoqa/.artifacts/<run>/<test>/`.
+  `AUTOQA_SCREENSHOTS=all` keeps screenshots of passing tests as well.
+- Reporters: spec (console) and JUnit XML (CI).
+- `autoqa/.artifacts/` is not committed.
+
+## 10. Flaky tests
+
+1. No silent retries. Retries are allowed only for `@slow` tests and are visible in the
+   report.
+2. A test that fails intermittently twice within a week is tagged `@quarantine`, excluded
+   from the suites and documented with its observed failure.
+3. The root cause is fixed (typically a missing state wait); timeouts are not raised to
+   hide it.
+
+## 11. Release criteria
+
+- Smoke and regression pass on `fevlock-e2e`; smoke passes on `fevlock-e2e-api28`.
+- The release gate passes on the release APK.
+- No `@quarantine` test covers a Must criterion.
+- No Android-relevant criterion in [traceability.md](traceability.md) is still `planned`.
+- The manual checklist (§12) is completed on a physical phone.
+
+## 12. Manual checklist (physical phone, per release APK)
+
+1. Recents shows a blank card; screenshots are blocked (US-03 AC 6, US-16 AC 9).
+2. A copied password appears as dots in the keyboard's clipboard panel (US-09 AC 7, Android 13+).
+3. Unlocking takes about 1 s (US-02 AC 10).
+4. Scrolling a 1,000-entry vault and animations are smooth (US-04 AC 7, US-15).
+5. Cold start reaches the unlock screen within 2 s (US-15 AC 5).
+6. A picker-opened vault is remembered after a phone restart (US-16 AC 11).
+7. When changing phones: device-to-device transfer moves the vault (US-16 AC 14).
+
+## 13. Risks
+
+| Risk | Mitigation |
+|---|---|
+| Chromedriver does not match the emulator's WebView | Spike SP1; Appium downloads the matching Chromedriver |
+| System file picker differs across Android versions and vendors | Few picker tests; picker steps isolated in one `SystemPicker` screen object |
+| The API 28 image's WebView is too old for the app | Spike SP1; use a Google Play image with an updated WebView |
+| Timer-based tests are unstable on slow emulators | Margins on both sides of each limit, `@slow` tag, no silent retries |
+| Emulator behaviour differs from physical phones | Manual checklist |
+| Tests reach personal data | Data safety rules (§5) |
+| CI minutes on a private repository | Smoke on push, regression nightly, Linux runners |
+
+## 14. Terms
+
+- **Context:** the Appium target, `NATIVE_APP` (Android views) or `WEBVIEW_…` (the WebView's HTML).
+- **Oracle:** `check_vault`, the independent check of a vault file's content.
+- **Seeding:** placing a vault and `config.json` in app storage without the UI.
+- **Screen object:** a class that encapsulates one screen's selectors and actions.

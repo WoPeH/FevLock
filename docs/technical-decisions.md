@@ -220,7 +220,8 @@ Rules:
 
 ### Testing
 - `fevlock-core`: unit tests plus property tests (save/load round trip, tamper detection, wrong password, header limits, conflict detection).
-- UI: component tests (Vitest) and end-to-end tests through WebDriver (`tauri-driver`) on desktop. On Android, run manual tests and smoke tests on a real device.
+- UI: component tests (Vitest).
+- Android: end-to-end tests with Appium + WebdriverIO on an emulator (the AutoQA project in `autoqa/`), plus a short manual checklist on a real phone. Desktop end-to-end tests through WebDriver (`tauri-driver`) can follow later. See [testing/test-strategy.md](testing/test-strategy.md).
 
 ---
 
