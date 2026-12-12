@@ -247,8 +247,14 @@ Run these in the first week, before building on top of them. Each one is a short
 |----|---------------|---------|
 | **S1** ✓ | Argon2 unlock time with the default params on a **mid-range Android phone** (release build). Target: about 1 s. Also check whether the `argon2` crate really uses several threads for `p=4`. If it does not, `p > 1` only adds time, so use `p=1`. Choose the final defaults from the results | TD-01, US-02 |
 | **S2** ✓ | Android clipboard: can FevLock clear the clipboard while in the background (Android 10+)? Does `EXTRA_IS_SENSITIVE` hide the preview (Android 13+)? How reliable is the 30 s timer in the background? | US-09, US-03 |
-| **S3** | SAF save (TD-02 B) with local storage (Downloads), Google Drive and one more provider (for example Dropbox): truncate behaviour, read-back check, and whether the permission survives a reboot | TD-02, US-16, US-17 |
+| **S3** ✓ | SAF save (TD-02 B) with local storage (Downloads): truncate behaviour, read-back check, and whether the permission survives a reboot. Cloud providers (Google Drive and others) are not checked: the owner doesn't use them. The read-back check catches a provider that ignores truncate | TD-02, US-16, US-17 |
 | **S4** | Shortcut interception and turned-off webview defaults in WebView2 (Windows), WebKitGTK (Linux) and WKWebView (macOS) | TD-03, US-14 |
+
+**Spike S3 result (2026-12-12, Android 17 emulator and Samsung Galaxy S23 FE, release build):**
+a vault file in Downloads, opened with the system picker, saves with strategy B (recovery
+copy, "wt", read-back check) and keeps its permission after a phone restart. Deleting the
+file while the vault is open gives "moved or deleted", and **Save a copy as…** continues with
+a new picker file. Cloud providers were not checked (see the table).
 
 **Spike S2 result (2026-12-12, Android 17 emulator and Samsung Galaxy S23 FE, release build):**
 

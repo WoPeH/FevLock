@@ -83,13 +83,19 @@ thread, because a Kotlin call made from Android's main thread would never return
   the vault is written there encrypted as a copy (new vault id), then read back and
   compared. FevLock keeps working on the phone's vault; the copy is a backup. While a
   picker FevLock opened is on screen, the 30 s background lock waits.
+- **Picker files (AC 11, TD-02 B):** **Open existing vault** opens the system "open
+  file" picker, and FevLock keeps a lasting read/write permission, remembering the
+  `content://` URI and the file's name in the config. Each save: the change check, then
+  the recovery copy in app storage (the safety net), then the file written with
+  truncate, read back and compared. A failed write leaves the latest data in the recovery
+  copy, and the next unlock offers it. A file deleted in its provider, or a lost
+  permission, shows "moved or deleted" or a save error (US-17). **Save a copy as…** in the
+  save-error flows uses the "create file" picker and continues with that file.
+  Kotlin calls can't be waited for on the main thread, so the startup check and the
+  lock on resume run on other threads.
 - **Remove animations (AC 16):** the WebView turns it into
   `prefers-reduced-motion: reduce` by itself. It is read when the app starts, so a
   change takes effect after FevLock is restarted.
 
 ## Not done yet
 
-- Opening an existing vault with the system file picker and saving back to it (AC 11;
-  spike S3). "Open existing vault" is hidden on Android.
-- **Save a copy as…** in the save-error flows (US-17) continues with the copy, so it
-  needs saving to picker files too. Until then it uses the generic dialog.

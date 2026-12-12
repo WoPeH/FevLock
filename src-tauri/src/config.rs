@@ -29,9 +29,13 @@ pub struct Config {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RememberedVault {
+    /// A file path, or for an Android picker file its `content://` URI.
     pub path: PathBuf,
     pub vault_id: Uuid,
     pub display_name: String,
+    /// Android picker files: the file's name in its provider (the URI isn't readable).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file_name: Option<String>,
 }
 
 /// Inner size and outer position in physical pixels.
@@ -115,6 +119,7 @@ mod tests {
                 path: PathBuf::from(r"C:\Users\me\Documents\Personal.fevlock"),
                 vault_id: Uuid::new_v4(),
                 display_name: "Personal".into(),
+                file_name: None,
             }),
             window: Some(WindowGeometry {
                 width: 1200,

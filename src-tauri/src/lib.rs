@@ -6,6 +6,7 @@ mod clipboard;
 mod commands;
 mod config;
 mod error;
+mod location;
 mod session;
 #[cfg(desktop)]
 mod window_state;
@@ -56,8 +57,13 @@ pub fn run() {
             let board: Box<dyn clipboard::Clipboard> = Box::new(android::AndroidClipboard::new(
                 app.state::<android::Bridge<tauri::Wry>>().0.clone(),
             ));
-            let session =
-                Session::new(paths, KdfParams::DEFAULT, board).with_idle_after(idle_after());
+            let session = Session::new(paths, KdfParams::DEFAULT, board);
+            // Picker files (SAF) through the Kotlin plugin (US-16 AC 11).
+            #[cfg(target_os = "android")]
+            let session = session.with_picked_files(std::sync::Arc::new(
+                android::AndroidFiles::new(app.state::<android::Bridge<tauri::Wry>>().0.clone()),
+            ));
+            let session = session.with_idle_after(idle_after());
             let window = app
                 .get_webview_window("main")
                 .expect("the main window is defined in tauri.conf.json");
@@ -85,13 +91,18 @@ pub fn run() {
                         .went_to_background(SystemTime::now());
                 }
                 WindowEvent::Resumed => {
-                    let locked = window
-                        .state::<AppState>()
-                        .lock()
-                        .came_to_foreground(SystemTime::now());
-                    if locked {
-                        commands::emit_locked(window.app_handle(), LockReason::Background);
-                    }
+                    // Locking saves, and saving a picker file calls Kotlin, which can't
+                    // be waited for on the main thread: do it on another thread.
+                    let app = window.app_handle().clone();
+                    std::thread::spawn(move || {
+                        let locked = app
+                            .state::<AppState>()
+                            .lock()
+                            .came_to_foreground(SystemTime::now());
+                        if locked {
+                            commands::emit_locked(&app, LockReason::Background);
+                        }
+                    });
                 }
                 _ => {}
             }

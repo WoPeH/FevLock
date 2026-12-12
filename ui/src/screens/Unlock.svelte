@@ -8,7 +8,7 @@
   import Spinner from '../components/Spinner.svelte';
   import KdfBench from '../components/KdfBench.svelte';
   import { api, type UnlockResult } from '../lib/api';
-  import { isAndroid, kdfBenchEnabled } from '../lib/platform';
+  import { kdfBenchEnabled } from '../lib/platform';
   import { toasts } from '../lib/toasts.svelte';
 
   interface Props {
@@ -99,11 +99,9 @@
   </form>
 
   <footer>
-    {#if !isAndroid}
-      <Button variant="link" testid="unlock-open-other" disabled={busy} onclick={onopenother}>
-        Open another vault
-      </Button>
-    {/if}
+    <Button variant="link" testid="unlock-open-other" disabled={busy} onclick={onopenother}>
+      Open another vault
+    </Button>
     <Button variant="link" testid="unlock-create-new" disabled={busy} onclick={oncreatenew}>
       Create new vault
     </Button>

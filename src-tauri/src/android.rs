@@ -5,6 +5,7 @@
 //! sync `lock_vault` command, window events), so every call goes through one worker
 //! thread here. Clearing doesn't wait at all.
 
+use std::io;
 use std::sync::mpsc::{self, Sender};
 
 use serde::Serialize;
@@ -13,6 +14,8 @@ use tauri::{Manager, Runtime};
 use zeroize::Zeroizing;
 
 use crate::clipboard::Clipboard;
+use crate::error::CommandError;
+use crate::location::{Location, PickedFiles};
 
 /// The registered Kotlin plugin.
 pub struct Bridge<R: Runtime>(pub PluginHandle<R>);
@@ -118,6 +121,9 @@ impl Clipboard for AndroidClipboard {
 }
 
 // ----- Files (US-16 AC 11, 12; TD-02 B) ------------------------------------------------
+//
+// These calls wait for Kotlin, and the pickers wait for the user: never call them on
+// the main thread.
 
 #[derive(Serialize)]
 struct CreateDocumentArgs<'a> {
@@ -127,6 +133,12 @@ struct CreateDocumentArgs<'a> {
 #[derive(serde::Deserialize)]
 struct Picked {
     uri: Option<String>,
+    name: Option<String>,
+}
+
+#[derive(Serialize)]
+struct UriArgs<'a> {
+    uri: &'a str,
 }
 
 #[derive(Serialize)]
@@ -135,31 +147,134 @@ struct WriteDocumentArgs<'a> {
     data: String,
 }
 
-/// The system "create file" picker, then writes `bytes` there (with the read-back check).
-/// `Ok(false)`: cancelled. Blocks until the user is done, so never call it on the main
-/// thread. While the picker is up, FevLock doesn't count as in the background.
-pub fn save_new_document<R: Runtime>(
+#[derive(serde::Deserialize)]
+struct DocumentData {
+    data: String,
+}
+
+#[derive(serde::Deserialize)]
+struct DocumentName {
+    name: String,
+}
+
+/// Runs a system picker. While it is up, FevLock doesn't count as in the background.
+fn run_picker<R: Runtime, A: Serialize>(
+    app: &tauri::AppHandle<R>,
+    command: &str,
+    args: A,
+) -> Result<Option<Location>, CommandError> {
+    let plugin = app.state::<Bridge<R>>().0.clone();
+    let state = app.state::<crate::commands::AppState>();
+    state.lock().set_picker_open(true);
+    let picked = plugin.run_mobile_plugin::<Picked>(command, args);
+    state.lock().set_picker_open(false);
+    let picked = picked.map_err(|e| CommandError::internal(rejection(&e)))?;
+    Ok(picked.uri.map(|uri| Location::Picked {
+        uri,
+        name: picked.name.unwrap_or_else(|| "Vault.fevlock".to_owned()),
+    }))
+}
+
+/// "Open existing vault": the system "open file" picker. Kotlin takes a lasting
+/// read/write permission (US-16 AC 11). `Ok(None)`: cancelled.
+pub fn open_document<R: Runtime>(
+    app: &tauri::AppHandle<R>,
+) -> Result<Option<Location>, CommandError> {
+    run_picker(app, "openDocument", ())
+}
+
+/// The system "create file" picker. `Ok(None)`: cancelled.
+pub fn create_document<R: Runtime>(
     app: &tauri::AppHandle<R>,
     name: &str,
-    bytes: &[u8],
-) -> Result<bool, crate::error::CommandError> {
-    use crate::error::CommandError;
-    use base64::Engine;
+) -> Result<Option<Location>, CommandError> {
+    run_picker(app, "createDocument", CreateDocumentArgs { name })
+}
 
-    let plugin = app.state::<Bridge<R>>().0.clone();
-    let state = app.state::<crate::AppState>();
-    state.lock().set_picker_open(true);
-    let picked = plugin.run_mobile_plugin::<Picked>("createDocument", CreateDocumentArgs { name });
-    state.lock().set_picker_open(false);
-    let Some(uri) = picked.map_err(CommandError::internal)?.uri else {
-        return Ok(false);
+/// Writes bytes to a picker file ("Save a copy…", US-16 AC 12).
+pub fn write_document<R: Runtime>(
+    app: &tauri::AppHandle<R>,
+    location: &Location,
+    bytes: &[u8],
+) -> Result<(), CommandError> {
+    let Location::Picked { uri, .. } = location else {
+        return Err(CommandError::internal("not a picker file"));
     };
-    let data = base64::engine::general_purpose::STANDARD.encode(bytes);
-    plugin
-        .run_mobile_plugin::<serde_json::Value>(
-            "writeDocument",
-            WriteDocumentArgs { uri: &uri, data },
-        )
-        .map_err(|e| CommandError::save_copy_failed(e.to_string()))?;
-    Ok(true)
+    AndroidFiles::new(app.state::<Bridge<R>>().0.clone())
+        .write(uri, bytes)
+        .map_err(CommandError::save_copy_failed)
+}
+
+/// Kotlin's rejection message, without the plugin error wrapping.
+fn rejection(e: &tauri::plugin::mobile::PluginInvokeError) -> String {
+    match e {
+        tauri::plugin::mobile::PluginInvokeError::InvokeRejected(response) => {
+            response.message.clone().unwrap_or_else(|| e.to_string())
+        }
+        other => other.to_string(),
+    }
+}
+
+/// Picker files through `FevLockPlugin.kt` (TD-02 B).
+pub struct AndroidFiles<R: Runtime> {
+    plugin: PluginHandle<R>,
+}
+
+impl<R: Runtime> AndroidFiles<R> {
+    pub fn new(plugin: PluginHandle<R>) -> Self {
+        AndroidFiles { plugin }
+    }
+
+    /// Kotlin rejects with code "NotFound" or "PermissionLost" where it can tell.
+    fn io_error(e: tauri::plugin::mobile::PluginInvokeError) -> io::Error {
+        let kind = match &e {
+            tauri::plugin::mobile::PluginInvokeError::InvokeRejected(r) => {
+                match r.code.as_deref() {
+                    Some("NotFound") => io::ErrorKind::NotFound,
+                    Some("PermissionLost") => io::ErrorKind::PermissionDenied,
+                    _ => io::ErrorKind::Other,
+                }
+            }
+            _ => io::ErrorKind::Other,
+        };
+        io::Error::new(kind, rejection(&e))
+    }
+}
+
+impl<R: Runtime> PickedFiles for AndroidFiles<R> {
+    fn read(&self, uri: &str) -> io::Result<Vec<u8>> {
+        use base64::Engine;
+        let doc = self
+            .plugin
+            .run_mobile_plugin::<DocumentData>("readDocument", UriArgs { uri })
+            .map_err(Self::io_error)?;
+        base64::engine::general_purpose::STANDARD
+            .decode(doc.data)
+            .map_err(io::Error::other)
+    }
+
+    fn write(&self, uri: &str, bytes: &[u8]) -> io::Result<()> {
+        use base64::Engine;
+        let data = base64::engine::general_purpose::STANDARD.encode(bytes);
+        self.plugin
+            .run_mobile_plugin::<serde_json::Value>(
+                "writeDocument",
+                WriteDocumentArgs { uri, data },
+            )
+            .map(|_| ())
+            .map_err(Self::io_error)
+    }
+
+    fn name(&self, uri: &str) -> io::Result<String> {
+        self.plugin
+            .run_mobile_plugin::<DocumentName>("documentName", UriArgs { uri })
+            .map(|d| d.name)
+            .map_err(Self::io_error)
+    }
+
+    fn release(&self, uri: &str) {
+        let _ = self
+            .plugin
+            .run_mobile_plugin::<serde_json::Value>("releaseDocument", UriArgs { uri });
+    }
 }

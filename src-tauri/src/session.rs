@@ -20,6 +20,7 @@ use uuid::Uuid;
 use crate::clipboard::{Clipboard, ClipboardGuard};
 use crate::config::{Config, RememberedVault};
 use crate::error::CommandError;
+use crate::location::{Location, NoPickedFiles, SharedPickedFiles, VaultFile};
 
 /// Auto-lock after this long without input (US-03 AC 2).
 pub const IDLE_LOCK_AFTER: Duration = Duration::from_secs(5 * 60);
@@ -52,11 +53,16 @@ pub struct Session {
     picker_open: bool,
     pending_recovery: Option<FoundRecovery>,
     clipboard: ClipboardGuard,
+    /// Android picker files (SAF); on desktop a stub.
+    files: SharedPickedFiles,
 }
 
 struct OpenVault {
     vault: UnlockedVault,
-    path: PathBuf,
+    location: Location,
+    /// How to reach picker files, and where recovery copies go (TD-02 B).
+    files: SharedPickedFiles,
+    app_data_dir: PathBuf,
     /// Why the last save failed; `None` after a successful save (US-17).
     problem: Option<SaveProblem>,
     /// Deleted entries that can still be restored with "Undo" (US-08).
@@ -65,19 +71,33 @@ struct OpenVault {
 }
 
 impl OpenVault {
-    fn new(path: PathBuf, vault: UnlockedVault) -> Self {
+    fn new(
+        location: Location,
+        vault: UnlockedVault,
+        files: SharedPickedFiles,
+        app_data_dir: PathBuf,
+    ) -> Self {
         OpenVault {
             vault,
-            path,
+            location,
+            files,
+            app_data_dir,
             problem: None,
             deleted: Vec::new(),
         }
     }
 
+    /// The vault file, for reading and writing it (TD-02 A or B).
+    fn file(&self) -> VaultFile<'_> {
+        file_at(&self.location, &*self.files, &self.app_data_dir)
+    }
+
     /// A normal save with the change check (TD-02). A failure is kept as the
     /// problem shown in the banner; the data stays in memory (US-17 AC 1).
     fn save(&mut self) {
-        let result = store::save(&self.path, &mut self.vault);
+        let files = self.files.clone();
+        let file = file_at(&self.location, &*files, &self.app_data_dir);
+        let result = file.save(&mut self.vault);
         self.record(result);
     }
 
@@ -310,12 +330,33 @@ pub fn create_vault_file(
     Ok(vault)
 }
 
-/// Opens a vault file with the master password (Argon2).
+/// Opens a vault file with the master password (Argon2). Slow: call it without the
+/// session lock.
 pub fn open_vault_file(
-    path: &Path,
+    location: &Location,
+    files: &SharedPickedFiles,
     password: &SecretString,
 ) -> Result<UnlockedVault, CommandError> {
-    Ok(store::open_file(path, password)?)
+    use fevlock_core::{IoProblem, OpenFileError};
+    let bytes = file_at(location, &**files, Path::new(""))
+        .read()
+        .map_err(|e| match e.kind() {
+            std::io::ErrorKind::NotFound => OpenFileError::NotFound,
+            _ => OpenFileError::Io(IoProblem::from_io(&e)),
+        })?;
+    Ok(fevlock_core::open(&bytes, password).map_err(OpenFileError::from)?)
+}
+
+fn file_at<'a>(
+    location: &'a Location,
+    files: &'a dyn crate::location::PickedFiles,
+    app_data_dir: &'a Path,
+) -> VaultFile<'a> {
+    VaultFile {
+        location,
+        files,
+        app_data_dir,
+    }
 }
 
 // ----- Session --------------------------------------------------------------------
@@ -334,7 +375,15 @@ impl Session {
             picker_open: false,
             pending_recovery: None,
             clipboard: ClipboardGuard::new(clipboard),
+            files: std::sync::Arc::new(NoPickedFiles),
         }
+    }
+
+    /// Android: how to reach picker files.
+    #[cfg_attr(desktop, allow(dead_code))]
+    pub fn with_picked_files(mut self, files: SharedPickedFiles) -> Self {
+        self.files = files;
+        self
     }
 
     pub fn with_idle_after(mut self, idle_after: Duration) -> Self {
@@ -356,19 +405,22 @@ impl Session {
         self.open.is_some()
     }
 
+    /// For a picker file this asks Android whether it's still there: not on the main
+    /// thread.
     pub fn startup_state(&self) -> StartupState {
         let Some(remembered) = &self.config.vault else {
             return StartupState::Welcome;
         };
-        if remembered.path.is_file() {
+        let location = Location::from_stored(&remembered.path, remembered.file_name.as_deref());
+        if file_at(&location, &*self.files, &self.paths.app_data_dir).exists() {
             StartupState::Unlock {
                 display_name: remembered.display_name.clone(),
-                file_name: file_name(&remembered.path),
+                file_name: location.file_name(),
             }
         } else {
             StartupState::VaultMissing {
                 display_name: remembered.display_name.clone(),
-                path: remembered.path.display().to_string(),
+                path: location.describe(),
                 has_recovery: recovery::recovery_path(
                     &self.paths.app_data_dir,
                     remembered.vault_id,
@@ -378,28 +430,44 @@ impl Session {
         }
     }
 
-    /// The remembered vault's path, for unlocking.
-    pub fn unlock_target(&self) -> Result<PathBuf, CommandError> {
+    /// The remembered vault, for unlocking, and how to read picker files.
+    pub fn unlock_target(&self) -> Result<(Location, SharedPickedFiles), CommandError> {
         self.config
             .vault
             .as_ref()
-            .map(|v| v.path.clone())
+            .map(|v| {
+                (
+                    Location::from_stored(&v.path, v.file_name.as_deref()),
+                    self.files.clone(),
+                )
+            })
             .ok_or_else(CommandError::vault_not_found)
+    }
+
+    fn open_vault(&self, location: Location, vault: UnlockedVault) -> OpenVault {
+        OpenVault::new(
+            location,
+            vault,
+            self.files.clone(),
+            self.paths.app_data_dir.clone(),
+        )
     }
 
     /// Installs a vault that was just created and remembers it (US-01 AC 8).
     pub fn install_created(&mut self, path: PathBuf, vault: UnlockedVault) -> VaultOverview {
-        self.remember(&path, &vault);
-        self.open = Some(OpenVault::new(path, vault));
+        let location = Location::File(path);
+        self.remember(&location, &vault);
+        self.open = Some(self.open_vault(location, vault));
         self.pending_recovery = None;
         self.last_activity = Instant::now();
         self.overview().expect("vault was just installed")
     }
 
     /// Installs an unlocked vault and looks for a recovery copy (US-02 AC 11).
-    pub fn install_unlocked(&mut self, path: PathBuf, vault: UnlockedVault) -> UnlockResult {
-        self.remember(&path, &vault);
-        self.pending_recovery = store::read_header(&path)
+    pub fn install_unlocked(&mut self, location: Location, vault: UnlockedVault) -> UnlockResult {
+        self.remember(&location, &vault);
+        self.pending_recovery = file_at(&location, &*self.files, &self.paths.app_data_dir)
+            .read_header()
             .ok()
             .flatten()
             .and_then(Result::ok)
@@ -420,7 +488,7 @@ impl Session {
                 .format(&Rfc3339)
                 .unwrap_or_default(),
         });
-        self.open = Some(OpenVault::new(path, vault));
+        self.open = Some(self.open_vault(location, vault));
         self.last_activity = Instant::now();
         UnlockResult {
             overview: self.overview().expect("vault was just installed"),
@@ -432,7 +500,7 @@ impl Session {
     pub fn resolve_recovery(
         &mut self,
         choice: RecoveryChoice,
-        copy_path: Option<PathBuf>,
+        copy_path: Option<Location>,
     ) -> Result<VaultOverview, CommandError> {
         let open = self.open.as_mut().ok_or_else(CommandError::no_vault_open)?;
         let found = self
@@ -440,6 +508,7 @@ impl Session {
             .take()
             .ok_or_else(CommandError::no_recovery)?;
         let original_id = open.vault.vault_id();
+        let was_picked = open.location.is_picked();
         match choice {
             RecoveryChoice::Discard => {}
             RecoveryChoice::Restore => {
@@ -451,39 +520,43 @@ impl Session {
             RecoveryChoice::SaveAsCopy => {
                 let copy = copy_path.ok_or_else(|| CommandError::internal("no copy path"))?;
                 open.vault.restore(found.version);
-                store::save_copy_as(&copy, &mut open.vault)?;
-                open.path = copy;
+                let files = open.files.clone();
+                file_at(&copy, &*files, &open.app_data_dir).save_copy_as(&mut open.vault)?;
+                open.location = copy;
             }
         }
-        recovery::delete_recovery(&self.paths.app_data_dir, original_id)?;
-        let (path, vault) = {
+        // A picker file keeps its recovery copy: it is the safety net for its saves.
+        if !was_picked || matches!(choice, RecoveryChoice::SaveAsCopy) {
+            recovery::delete_recovery(&self.paths.app_data_dir, original_id)?;
+        }
+        let (location, vault) = {
             let open = self.open.as_ref().expect("checked above");
-            (open.path.clone(), open.vault.vault_id())
+            (open.location.clone(), open.vault.vault_id())
         };
-        self.remember_parts(&path, vault, self.open_name());
+        self.remember_parts(&location, vault, self.open_name());
         self.overview()
     }
 
     /// Remembers another vault file after checking its header (US-02 AC 9).
     /// An invalid file returns its error and leaves the config unchanged.
-    pub fn remember_existing(&mut self, path: PathBuf) -> Result<StartupState, CommandError> {
-        let header = match store::read_header(&path).map_err(CommandError::internal)? {
+    pub fn remember_existing(&mut self, location: Location) -> Result<StartupState, CommandError> {
+        let header = match file_at(&location, &*self.files, &self.paths.app_data_dir)
+            .read_header()
+            .map_err(CommandError::internal)?
+        {
             None => return Err(CommandError::vault_not_found()),
             Some(header) => header?,
         };
         self.lock();
         // The real name is inside the encrypted payload; use the file name until unlock.
-        let display_name = path
-            .file_stem()
-            .map(|s| s.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        self.remember_parts(&path, header.vault_id, display_name);
+        let display_name = location.stem();
+        self.remember_parts(&location, header.vault_id, display_name);
         Ok(self.startup_state())
     }
 
     /// "Save recovery copy as…" when the vault file is missing (US-02 AC 4, TD-02).
     /// The copy is encrypted as it is and becomes the remembered vault.
-    pub fn save_recovery_copy_as(&mut self, dest: PathBuf) -> Result<StartupState, CommandError> {
+    pub fn save_recovery_copy_as(&mut self, dest: Location) -> Result<StartupState, CommandError> {
         let remembered = self
             .config
             .vault
@@ -494,7 +567,7 @@ impl Session {
             return Err(CommandError::no_recovery());
         }
         let bytes = fs::read(&source)?;
-        store::write_atomic(&dest, &bytes, false)?;
+        file_at(&dest, &*self.files, &self.paths.app_data_dir).write_bytes(&bytes)?;
         self.remember_parts(&dest, remembered.vault_id, remembered.display_name);
         Ok(self.startup_state())
     }
@@ -503,7 +576,7 @@ impl Session {
         let open = self.open.as_ref().ok_or_else(CommandError::no_vault_open)?;
         Ok(VaultOverview {
             name: open.vault.name().to_owned(),
-            file_name: file_name(&open.path),
+            file_name: open.location.file_name(),
             entry_count: open.vault.entry_count(),
             favorite_count: open.vault.favorite_count(),
             groups: open.vault.groups(),
@@ -541,7 +614,7 @@ impl Session {
     pub fn backup_copy(&mut self) -> Result<(Vec<u8>, String), CommandError> {
         let open = self.open.as_mut().ok_or_else(CommandError::no_vault_open)?;
         let bytes = open.vault.prepare_copy().bytes;
-        Ok((bytes, file_name(&open.path)))
+        Ok((bytes, open.location.file_name()))
     }
 
     /// Drops the vault: the key and all decrypted data are wiped (US-03 AC 4), pending
@@ -771,24 +844,26 @@ impl Session {
     /// without the change check.
     pub fn force_save(&mut self) -> Result<VaultOverview, CommandError> {
         let open = self.open.as_mut().ok_or_else(CommandError::no_vault_open)?;
-        let result = store::save_new(&open.path, &mut open.vault);
+        let files = open.files.clone();
+        let result = file_at(&open.location, &*files, &open.app_data_dir).save_new(&mut open.vault);
         open.record(result);
         self.overview()
     }
 
     /// "Save a copy as…" / "Save my version as a copy" (AC 1, AC 6): the copy gets a
     /// new vault id, and the app continues with it as the remembered vault.
-    pub fn save_copy_as(&mut self, dest: PathBuf) -> Result<VaultOverview, CommandError> {
+    pub fn save_copy_as(&mut self, dest: Location) -> Result<VaultOverview, CommandError> {
         let open = self.open.as_mut().ok_or_else(CommandError::no_vault_open)?;
-        store::save_copy_as(&dest, &mut open.vault)?;
-        open.path = dest;
+        let files = open.files.clone();
+        file_at(&dest, &*files, &open.app_data_dir).save_copy_as(&mut open.vault)?;
+        open.location = dest;
         open.problem = None;
-        let (path, id, name) = (
-            open.path.clone(),
+        let (location, id, name) = (
+            open.location.clone(),
             open.vault.vault_id(),
             open.vault.name().to_owned(),
         );
-        self.remember_parts(&path, id, name);
+        self.remember_parts(&location, id, name);
         self.overview()
     }
 
@@ -801,7 +876,7 @@ impl Session {
         if open.vault.is_dirty() {
             return false;
         }
-        match store::read_header(&open.path) {
+        match open.file().read_header() {
             Ok(Some(Ok(header))) => header.nonce != *open.vault.last_nonce(),
             // Replaced by something that is not a vault: "Reload" will lock.
             Ok(Some(Err(_))) => true,
@@ -814,7 +889,9 @@ impl Session {
     /// fails, the vault locks and `None` is returned.
     pub fn reload(&mut self) -> Result<Option<VaultOverview>, CommandError> {
         let open = self.open.as_mut().ok_or_else(CommandError::no_vault_open)?;
-        let version = fs::read(&open.path)
+        let version = open
+            .file()
+            .read()
             .ok()
             .and_then(|bytes| fevlock_core::open_with_key(&bytes, &open.vault).ok());
         match version {
@@ -895,15 +972,24 @@ impl Session {
             .unwrap_or_default()
     }
 
-    fn remember(&mut self, path: &Path, vault: &UnlockedVault) {
-        self.remember_parts(path, vault.vault_id(), vault.name().to_owned());
+    fn remember(&mut self, location: &Location, vault: &UnlockedVault) {
+        self.remember_parts(location, vault.vault_id(), vault.name().to_owned());
     }
 
-    fn remember_parts(&mut self, path: &Path, vault_id: uuid::Uuid, display_name: String) {
+    fn remember_parts(&mut self, location: &Location, vault_id: uuid::Uuid, display_name: String) {
+        let (path, file_name) = location.to_stored();
+        // A picker file FevLock no longer uses gets its lasting permission back.
+        if let Some(old) = self.config.vault.as_ref()
+            && old.path != path
+            && let Location::Picked { uri, .. } = Location::from_stored(&old.path, None)
+        {
+            self.files.release(&uri);
+        }
         self.config.vault = Some(RememberedVault {
-            path: path.to_path_buf(),
+            path,
             vault_id,
             display_name,
+            file_name,
         });
         self.save_config();
     }
@@ -975,7 +1061,7 @@ mod tests {
 
     /// Another program (or device) saves a new version of the vault file.
     fn change_outside(path: &Path, title: &str) {
-        let mut other = open_vault_file(path, &pw(MASTER)).unwrap();
+        let mut other = open_at(path, &pw(MASTER)).unwrap();
         other
             .add_entry(NewEntry {
                 title: title.into(),
@@ -998,10 +1084,23 @@ mod tests {
         path
     }
 
+    fn file(path: &Path) -> Location {
+        Location::File(path.to_path_buf())
+    }
+
+    fn open_at(path: &Path, password: &SecretString) -> Result<UnlockedVault, CommandError> {
+        open_vault_file(
+            &file(path),
+            &(std::sync::Arc::new(NoPickedFiles) as SharedPickedFiles),
+            password,
+        )
+    }
+
     fn unlock(s: &mut Session) -> Result<UnlockResult, CommandError> {
         let path = s.unlock_target()?;
-        let vault = open_vault_file(&path, &pw(MASTER))?;
-        Ok(s.install_unlocked(path, vault))
+        let (location, files) = path;
+        let vault = open_vault_file(&location, &files, &pw(MASTER))?;
+        Ok(s.install_unlocked(location, vault))
     }
 
     #[test]
@@ -1087,7 +1186,7 @@ mod tests {
         assert_eq!(s.overview().unwrap_err().code, ErrorCode::NoVaultOpen);
 
         let path = s.unlock_target().unwrap();
-        let wrong = open_vault_file(&path, &pw("not the password"));
+        let wrong = open_vault_file(&path.0, &path.1, &pw("not the password"));
         assert_eq!(wrong.unwrap_err().code, ErrorCode::WrongPassword);
 
         let result = unlock(&mut s).unwrap();
@@ -1117,11 +1216,11 @@ mod tests {
         let junk = dir.path().join("junk.fevlock");
         fs::write(&junk, b"not a vault").unwrap();
         assert_eq!(
-            s.remember_existing(junk).unwrap_err().code,
+            s.remember_existing(file(&junk)).unwrap_err().code,
             ErrorCode::NotAVault
         );
         assert_eq!(
-            s.remember_existing(dir.path().join("nope.fevlock"))
+            s.remember_existing(file(&dir.path().join("nope.fevlock")))
                 .unwrap_err()
                 .code,
             ErrorCode::VaultNotFound
@@ -1130,7 +1229,7 @@ mod tests {
 
         // Picking the moved file makes it the remembered vault (US-02 AC 9).
         let state = s
-            .remember_existing(dir.path().join("moved.fevlock"))
+            .remember_existing(file(&dir.path().join("moved.fevlock")))
             .unwrap();
         assert_eq!(
             state,
@@ -1226,7 +1325,7 @@ mod tests {
         unlock(&mut s).unwrap();
         let copy = dir.path().join("copy.fevlock");
         let overview = s
-            .resolve_recovery(RecoveryChoice::SaveAsCopy, Some(copy.clone()))
+            .resolve_recovery(RecoveryChoice::SaveAsCopy, Some(file(&copy)))
             .unwrap();
         assert_eq!(overview.file_name, "copy.fevlock");
         assert_eq!(overview.entry_count, 1);
@@ -1249,7 +1348,7 @@ mod tests {
             }
         ));
         let dest = dir.path().join("rescued.fevlock");
-        let state = s.save_recovery_copy_as(dest).unwrap();
+        let state = s.save_recovery_copy_as(file(&dest)).unwrap();
         assert!(matches!(state, StartupState::Unlock { .. }));
         let result = unlock(&mut s).unwrap();
         assert_eq!(result.overview.entry_count, 1);
@@ -1666,7 +1765,7 @@ mod tests {
         s.add_entry(input("Mine", set("x"))).unwrap();
 
         let copy = dir.path().join("mine.fevlock");
-        let overview = s.save_copy_as(copy.clone()).unwrap();
+        let overview = s.save_copy_as(file(&copy)).unwrap();
         assert_eq!(overview.file_name, "mine.fevlock");
         assert_eq!(overview.save_state, SaveState::Saved);
         assert_eq!(s.config.vault.as_ref().unwrap().path, copy);
@@ -1675,7 +1774,7 @@ mod tests {
         s.add_entry(input("Later", set("y"))).unwrap();
         assert_eq!(reopen(&mut s).overview.entry_count, 2);
         // The original keeps the other device's version.
-        let other = open_vault_file(&path, &pw(MASTER)).unwrap();
+        let other = open_at(&path, &pw(MASTER)).unwrap();
         assert_eq!(other.entry_count(), 1);
         assert_ne!(other.vault_id(), s.config.vault.as_ref().unwrap().vault_id);
     }
@@ -1723,6 +1822,175 @@ mod tests {
         assert!(!s.is_open());
     }
 
+    // ----- Android picker files (TD-02 B, US-16 AC 11) ---------------------------------
+
+    const URI: &str = "content://com.android.providers.downloads.documents/document/42";
+
+    fn picked() -> Location {
+        Location::Picked {
+            uri: URI.into(),
+            name: "Drive vault.fevlock".into(),
+        }
+    }
+
+    /// A session whose remembered vault is a picker file holding a real vault.
+    fn picked_session(
+        dir: &TempDir,
+    ) -> (Session, std::sync::Arc<crate::location::FakePickedFiles>) {
+        let files = std::sync::Arc::new(crate::location::FakePickedFiles::default());
+        let mut s = session(dir).with_picked_files(files.clone());
+        let path = create(&mut s, dir, "Drive");
+        files.put(URI, fs::read(&path).unwrap());
+        fs::remove_file(&path).unwrap();
+        s.lock();
+        s.remember_existing(picked()).unwrap();
+        (s, files)
+    }
+
+    fn nonce_of(bytes: &[u8]) -> [u8; 24] {
+        fevlock_core::Header::decode(&bytes[..fevlock_core::header::HEADER_LEN])
+            .unwrap()
+            .nonce
+    }
+
+    fn recovery_bytes(s: &Session) -> Option<Vec<u8>> {
+        let id = s.config.vault.as_ref().unwrap().vault_id;
+        fs::read(recovery::recovery_path(&s.paths.app_data_dir, id)).ok()
+    }
+
+    #[test]
+    fn a_picker_file_is_remembered_and_unlocks() {
+        let dir = TempDir::new().unwrap();
+        let (mut s, _files) = picked_session(&dir);
+        let remembered = s.config.vault.clone().unwrap();
+        assert_eq!(remembered.path, PathBuf::from(URI));
+        assert_eq!(remembered.file_name.as_deref(), Some("Drive vault.fevlock"));
+        assert_eq!(
+            s.startup_state(),
+            StartupState::Unlock {
+                display_name: "Drive vault".into(),
+                file_name: "Drive vault.fevlock".into(),
+            }
+        );
+        let result = unlock(&mut s).unwrap();
+        assert_eq!(result.overview.name, "Drive");
+        assert_eq!(result.overview.file_name, "Drive vault.fevlock");
+        assert!(result.recovery.is_none());
+    }
+
+    #[test]
+    fn saving_a_picker_file_writes_the_safety_net_first() {
+        let dir = TempDir::new().unwrap();
+        let (mut s, files) = picked_session(&dir);
+        unlock(&mut s).unwrap();
+        let before = nonce_of(&files.get(URI).unwrap());
+
+        let result = s.add_entry(input("GitHub", set("x"))).unwrap();
+        assert_eq!(result.overview.save_state, SaveState::Saved);
+        let after = files.get(URI).unwrap();
+        assert_ne!(nonce_of(&after), before, "written to the picker file");
+        // The recovery copy is the same version: nothing to offer at the next unlock.
+        assert_eq!(recovery_bytes(&s).unwrap(), after);
+        s.lock();
+        assert!(unlock(&mut s).unwrap().recovery.is_none());
+        // The data is really in the picker file.
+        assert_eq!(s.list_entries(View::All).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn a_failed_picker_write_keeps_the_changes_in_the_recovery_copy() {
+        let dir = TempDir::new().unwrap();
+        let (mut s, files) = picked_session(&dir);
+        unlock(&mut s).unwrap();
+        let on_disk = files.get(URI).unwrap();
+        *files.fail_writes.lock().unwrap() = Some(std::io::ErrorKind::PermissionDenied);
+
+        let result = s.add_entry(input("GitHub", set("x"))).unwrap();
+        assert_eq!(result.overview.save_state, SaveState::NotSaved);
+        assert_eq!(
+            result.overview.save_problem.unwrap().kind,
+            SaveProblemKind::Io
+        );
+        assert_eq!(
+            files.get(URI).unwrap(),
+            on_disk,
+            "the picker file is unchanged"
+        );
+
+        // Lock anyway: the next unlock offers the newer recovery copy (TD-02 table).
+        s.request_lock(true).unwrap();
+        *files.fail_writes.lock().unwrap() = None;
+        let offer = unlock(&mut s).unwrap().recovery.expect("a recovery offer");
+        assert_eq!(offer.kind, RecoveryKind::Newer);
+        s.resolve_recovery(RecoveryChoice::Restore, None).unwrap();
+        assert_eq!(s.list_entries(View::All).unwrap().len(), 1);
+        assert_ne!(
+            files.get(URI).unwrap(),
+            on_disk,
+            "restored into the picker file"
+        );
+        // A picker file keeps its recovery copy as the safety net.
+        assert!(recovery_bytes(&s).is_some());
+    }
+
+    #[test]
+    fn a_picker_file_that_is_gone_or_changed_is_not_overwritten() {
+        let dir = TempDir::new().unwrap();
+        let (mut s, files) = picked_session(&dir);
+        unlock(&mut s).unwrap();
+
+        // Changed elsewhere (another device saved it): a conflict, nothing written.
+        let mut other = open_vault_file(
+            &picked(),
+            &(files.clone() as SharedPickedFiles),
+            &pw(MASTER),
+        )
+        .unwrap();
+        other
+            .add_entry(NewEntry {
+                title: "Theirs".into(),
+                ..NewEntry::default()
+            })
+            .unwrap();
+        let theirs = other.prepare_save().bytes;
+        files.put(URI, theirs.clone());
+        assert!(s.external_change());
+        let result = s.add_entry(input("Mine", set("x"))).unwrap();
+        assert_eq!(
+            result.overview.save_problem.unwrap().kind,
+            SaveProblemKind::Conflict
+        );
+        assert_eq!(files.get(URI).unwrap(), theirs);
+
+        // Gone (deleted in its provider): "moved or deleted", nothing created.
+        files.remove(URI);
+        let overview = s.retry_save().unwrap();
+        assert_eq!(
+            overview.save_problem.unwrap().kind,
+            SaveProblemKind::Missing
+        );
+        assert!(files.get(URI).is_none());
+        // "Save it here again" writes it back.
+        let overview = s.force_save().unwrap();
+        assert!(overview.save_problem.is_none());
+        assert!(files.get(URI).is_some());
+    }
+
+    #[test]
+    fn a_missing_picker_file_shows_its_name_and_choosing_another_releases_it() {
+        let dir = TempDir::new().unwrap();
+        let (mut s, files) = picked_session(&dir);
+        files.remove(URI);
+        match s.startup_state() {
+            StartupState::VaultMissing { path, .. } => assert_eq!(path, "Drive vault.fevlock"),
+            other => panic!("expected VaultMissing, got {other:?}"),
+        }
+        // Choosing a normal file instead gives the lasting permission back.
+        let path = create(&mut s, &dir, "Local");
+        assert_eq!(s.config.vault.as_ref().unwrap().path, path);
+        assert_eq!(*files.released.lock().unwrap(), vec![URI.to_owned()]);
+    }
+
     #[test]
     fn a_file_picker_is_not_the_background() {
         let dir = TempDir::new().unwrap();
@@ -1759,7 +2027,7 @@ mod tests {
         // The open vault is untouched: same id, same file, nothing to save.
         let open = s.open.as_ref().unwrap();
         assert_eq!(open.vault.vault_id(), id);
-        assert_eq!(open.path, path);
+        assert_eq!(open.location, file(&path));
         assert!(!s.has_unsaved_changes());
         assert_eq!(nonce_on_disk(&path), before);
     }

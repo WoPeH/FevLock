@@ -4,7 +4,7 @@
   import Button from '../components/Button.svelte';
   import Logo from '../components/Logo.svelte';
   import KdfBench from '../components/KdfBench.svelte';
-  import { isAndroid, kdfBenchEnabled } from '../lib/platform';
+  import { kdfBenchEnabled } from '../lib/platform';
 
   interface Props {
     notice?: string | null;
@@ -23,10 +23,8 @@
   </header>
   <div class="actions">
     <Button variant="primary" testid="welcome-create" onclick={oncreate}>Create new vault</Button>
-    <!-- Android: opening a vault file needs the system file picker (US-16 AC 11), later. -->
-    {#if !isAndroid}
-      <Button testid="welcome-open" onclick={onopen}>Open existing vault</Button>
-    {/if}
+    <!-- On Android this opens the system file picker (US-16 AC 11). -->
+    <Button testid="welcome-open" onclick={onopen}>Open existing vault</Button>
   </div>
   {#if notice}
     <p class="notice" role="alert" data-testid="welcome-error">{notice}</p>

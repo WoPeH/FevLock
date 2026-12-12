@@ -38,19 +38,19 @@ describe('Android: create vault (US-16 AC 10)', () => {
 });
 
 describe('Android: welcome and unlock', () => {
-  it('hides "Open existing vault" until the file picker exists', () => {
+  it('offers "Open existing vault" (the system file picker, US-16 AC 11)', () => {
     fakeBackend({});
     render(Welcome, { props: { oncreate: vi.fn(), onopen: vi.fn() } });
     expect(screen.getByTestId('welcome-create')).toBeInTheDocument();
-    expect(screen.queryByTestId('welcome-open')).toBeNull();
+    expect(screen.getByTestId('welcome-open')).toBeInTheDocument();
   });
 
-  it('hides "Open another vault" on the unlock screen', () => {
+  it('offers "Open another vault" on the unlock screen', () => {
     fakeBackend({});
     render(Unlock, {
       props: { displayName: 'Personal', onunlocked: vi.fn(), onopenother: vi.fn(), oncreatenew: vi.fn() },
     });
-    expect(screen.queryByTestId('unlock-open-other')).toBeNull();
+    expect(screen.getByTestId('unlock-open-other')).toBeInTheDocument();
     expect(screen.getByTestId('unlock-create-new')).toBeInTheDocument();
   });
 });

@@ -8,8 +8,10 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.PersistableBundle
+import android.provider.OpenableColumns
 import android.util.Base64
 import androidx.activity.result.ActivityResult
+import java.io.FileNotFoundException
 import java.security.MessageDigest
 import java.util.UUID
 import app.tauri.annotation.ActivityCallback
@@ -28,6 +30,11 @@ class ClipboardTextArgs {
 @InvokeArg
 class CreateDocumentArgs {
   lateinit var name: String
+}
+
+@InvokeArg
+class UriArgs {
+  lateinit var uri: String
 }
 
 @InvokeArg
@@ -151,7 +158,107 @@ class FevLockPlugin(private val activity: Activity) : Plugin(activity) {
   @ActivityCallback
   fun pickedDocument(invoke: Invoke, result: ActivityResult) {
     val uri = if (result.resultCode == Activity.RESULT_OK) result.data?.data else null
-    invoke.resolve(JSObject().put("uri", uri?.toString()))
+    invoke.resolve(JSObject().put("uri", uri?.toString()).put("name", uri?.let { displayName(it) }))
+  }
+
+  /**
+   * "Open existing vault" (US-16 AC 11): the system "open file" picker. FevLock keeps a
+   * lasting read/write permission, so the vault is remembered after a restart.
+   */
+  @Command
+  fun openDocument(invoke: Invoke) {
+    val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+      addCategory(Intent.CATEGORY_OPENABLE)
+      // No MIME type is registered for .fevlock; the header check rejects other files.
+      type = "*/*"
+      addFlags(
+        Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+          Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
+      )
+    }
+    startActivityForResult(invoke, intent, "openedDocument")
+  }
+
+  @ActivityCallback
+  fun openedDocument(invoke: Invoke, result: ActivityResult) {
+    val uri = if (result.resultCode == Activity.RESULT_OK) result.data?.data else null
+    if (uri == null) {
+      invoke.resolve(JSObject().put("uri", null))
+      return
+    }
+    try {
+      activity.contentResolver.takePersistableUriPermission(
+        uri,
+        Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+      )
+    } catch (e: SecurityException) {
+      invoke.reject("FevLock can't keep access to this file, so it couldn't save your changes there. Pick a file in another place.")
+      return
+    }
+    invoke.resolve(JSObject().put("uri", uri.toString()).put("name", displayName(uri)))
+  }
+
+  /** The whole file, base64. Rejects "NotFound" or "PermissionLost" where it can tell. */
+  @Command
+  fun readDocument(invoke: Invoke) {
+    val args = invoke.parseArgs(UriArgs::class.java)
+    inBackground(invoke) {
+      val uri = Uri.parse(args.uri)
+      val bytes = activity.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+        ?: throw FileNotFoundException("the file could not be opened")
+      invoke.resolve(JSObject().put("data", Base64.encodeToString(bytes, Base64.NO_WRAP)))
+    }
+  }
+
+  /**
+   * The file's name, if it is still there and FevLock still holds its lasting permission
+   * (lost when the file was deleted, or the provider was removed).
+   */
+  @Command
+  fun documentName(invoke: Invoke) {
+    val args = invoke.parseArgs(UriArgs::class.java)
+    inBackground(invoke) {
+      val uri = Uri.parse(args.uri)
+      val held = activity.contentResolver.persistedUriPermissions.any { it.uri == uri && it.isWritePermission }
+      if (!held) throw SecurityException("FevLock no longer has access to this file")
+      val name = displayName(uri) ?: throw FileNotFoundException("the file is gone")
+      invoke.resolve(JSObject().put("name", name))
+    }
+  }
+
+  /** FevLock stopped using the file: give the lasting permission back. */
+  @Command
+  fun releaseDocument(invoke: Invoke) {
+    val args = invoke.parseArgs(UriArgs::class.java)
+    try {
+      activity.contentResolver.releasePersistableUriPermission(
+        Uri.parse(args.uri),
+        Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+      )
+    } catch (_: SecurityException) {
+      // Already gone.
+    }
+    invoke.resolve()
+  }
+
+  private fun displayName(uri: Uri): String? =
+    activity.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+      if (cursor.moveToFirst()) cursor.getString(0) else null
+    }
+
+  /** File work off the main thread, with errors as "NotFound" / "PermissionLost" codes. */
+  private fun inBackground(invoke: Invoke, work: () -> Unit) {
+    Thread {
+      try {
+        work()
+      } catch (e: FileNotFoundException) {
+        invoke.reject(e.message ?: "the file is gone", "NotFound")
+      } catch (e: SecurityException) {
+        invoke.reject(e.message ?: "FevLock no longer has access to this file", "PermissionLost")
+      } catch (e: Exception) {
+        invoke.reject(e.message ?: e.javaClass.simpleName)
+      }
+    }.start()
   }
 
   /**
@@ -162,23 +269,19 @@ class FevLockPlugin(private val activity: Activity) : Plugin(activity) {
   @Command
   fun writeDocument(invoke: Invoke) {
     val args = invoke.parseArgs(WriteDocumentArgs::class.java)
-    Thread {
-      try {
-        val uri = Uri.parse(args.uri)
-        val bytes = Base64.decode(args.data, Base64.NO_WRAP)
-        val resolver = activity.contentResolver
-        val out = resolver.openOutputStream(uri, "wt") ?: throw IllegalStateException("the file could not be opened")
-        out.use { it.write(bytes); it.flush() }
-        val back = resolver.openInputStream(uri)?.use { it.readBytes() }
-          ?: throw IllegalStateException("the file could not be read back")
-        if (!MessageDigest.isEqual(sha256(back), sha256(bytes))) {
-          throw IllegalStateException("the file did not read back the same (${back.size} of ${bytes.size} bytes)")
-        }
-        invoke.resolve()
-      } catch (e: Exception) {
-        invoke.reject(e.message ?: e.javaClass.simpleName)
+    inBackground(invoke) {
+      val uri = Uri.parse(args.uri)
+      val bytes = Base64.decode(args.data, Base64.NO_WRAP)
+      val resolver = activity.contentResolver
+      val out = resolver.openOutputStream(uri, "wt") ?: throw IllegalStateException("the file could not be opened")
+      out.use { it.write(bytes); it.flush() }
+      val back = resolver.openInputStream(uri)?.use { it.readBytes() }
+        ?: throw IllegalStateException("the file could not be read back")
+      if (!MessageDigest.isEqual(sha256(back), sha256(bytes))) {
+        throw IllegalStateException("the file did not read back the same (${back.size} of ${bytes.size} bytes)")
       }
-    }.start()
+      invoke.resolve()
+    }
   }
 
   private fun sha256(bytes: ByteArray): ByteArray = MessageDigest.getInstance("SHA-256").digest(bytes)

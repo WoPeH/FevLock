@@ -17,6 +17,7 @@ use tauri_plugin_opener::OpenerExt;
 use uuid::Uuid;
 
 use crate::error::CommandError;
+use crate::location::Location;
 use crate::session::{
     self, ChangeResult, EntryInput, RecoveryChoice, Session, StartupState, UnlockResult,
     VaultOverview, ViewArg,
@@ -83,9 +84,11 @@ async fn with_session<R: Runtime, T: Send + 'static>(
 
 // ----- Startup -----------------------------------------------------------------
 
+/// Async: for an Android picker file it asks Android whether the file is still there,
+/// which can't be done on the main thread.
 #[tauri::command]
-pub fn startup_state(state: State<'_, AppState>) -> StartupState {
-    state.lock().startup_state()
+pub async fn startup_state<R: Runtime>(app: AppHandle<R>) -> Result<StartupState, CommandError> {
+    with_session(app, |s| Ok(s.startup_state())).await
 }
 
 // ----- Create (US-01) ----------------------------------------------------------
@@ -162,20 +165,29 @@ pub async fn unlock_vault(
     password: String,
 ) -> Result<UnlockResult, CommandError> {
     let password = SecretString::from(password);
-    let path = state.lock().unlock_target()?;
-    let (path, vault) = blocking(move || {
-        let vault = session::open_vault_file(&path, &password)?;
-        Ok::<_, CommandError>((path, vault))
+    let (location, files) = state.lock().unlock_target()?;
+    let (location, vault) = blocking(move || {
+        let vault = session::open_vault_file(&location, &files, &password)?;
+        Ok::<_, CommandError>((location, vault))
     })
     .await??;
-    Ok(state.lock().install_unlocked(path, vault))
+    Ok(state.lock().install_unlocked(location, vault))
 }
 
+/// "Open existing vault" (US-02 AC 9). On Android: the system picker, keeping a
+/// lasting permission so the vault is remembered after a restart (US-16 AC 11).
 #[tauri::command]
 pub async fn choose_existing_vault<R: Runtime>(
     app: AppHandle<R>,
-    state: State<'_, AppState>,
 ) -> Result<Option<StartupState>, CommandError> {
+    let Some(location) = pick_existing(app.clone()).await? else {
+        return Ok(None);
+    };
+    with_session(app, move |s| s.remember_existing(location).map(Some)).await
+}
+
+#[cfg(not(target_os = "android"))]
+async fn pick_existing<R: Runtime>(app: AppHandle<R>) -> Result<Option<Location>, CommandError> {
     let picked = blocking(move || {
         app.dialog()
             .file()
@@ -184,38 +196,41 @@ pub async fn choose_existing_vault<R: Runtime>(
             .blocking_pick_file()
     })
     .await?;
-    let Some(path) = picked.and_then(|p| p.into_path().ok()) else {
-        return Ok(None);
-    };
-    state.lock().remember_existing(path).map(Some)
+    Ok(picked.and_then(|p| p.into_path().ok()).map(Location::File))
+}
+
+#[cfg(target_os = "android")]
+async fn pick_existing<R: Runtime>(app: AppHandle<R>) -> Result<Option<Location>, CommandError> {
+    blocking(move || crate::android::open_document(&app)).await?
 }
 
 #[tauri::command]
 pub async fn save_recovery_copy_as<R: Runtime>(
     app: AppHandle<R>,
-    state: State<'_, AppState>,
 ) -> Result<Option<StartupState>, CommandError> {
-    let Some(dest) = pick_copy_path(app, "Save recovery copy as").await? else {
+    let Some(dest) = pick_copy_location(app.clone(), "Save recovery copy as").await? else {
         return Ok(None);
     };
-    state.lock().save_recovery_copy_as(dest).map(Some)
+    with_session(app, move |s| s.save_recovery_copy_as(dest).map(Some)).await
 }
 
 #[tauri::command]
 pub async fn resolve_recovery<R: Runtime>(
     app: AppHandle<R>,
-    state: State<'_, AppState>,
     choice: RecoveryChoice,
 ) -> Result<Option<VaultOverview>, CommandError> {
     let copy_path = if choice == RecoveryChoice::SaveAsCopy {
-        match pick_copy_path(app, "Save my version as a copy").await? {
+        match pick_copy_location(app.clone(), "Save my version as a copy").await? {
             Some(p) => Some(p),
             None => return Ok(None), // dialog cancelled: the question stays open
         }
     } else {
         None
     };
-    state.lock().resolve_recovery(choice, copy_path).map(Some)
+    with_session(app, move |s| {
+        s.resolve_recovery(choice, copy_path).map(Some)
+    })
+    .await
 }
 
 // ----- Main view and lock (US-03) ------------------------------------------------
@@ -433,7 +448,7 @@ pub async fn force_save<R: Runtime>(app: AppHandle<R>) -> Result<VaultOverview, 
 pub async fn save_copy_as<R: Runtime>(
     app: AppHandle<R>,
 ) -> Result<Option<VaultOverview>, CommandError> {
-    let Some(dest) = pick_copy_path(app.clone(), "Save a copy as").await? else {
+    let Some(dest) = pick_copy_location(app.clone(), "Save a copy as").await? else {
         return Ok(None);
     };
     with_session(app, move |s| s.save_copy_as(dest).map(Some)).await
@@ -575,6 +590,7 @@ pub fn openable_url(stored: &str) -> Option<String> {
         .map(Into::into)
 }
 
+#[cfg(not(target_os = "android"))]
 async fn pick_copy_path<R: Runtime>(
     app: AppHandle<R>,
     title: &'static str,
@@ -598,6 +614,24 @@ async fn pick_copy_path<R: Runtime>(
         .map(with_vault_extension))
 }
 
+/// Where a copy the app continues with goes: a file path, or on Android a new picker
+/// file (the system "create file" picker).
+#[cfg(not(target_os = "android"))]
+async fn pick_copy_location<R: Runtime>(
+    app: AppHandle<R>,
+    title: &'static str,
+) -> Result<Option<Location>, CommandError> {
+    Ok(pick_copy_path(app, title).await?.map(Location::File))
+}
+
+#[cfg(target_os = "android")]
+async fn pick_copy_location<R: Runtime>(
+    app: AppHandle<R>,
+    _title: &'static str,
+) -> Result<Option<Location>, CommandError> {
+    blocking(move || crate::android::create_document(&app, "Copy.fevlock")).await?
+}
+
 /// Writes a backup copy to a file the user picks. `Ok(false)`: cancelled.
 #[cfg(target_os = "android")]
 async fn write_backup<R: Runtime>(
@@ -605,7 +639,14 @@ async fn write_backup<R: Runtime>(
     bytes: Vec<u8>,
     name: String,
 ) -> Result<bool, CommandError> {
-    blocking(move || crate::android::save_new_document(&app, &name, &bytes)).await?
+    blocking(move || {
+        let Some(location) = crate::android::create_document(&app, &name)? else {
+            return Ok(false);
+        };
+        crate::android::write_document(&app, &location, &bytes)?;
+        Ok(true)
+    })
+    .await?
 }
 
 /// Writes a backup copy to a file the user picks. `Ok(false)`: cancelled.
