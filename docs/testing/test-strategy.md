@@ -79,7 +79,7 @@ Tests wipe app data before each test. Therefore:
 
 1. Tests run only on the dedicated AVDs, never on an emulator with personal data.
 2. The e2e APK installs under its own application id (`io.github.wopeh.fevlock.e2e`), so it
-   cannot reach the data of an installed release app (feasibility checked in plan task T1).
+   cannot reach the data of an installed release app (plan task T1).
 3. AutoQA refuses to start on a device serial that is not in its allow-list.
 
 ### Builds
@@ -181,7 +181,7 @@ Tags appear in test titles and are selected with `--mochaOpts.grep`.
 |---|---|
 | Chromedriver does not match the emulator's WebView | Spike SP1; Appium downloads the matching Chromedriver |
 | System file picker differs across Android versions and vendors | Few picker tests; picker steps isolated in one `SystemPicker` screen object |
-| The API 28 image's WebView is too old for the app | Spike SP1; use a Google Play image with an updated WebView |
+| Android 9 ships WebView 69, which cannot run the UI; Chromedriver 137+ cannot automate Android 9 | The API 28 AVD runs WebView 105, the supported minimum, installed by adb (plan, phase 0) |
 | Timer-based tests are unstable on slow emulators | Margins on both sides of each limit, `@slow` tag, no silent retries |
 | Emulator behaviour differs from physical phones | Manual checklist |
 | Tests reach personal data | Data safety rules (§5) |

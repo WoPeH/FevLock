@@ -3,7 +3,7 @@
 Work items, order and status of the Android E2E suite. Approach: [test-strategy.md](test-strategy.md).
 Coverage: [traceability.md](traceability.md).
 
-**Status (2026-12-12):** decisions made; phase 0 not started.
+**Status (2026-12-12):** phase 0 in progress. Tools and AVDs set up; SP1 complete; SP2–SP6 pending.
 
 Each phase is reviewed before it is committed.
 
@@ -16,17 +16,18 @@ Each phase is reviewed before it is committed.
 | D1 | Tools | Appium (UiAutomator2) + WebdriverIO + TypeScript + Mocha |
 | D2 | Execution | Local Windows machine with an emulator; CI added in phase 7 |
 | D3 | APKs | Debug e2e APK with the UI bundled and test hooks, for UI tests; release APK for the release gate only |
-| D4 | Devices | AVD `fevlock-e2e` (API 37, 360 dp) for the full suite, AVD `fevlock-e2e-api28` for smoke, manual checks on a physical phone. Physical devices can be automated later by serial |
+| D4 | Devices | AVD `fevlock-e2e` (API 37, 360 dp) for the full suite, AVD `fevlock-e2e-api28` for smoke, manual checks on a physical phone. Devices are selected by adb serial |
 | D5 | Test data | `make_test_vault` with fixed seeds, committed fixtures, canary secrets |
 | D6 | Location | Code in `autoqa/`, documents in `docs/testing/`; both committed |
 | D7 | Reporting | Spec + JUnit XML; screenshot, page source and logcat on failure in `autoqa/.artifacts/` |
 | D8 | App changes | Testability changes in the app are approved (tasks T1–T4) |
+| D9 | Minimum WebView | Android System WebView 105 or newer is a platform requirement (TD-04). The API 28 AVD runs WebView 105, the supported minimum; the API 37 AVD covers current WebView versions |
 
 ## 2. Phases
 
 | Phase | Deliverable | Status |
 |---|---|---|
-| 0 | AVDs, Appium installed, spikes SP1–SP6 answered | not started |
+| 0 | AVDs, Appium installed, spikes SP1–SP6 completed | in progress |
 | 1 | AutoQA skeleton: one passing test, failure evidence | — |
 | 2 | Testability tasks T1–T4, seeding helpers, screen objects, `@smoke` | — |
 | 3 | Regression for US-01…US-13 | — |
@@ -38,12 +39,14 @@ Each phase is reviewed before it is committed.
 
 ### Phase 0 — Setup and spikes
 
-- [ ] Install the Appium server and the UiAutomator2 driver; verify with `appium driver doctor uiautomator2`.
-- [ ] Create AVD `fevlock-e2e`: API 37, x86_64, custom hardware profile 1080 × 2400 at 480 dpi.
-- [ ] Create AVD `fevlock-e2e-api28`: API 28, x86_64.
-- [ ] Answer spikes SP1–SP6 (§3) and record the results.
+- [x] Install the Appium server and the UiAutomator2 driver; verify with `appium driver doctor uiautomator2` (Appium 4.1.0, UiAutomator2 10.8.3; no required fixes).
+- [x] Create AVD `fevlock-e2e`: API 37, x86_64, custom hardware profile 1080 × 2400 at 480 dpi (Google Play image, WebView 145).
+- [x] Create AVD `fevlock-e2e-api28`: API 28, x86_64, Google Play image (ships WebView 69; see D9).
+- [x] Install WebView 105.0.5195.136 on `fevlock-e2e-api28` (Chromedriver 137+ cannot automate Android 9; see SP1). Method: verify the APK's signing certificate against `/system/app/WebViewStub` (SHA-256 `6faf3c41…6fe5`), `cmd webviewupdate enable-redundant-packages`, `adb install`, `pm enable com.google.android.webview`, `cmd webviewupdate set-webview-implementation com.google.android.webview`. The APK is kept outside git.
+- [x] SP1 (§3).
+- [ ] SP2–SP6 (§3).
 
-**Exit:** every spike has a recorded result; the plan reflects any consequences.
+**Exit:** every spike has a recorded result in §3.
 
 ### Phase 1 — AutoQA skeleton
 
@@ -116,26 +119,22 @@ App tasks T1–T4 (§4).
 
 ## 3. Spikes
 
-| # | Question | Approach | Result |
+| # | Subject | Method | Result |
 |---|---|---|---|
-| SP1 | Can Appium enter the Tauri WebView and locate `data-testid` elements on API 37 and API 28? | Session with the debug APK; list and switch contexts; find `screen-welcome`; Chromedriver autodownload | — |
-| SP2 | Can tests drive the system "open" and "create file" pickers? | Native context: navigate to Downloads, pick a file, save a new file; both API levels | — |
-| SP3 | How is clipboard content read in a test? | Appium `getClipboard` on API 37; fallback: paste into FevLock's search field and read its value | — |
-| SP4 | How are swipe and long-press performed on a row? | W3C pointer actions in the WebView context vs. a native swipe over the row's screen bounds | — |
-| SP5 | How is a save to a picker file made to fail (`io`)? | Candidates: revoke the URI permission, fill the emulator's storage, a read-only provider | — |
-| SP6 | Can app storage be seeded? | `adb push` to `/data/local/tmp`, `run-as io.github.wopeh.fevlock cp …`; write `config.json` (`version`, `vault.path`, `vault.vault_id`, `vault.display_name`) | — |
+| SP1 | WebView automation: Appium context switch and `data-testid` lookup on API 37 and API 28 | Session with the debug APK; contexts listed and switched; `screen-welcome` located; Chromedriver autodownload | **API 37: works.** Contexts `NATIVE_APP` and `WEBVIEW_io.github.wopeh.fevlock`; `screen-welcome`, `welcome-create` and `welcome-open` found; Chromedriver 145 downloaded once; switching takes 1.7 s once cached. **API 28 with WebView 69: fails.** The UI never starts (empty app root, confirmed through the DevTools port), and Chromedriver 2.44 is no longer compatible with Appium 4. **API 28 with WebView 138: fails.** Chromedriver 137+ checks the app with `pm path --user cur`, which Android 9 does not support, so it reports the app as not installed; Chromedriver ≤ 136 does not use the flag. **API 28 with WebView 105: works.** Same elements found; Chromedriver 105.0.5195.52; switching takes 2.1 s once cached |
+| SP2 | System "open" and "create file" pickers driven from tests | Native context: navigation to Downloads, file selection, new file saved; both API levels | Pending |
+| SP3 | Clipboard content read from tests | Appium `getClipboard` on API 37; paste into FevLock's search field as the alternative | Pending |
+| SP4 | Swipe and long-press on a row | W3C pointer actions in the WebView context; native swipe over the row's screen bounds | Pending |
+| SP5 | Write failure (`io`) on a picker file | Revoked URI permission, full emulator storage, read-only provider | Pending |
+| SP6 | Seeding app storage | `adb push` to `/data/local/tmp`, `run-as io.github.wopeh.fevlock cp …`; `config.json` with `version`, `vault.path`, `vault.vault_id`, `vault.display_name` | Pending |
 
 ## 4. Testability tasks in the app
 
 | # | Task | Purpose |
 |---|---|---|
-| T1 | `npm run android:e2e`: debug x86_64 APK with the UI bundled; check whether it can use its own application id (`io.github.wopeh.fevlock.e2e`), for example via an environment variable read in `build.gradle.kts` | WebView debugging for Appium; data safety (strategy §5) |
+| T1 | `npm run android:e2e`: debug x86_64 APK with the UI bundled, installed under its own application id `io.github.wopeh.fevlock.e2e` (set through an environment variable read in `build.gradle.kts`) | WebView debugging for Appium; data safety (strategy §5) |
 | T2 | Build-time idle-lock duration for the e2e APK (`FEVLOCK_IDLE_SECS` is currently read at runtime, which an Android app cannot receive) | US-03 AC 2 without a 5-minute wait |
 | T3 | `check_vault` example in `fevlock-core`: `check_vault <file> <password>` prints the vault id, entry count and a content hash, or the open error | Oracle for persistence and US-17 AC 9 |
 | T4 | Fixtures: broken header, newer version, unknown KDF, KDF settings out of limits | US-02 AC 5–7 |
 
 New `data-testid` values are added to `docs/ui-test-hooks.md` in the same change.
-
-## 5. Open items
-
-- Allure reporting: decide once the regression suite is in place.
