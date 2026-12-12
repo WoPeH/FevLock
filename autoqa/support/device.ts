@@ -30,7 +30,7 @@ export function ensureApkInstalled(adb: Adb): 'installed' | 'up to date' {
     throw new Error(`AutoQA: APK not found: ${config.apk}. Build it, or set AUTOQA_APK.`);
   }
   const stamp = `${config.appId} ${fileStamp(config.apk)}`;
-  const installed = adb.shell(`pm path ${config.appId}`).includes('package:');
+  const installed = adb.shell(`pm path ${config.appId} 2>/dev/null || true`).includes('package:');
   if (installed && adb.shell(`cat ${STAMP_FILE} 2>/dev/null || true`).trim() === stamp) return 'up to date';
   adb.install(config.apk);
   adb.shell(`echo '${stamp}' > ${STAMP_FILE}`);

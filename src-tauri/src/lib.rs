@@ -174,12 +174,14 @@ pub fn run() {
         .expect("error while running FevLock");
 }
 
-/// 5 minutes (US-03 AC 2). Debug builds can shorten it with `FEVLOCK_IDLE_SECS`
-/// for manual testing.
+/// 5 minutes (US-03 AC 2). Debug builds can shorten it with `FEVLOCK_IDLE_SECS`, read
+/// when the app starts (desktop) or else when it is built (Android apps get no
+/// environment; `npm run android:e2e` builds with 60 s).
 fn idle_after() -> Duration {
     #[cfg(debug_assertions)]
     if let Some(secs) = std::env::var("FEVLOCK_IDLE_SECS")
         .ok()
+        .or_else(|| option_env!("FEVLOCK_IDLE_SECS").map(String::from))
         .and_then(|s| s.parse::<u64>().ok())
     {
         return Duration::from_secs(secs);

@@ -9,7 +9,8 @@ TypeScript. Strategy and plan: [docs/testing](../docs/testing/).
 - Android SDK with `platform-tools` and `emulator`; `ANDROID_HOME` points to it.
 - The AVDs `fevlock-e2e` (API 37) and `fevlock-e2e-api28` (API 28, Android System WebView
   105), set up as described in [the plan](../docs/testing/android-e2e-plan.md#phase-0--setup-and-spikes).
-- A debug x86_64 APK: `npm run tauri android build -- --debug --apk --target x86_64`.
+- The e2e APK: `npm run android:e2e` (a debug x86_64 build installed as the separate app
+  `io.github.wopeh.fevlock.e2e`, "FevLock E2E"; see [docs/android.md](../docs/android.md)).
 - The Appium driver, installed once into `autoqa/.appium/`:
 
   ```
@@ -30,8 +31,8 @@ matching Chromedriver into `autoqa/.appium/`.
 | Variable | Default | Meaning |
 |---|---|---|
 | `AUTOQA_DEVICE` | `emulator-5560` | adb serial of the target device |
-| `AUTOQA_APK` | debug universal APK in `src-tauri/gen/android/…/debug/` | APK under test; installed when the device has no install of this exact file |
-| `AUTOQA_APP_ID` | `io.github.wopeh.fevlock` | Application id of that APK |
+| `AUTOQA_APK` | `src-tauri/gen/android/app/build/outputs/apk/e2e/fevlock-e2e.apk` | APK under test; installed when the device has no install of this exact file |
+| `AUTOQA_APP_ID` | `io.github.wopeh.fevlock.e2e` | Application id of that APK |
 | `AUTOQA_SCREENSHOTS` | `failures` | `all` also keeps a screenshot of each passing test |
 | `AUTOQA_ALLOWED_SERIALS` | (empty) | Comma-separated serials of physical devices allowed as targets |
 | `AUTOQA_APPIUM_PORT` | `4723` | Port of the Appium server |

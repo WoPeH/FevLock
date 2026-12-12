@@ -413,7 +413,7 @@ purpose (Tab would stop on every row); use the details-panel heart or the right-
 
 ## Settings that help testing
 
-- **Faster auto-lock (debug builds only):** set `FEVLOCK_IDLE_SECS=10` before starting the app; the vault then locks after 10 s without input instead of 5 min.
+- **Faster auto-lock (debug builds only):** set `FEVLOCK_IDLE_SECS=10` before starting the app; the vault then locks after 10 s without input instead of 5 min. On Android the variable is read when the APK is built; the AutoQA build (`npm run android:e2e`) uses 60 s.
 - **Devtools (debug builds only):** set `FEVLOCK_DEVTOOLS=1`.
 - **Clean start:** delete `%APPDATA%\io.github.wopeh.fevlock\config.json` to get the welcome screen again.
 - **Recovery copies** live in `%APPDATA%\io.github.wopeh.fevlock\recovery\<vault id>.fevlock`.

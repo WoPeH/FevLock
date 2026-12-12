@@ -15,6 +15,7 @@
     "android:dev": "tauri android dev",
     "android:apk": "tauri android build --apk --target aarch64",
     "android:speed-test": "node scripts/android-speed-test.mjs",
+    "android:e2e": "node scripts/android-e2e.mjs",
     "autoqa": "npm run test -w autoqa",
     "autoqa:emulator": "npm run emulator -w autoqa --",
     "autoqa:setup": "npm run setup -w autoqa"

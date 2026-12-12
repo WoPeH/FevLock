@@ -87,14 +87,15 @@ Tests wipe app data before each test. Therefore:
 
 | APK | Build | Use |
 |---|---|---|
-| e2e APK | Debug build, UI bundled, test hooks enabled (plan task T1) | All UI tests. Debug builds enable WebView debugging, which Appium requires, and leave FLAG_SECURE off, so failure screenshots work |
+| e2e APK | `npm run android:e2e`: debug x86_64 build, UI bundled, own application id, test hooks enabled | All UI tests. Debug builds enable WebView debugging, which Appium requires, and leave FLAG_SECURE off, so failure screenshots work |
 | Release APK | `npm run android:apk`, or its x86_64 equivalent for the emulator | Release gate only. Release builds disable WebView debugging, so these checks run from outside the WebView |
 
 ### Test hooks in the app
 
-The e2e APK has a build-time idle-lock duration (plan task T2). The 5 s undo window, the 30 s
-clipboard clearing and the 30 s background lock keep their real values, since they are the
-requirements under test.
+The e2e APK locks after 60 s without input instead of 5 minutes (`FEVLOCK_IDLE_SECS`, read at
+build time). 60 s is longer than any other wait in a test, so the idle lock cannot interfere
+with them. The 5 s undo window, the 30 s clipboard clearing and the 30 s background lock keep
+their real values, since they are the requirements under test.
 
 ## 6. Test data
 

@@ -133,11 +133,11 @@ App tasks T1–T4 (§4).
 
 ## 4. Testability tasks in the app
 
-| # | Task | Purpose |
-|---|---|---|
-| T1 | `npm run android:e2e`: debug x86_64 APK with the UI bundled, installed under its own application id `io.github.wopeh.fevlock.e2e` (set through an environment variable read in `build.gradle.kts`) | WebView debugging for Appium; data safety (strategy §5) |
-| T2 | Build-time idle-lock duration for the e2e APK (`FEVLOCK_IDLE_SECS` is currently read at runtime, which an Android app cannot receive) | US-03 AC 2 without a 5-minute wait |
-| T3 | `check_vault` example in `fevlock-core`: `check_vault <file> <password>` prints the vault id, entry count and a content hash, or the open error | Oracle for persistence and US-17 AC 9 |
-| T4 | Fixtures: broken header, newer version, unknown KDF, KDF settings out of limits | US-02 AC 5–7 |
+| # | Task | Purpose | Status |
+|---|---|---|---|
+| T1 | `npm run android:e2e`: debug x86_64 APK with the UI bundled, installed as `io.github.wopeh.fevlock.e2e` ("FevLock E2E"): `FEVLOCK_E2E=1` makes `build.gradle.kts` add `applicationIdSuffix = ".e2e"` and the `src/e2e/res` names to the debug build. Output `src-tauri/gen/android/app/build/outputs/apk/e2e/fevlock-e2e.apk`; AutoQA's default APK and app id | WebView debugging for Appium; data safety (strategy §5) | done |
+| T2 | Debug builds read `FEVLOCK_IDLE_SECS` at runtime (desktop) or else at build time (`option_env!`); `npm run android:e2e` builds with 60 s. Measured: unlocked at 50 s, locked at 60.1 s | US-03 AC 2 without a 5-minute wait | done |
+| T3 | `check_vault` example in `fevlock-core`: `check_vault <file> <password>` prints the vault id, entry count and a content hash, or the open error | Oracle for persistence and US-17 AC 9 | — |
+| T4 | Fixtures: broken header, newer version, unknown KDF, KDF settings out of limits | US-02 AC 5–7 | — |
 
 New `data-testid` values are added to `docs/ui-test-hooks.md` in the same change.

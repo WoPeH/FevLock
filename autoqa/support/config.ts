@@ -22,8 +22,8 @@ export const config = {
   device: env('AUTOQA_DEVICE', `emulator-${EMULATORS.api37.port}`),
   /** Physical devices allowed as targets (comma-separated serials); emulators are checked by AVD name. */
   allowedSerials: env('AUTOQA_ALLOWED_SERIALS', '').split(',').map((s) => s.trim()).filter(Boolean),
-  apk: resolve(env('AUTOQA_APK', join(REPO_DIR, 'src-tauri/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk'))),
-  appId: env('AUTOQA_APP_ID', 'io.github.wopeh.fevlock'),
+  apk: resolve(env('AUTOQA_APK', join(REPO_DIR, 'src-tauri/gen/android/app/build/outputs/apk/e2e/fevlock-e2e.apk'))),
+  appId: env('AUTOQA_APP_ID', 'io.github.wopeh.fevlock.e2e'),
   /** `all` keeps a screenshot of passing tests too; the default keeps evidence of failures only. */
   screenshots: env('AUTOQA_SCREENSHOTS', 'failures') === 'all' ? 'all' : 'failures',
   androidHome: env('ANDROID_HOME', env('ANDROID_SDK_ROOT', '')),

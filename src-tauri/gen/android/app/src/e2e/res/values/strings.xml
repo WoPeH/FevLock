@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Names of the AutoQA test build (`npm run android:e2e`), so it is told apart from FevLock. -->
+<resources>
+    <string name="app_name">"FevLock E2E"</string>
+    <string name="main_activity_title">"FevLock E2E"</string>
+</resources>

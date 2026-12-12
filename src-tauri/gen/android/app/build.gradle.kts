@@ -24,6 +24,11 @@ val keystoreProperties = Properties().apply {
     }
 }
 
+// `npm run android:e2e` sets FEVLOCK_E2E=1: the debug build then installs as a separate app
+// (io.github.wopeh.fevlock.e2e, "FevLock E2E") for the AutoQA tests, so they never touch the
+// data of a normal FevLock install. Other builds are unchanged.
+val e2eBuild = providers.environmentVariable("FEVLOCK_E2E").orNull == "1"
+
 android {
     compileSdk = 37
     signingConfigs {
@@ -48,6 +53,7 @@ android {
     buildTypes {
         getByName("debug") {
             manifestPlaceholders["usesCleartextTraffic"] = "true"
+            if (e2eBuild) applicationIdSuffix = ".e2e"
             isDebuggable = true
             isJniDebuggable = true
             isMinifyEnabled = false
@@ -70,6 +76,9 @@ android {
                 }.files.toTypedArray()
             )
         }
+    }
+    if (e2eBuild) {
+        sourceSets.getByName("debug").res.srcDir("src/e2e/res")
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_1_8
