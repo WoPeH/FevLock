@@ -137,7 +137,7 @@ App tasks T1–T4 (§4).
 |---|---|---|---|
 | T1 | `npm run android:e2e`: debug x86_64 APK with the UI bundled, installed as `io.github.wopeh.fevlock.e2e` ("FevLock E2E"): `FEVLOCK_E2E=1` makes `build.gradle.kts` add `applicationIdSuffix = ".e2e"` and the `src/e2e/res` names to the debug build. Output `src-tauri/gen/android/app/build/outputs/apk/e2e/fevlock-e2e.apk`; AutoQA's default APK and app id | WebView debugging for Appium; data safety (strategy §5) | done |
 | T2 | Debug builds read `FEVLOCK_IDLE_SECS` at runtime (desktop) or else at build time (`option_env!`); `npm run android:e2e` builds with 60 s. Measured: unlocked at 50 s, locked at 60.1 s | US-03 AC 2 without a 5-minute wait | done |
-| T3 | `check_vault` example in `fevlock-core`: `check_vault <file> <password>` prints the vault id, entry count and a content hash, or the open error | Oracle for persistence and US-17 AC 9 | — |
-| T4 | Fixtures: broken header, newer version, unknown KDF, KDF settings out of limits | US-02 AC 5–7 | — |
+| T3 | `check_vault <file> <password>` example in `fevlock-core`: one JSON line with the vault id, name, entry, favorite and group counts, sorted titles and a SHA-256 content hash (name, groups, entries; not nonces or `saved_at`), or the open error kind and message; exit 1 on error. 0.2 s for 1,000 entries | Oracle for persistence and US-17 AC 9 | done |
+| T4 | `autoqa/support/fixtures.ts`: bad vaults made at test time from a valid one (wrong magic, truncated header, KDF memory 2 GiB, version 2, unknown KDF id, unknown cipher id); each verified against `check_vault` | US-02 AC 5–7 | done |
 
 New `data-testid` values are added to `docs/ui-test-hooks.md` in the same change.

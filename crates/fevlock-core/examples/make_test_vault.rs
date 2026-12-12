@@ -102,6 +102,12 @@ fn main() -> ExitCode {
         .unwrap_or(0x5EED_F00D_u64)
         | 1;
     let path = PathBuf::from(file);
+    if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty())
+        && !dir.is_dir()
+    {
+        eprintln!("folder not found: {}", dir.display());
+        return ExitCode::FAILURE;
+    }
     let password = SecretString::from(password.clone());
 
     match write_vault(&path, count, &password, seed) {

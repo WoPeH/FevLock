@@ -65,6 +65,7 @@ Each run writes to `autoqa/.artifacts/<date>_<time>/`: `wdio-appium.log`, JUnit 
 | `support/contexts.ts` | Switching between the WebView and the native context |
 | `support/selectors.ts` | `byTestId()`: elements by `data-testid` ([docs/ui-test-hooks.md](../docs/ui-test-hooks.md)) |
 | `support/evidence.ts` | Failure evidence |
+| `support/fixtures.ts` | Bad vault files for US-02 AC 5–7, made from a valid vault |
 | `scripts/` | `emulator.ts` (start/stop AVDs), `setup.ts` (Appium driver install) |
 
 ## Writing a test

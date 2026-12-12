@@ -23,6 +23,15 @@ a few long notes, and modified times spread over two years. The same seed gives 
 titles and data. It uses the **minimum** KDF settings, so unlocking takes milliseconds.
 Open it with **Open another vault**.
 
+```
+cargo run -p fevlock-core --example check_vault -- <file> <password>
+```
+
+Opens a vault outside the app and prints one JSON line: vault id, name, entry, favorite and
+group counts, sorted titles and a content hash (the same after a save that changed nothing),
+or the open error (`NotFound`, `Io`, `NotAVault`, `NewerVersion`, `UnsupportedSettings`,
+`WrongPassword`; exit code 1). It prints no secrets.
+
 ## Screens
 
 Exactly one screen root is shown at a time (during a transition the old one fades out for up to 180 ms).
