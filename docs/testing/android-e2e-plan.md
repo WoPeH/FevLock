@@ -3,7 +3,7 @@
 Work items, order and status of the Android E2E suite. Approach: [test-strategy.md](test-strategy.md).
 Coverage: [traceability.md](traceability.md).
 
-**Status (2026-12-12):** phase 0 in progress. Tools and AVDs set up; SP1 complete; SP2–SP6 pending.
+**Status (2026-12-12):** phase 0 complete; phase 1 next.
 
 Each phase is reviewed before it is committed.
 
@@ -27,7 +27,7 @@ Each phase is reviewed before it is committed.
 
 | Phase | Deliverable | Status |
 |---|---|---|
-| 0 | AVDs, Appium installed, spikes SP1–SP6 completed | in progress |
+| 0 | AVDs, Appium installed, spikes SP1–SP6 completed | done |
 | 1 | AutoQA skeleton: one passing test, failure evidence | — |
 | 2 | Testability tasks T1–T4, seeding helpers, screen objects, `@smoke` | — |
 | 3 | Regression for US-01…US-13 | — |
@@ -44,7 +44,7 @@ Each phase is reviewed before it is committed.
 - [x] Create AVD `fevlock-e2e-api28`: API 28, x86_64, Google Play image (ships WebView 69; see D9).
 - [x] Install WebView 105.0.5195.136 on `fevlock-e2e-api28` (Chromedriver 137+ cannot automate Android 9; see SP1). Method: verify the APK's signing certificate against `/system/app/WebViewStub` (SHA-256 `6faf3c41…6fe5`), `cmd webviewupdate enable-redundant-packages`, `adb install`, `pm enable com.google.android.webview`, `cmd webviewupdate set-webview-implementation com.google.android.webview`. The APK is kept outside git.
 - [x] SP1 (§3).
-- [ ] SP2–SP6 (§3).
+- [x] SP2–SP6 (§3).
 
 **Exit:** every spike has a recorded result in §3.
 
@@ -122,11 +122,11 @@ App tasks T1–T4 (§4).
 | # | Subject | Method | Result |
 |---|---|---|---|
 | SP1 | WebView automation: Appium context switch and `data-testid` lookup on API 37 and API 28 | Session with the debug APK; contexts listed and switched; `screen-welcome` located; Chromedriver autodownload | **API 37: works.** Contexts `NATIVE_APP` and `WEBVIEW_io.github.wopeh.fevlock`; `screen-welcome`, `welcome-create` and `welcome-open` found; Chromedriver 145 downloaded once; switching takes 1.7 s once cached. **API 28 with WebView 69: fails.** The UI never starts (empty app root, confirmed through the DevTools port), and Chromedriver 2.44 is no longer compatible with Appium 4. **API 28 with WebView 138: fails.** Chromedriver 137+ checks the app with `pm path --user cur`, which Android 9 does not support, so it reports the app as not installed; Chromedriver ≤ 136 does not use the flag. **API 28 with WebView 105: works.** Same elements found; Chromedriver 105.0.5195.52; switching takes 2.1 s once cached |
-| SP2 | System "open" and "create file" pickers driven from tests | Native context: navigation to Downloads, file selection, new file saved; both API levels | Pending |
-| SP3 | Clipboard content read from tests | Appium `getClipboard` on API 37; paste into FevLock's search field as the alternative | Pending |
-| SP4 | Swipe and long-press on a row | W3C pointer actions in the WebView context; native swipe over the row's screen bounds | Pending |
-| SP5 | Write failure (`io`) on a picker file | Revoked URI permission, full emulator storage, read-only provider | Pending |
-| SP6 | Seeding app storage | `adb push` to `/data/local/tmp`, `run-as io.github.wopeh.fevlock cp …`; `config.json` with `version`, `vault.path`, `vault.vault_id`, `vault.display_name` | Pending |
+| SP2 | System "open" and "create file" pickers driven from tests | Native context: navigation to Downloads, file selection, new file saved; both API levels | **Works on API 37 and API 28.** Open: `welcome-open` starts DocumentsUI (`com.google.android.documentsui` on API 37, `com.android.documentsui` on API 28); the file is selected by its text. Files pushed by adb are listed after a media scan (`content call --uri content://media --method scan_volume --arg external_primary` on API 29+, a `MEDIA_SCANNER_SCAN_FILE` broadcast on API 28); when the file is not listed, "Show roots" → "Downloads" shows it. The config stores the `content://` URI and `fileName`; the persisted URI permission is read/write; after an app restart the unlock screen shows the picked vault. Create: "Save a copy…" opens the picker with the current file name; the name is entered in the `EditText` and saved with `android:id/button1` (a Button on API 37, a TextView on API 28); the copy is a valid vault with a new vault id |
+| SP3 | Clipboard content read from tests | Appium `getClipboard` on API 37 and API 28; paste into FevLock's search field as the alternative | **Works on API 37 and API 28.** `getClipboard('plaintext')` returns the copied password; pasting into `search-input` (`KEYCODE_PASTE` in the native context) returns it as well. 32–33 s after the copy the clipboard is empty and the copy toast is gone |
+| SP4 | Swipe and long-press on a row | W3C pointer actions in the WebView context; native gestures over the row's screen bounds | **Native gestures work on API 37 and API 28.** Screen bounds = the row's CSS rect × `devicePixelRatio` + the offset of the largest `android.webkit.WebView` node (the native tree has two). `mobile: swipeGesture` left deletes (Undo restores the count), right copies; `mobile: longClickGesture` (800 ms) opens `context-menu`. W3C touch actions in the WebView context perform both swipes but do not open the long-press menu. The final touch of a gesture does not open the entry |
+| SP5 | Write failure (`io`) on a vault file | Read-only `vaults/` folder; picker file replaced by a directory; full data partition; on API 37 and API 28 | **Two methods produce `io` on API 37 and API 28.** App-storage vault: `run-as io.github.wopeh.fevlock chmod 500 vaults`, then a change → `save-banner` with `data-kind="io"`; `chmod 700` and Retry → saved, banner removed. Picker file replaced by a directory of the same name, then a change → `io`. The message differs by API level (API 37: "no permission to write there", API 28: "an input/output error happened"), so tests assert `data-kind`. A full data partition (60 kB free) does not make the save fail |
+| SP6 | Seeding app storage | `pm clear`; `adb push` to `/data/local/tmp`, then `run-as io.github.wopeh.fevlock cp`; `config.json` with `version`, `vault.path`, `vault.vaultId`, `vault.displayName` | **Works on API 37 and API 28.** Files are copied with `umask 077` into `vaults/<name>.fevlock` and `config.json`; `vault.path` is `/data/user/0/io.github.wopeh.fevlock/vaults/<name>.fevlock`, `vault.vaultId` comes from header bytes 10–26. The app opens on `screen-unlock` with the display name and unlocks to the seeded entries; seeding takes under 1 s. `adb exec-in` writes nothing on API 28, and piping through `adb shell` alters binary data |
 
 ## 4. Testability tasks in the app
 
