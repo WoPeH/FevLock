@@ -96,6 +96,3 @@ thread, because a Kotlin call made from Android's main thread would never return
 - **Remove animations (AC 16):** the WebView turns it into
   `prefers-reduced-motion: reduce` by itself. It is read when the app starts, so a
   change takes effect after FevLock is restarted.
-
-## Not done yet
-
