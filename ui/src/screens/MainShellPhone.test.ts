@@ -8,7 +8,7 @@ import type { EntrySummary, GroupInfo, SearchHit, VaultOverview, View } from '..
 
 vi.mock('../lib/platform', () => ({ isAndroid: true, kdfBenchEnabled: false }));
 
-function setup() {
+function setup(options: { storedOnlyHere?: boolean; backup?: 'saved' | 'cancelled' | 'error' } = {}) {
   let entries: EntrySummary[] = [
     summary(1, { title: 'GitHub' }),
     summary(2, { title: 'Netflix', favorite: true }),
@@ -25,6 +25,7 @@ function setup() {
     groups: groups.map(
       (g, i): GroupInfo => ({ ...g, entryCount: entries.filter((e) => e.groupId === g.id).length, isDefault: i === 0 }),
     ),
+    storedOnlyHere: options.storedOnlyHere ?? false,
   };
   const calls = fakeBackend(
     {
@@ -43,6 +44,11 @@ function setup() {
       entry_detail: ({ id }) => detailOf(entries.find((e) => e.id === id)!),
       copy_password: () => null,
       copy_username: () => null,
+      save_backup_copy: () => {
+        if (options.backup === 'error') throw { code: 'SaveFailed', message: 'Could not save the copy: no space left' };
+        return options.backup === 'cancelled' ? null : { ...overview, storedOnlyHere: false };
+      },
+      dismiss_stored_only_here: () => ({ ...overview, storedOnlyHere: false }),
       delete_entry: ({ id }) => {
         entries = entries.filter((e) => e.id !== id);
         return { overview: { ...overview, entryCount: entries.length }, id: null };
@@ -287,5 +293,65 @@ describe('Phone gestures (US-16 AC 5, AC 6)', () => {
     expect(within(screen.getByTestId('context-menu')).getByTestId('menu-rename-group')).toBeInTheDocument();
     // Still on the groups list: the long-press didn't open the group.
     expect(screen.getByTestId('groups-screen')).toBeInTheDocument();
+  });
+});
+
+describe('Backup copy on the phone (US-16 AC 12, 13)', () => {
+  it('a new vault shows the "stored only on this phone" banner; Save a copy saves a backup', async () => {
+    const { calls, props, user } = setup({ storedOnlyHere: true, backup: 'saved' });
+    const banner = await screen.findByTestId('stored-here-banner');
+    expect(banner).toHaveTextContent('This vault is stored only on this phone. Use Save a copy to keep a backup.');
+    await user.click(within(banner).getByTestId('stored-here-save-copy'));
+    await waitFor(() => expect(calls.some((c) => c.cmd === 'save_backup_copy')).toBe(true));
+    expect(await screen.findByText('Copy saved')).toBeInTheDocument();
+    expect(props.onoverview).toHaveBeenCalledWith(expect.objectContaining({ storedOnlyHere: false }));
+  });
+
+  it('Dismiss hides the banner for good', async () => {
+    const { calls, props, user } = setup({ storedOnlyHere: true });
+    await user.click(await screen.findByTestId('stored-here-dismiss'));
+    await waitFor(() => expect(calls.some((c) => c.cmd === 'dismiss_stored_only_here')).toBe(true));
+    expect(props.onoverview).toHaveBeenCalledWith(expect.objectContaining({ storedOnlyHere: false }));
+    expect(calls.some((c) => c.cmd === 'save_backup_copy')).toBe(false);
+  });
+
+  it('no banner for a vault that has a backup or was opened', async () => {
+    setup();
+    await screen.findAllByTestId('entry-row');
+    expect(screen.queryByTestId('stored-here-banner')).toBeNull();
+  });
+
+  it('the app bar menu has Save a copy…; Back closes the menu', async () => {
+    const { calls, user } = setup({ backup: 'saved' });
+    await screen.findAllByTestId('entry-row');
+    await user.click(screen.getByTestId('appbar-more'));
+    const sheet = await screen.findByTestId('context-menu');
+    expect(sheet).toHaveAttribute('data-sheet', 'true');
+    await systemBack();
+    await waitFor(() => expect(screen.queryByTestId('context-menu')).toBeNull());
+
+    await user.click(screen.getByTestId('appbar-more'));
+    await user.click(within(await screen.findByTestId('context-menu')).getByTestId('menu-save-copy'));
+    await waitFor(() => expect(calls.some((c) => c.cmd === 'save_backup_copy')).toBe(true));
+    expect(await screen.findByText('Copy saved')).toBeInTheDocument();
+    expect(screen.queryByTestId('context-menu')).toBeNull();
+  });
+
+  it('a cancelled picker says nothing', async () => {
+    const first = setup({ backup: 'cancelled' });
+    await screen.findAllByTestId('entry-row');
+    await first.user.click(screen.getByTestId('appbar-more'));
+    await first.user.click(within(await screen.findByTestId('context-menu')).getByTestId('menu-save-copy'));
+    await waitFor(() => expect(first.calls.some((c) => c.cmd === 'save_backup_copy')).toBe(true));
+    expect(screen.queryByText('Copy saved')).toBeNull();
+    expect(first.props.onoverview).not.toHaveBeenCalled();
+  });
+
+  it('a failed write shows the reason', async () => {
+    const { user } = setup({ backup: 'error' });
+    await screen.findAllByTestId('entry-row');
+    await user.click(screen.getByTestId('appbar-more'));
+    await user.click(within(await screen.findByTestId('context-menu')).getByTestId('menu-save-copy'));
+    expect(await screen.findByText('Could not save the copy: no space left')).toBeInTheDocument();
   });
 });

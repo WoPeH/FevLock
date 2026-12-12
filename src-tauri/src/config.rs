@@ -20,6 +20,10 @@ pub struct Config {
     pub vault: Option<RememberedVault>,
     #[serde(default)]
     pub window: Option<WindowGeometry>,
+    /// Android: the vault (by id) that still shows "This vault is stored only on this
+    /// phone" (US-16 AC 13), until it is dismissed or a copy is saved.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stored_only_here: Option<Uuid>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -52,6 +56,7 @@ impl Default for Config {
             version: CONFIG_VERSION,
             vault: None,
             window: None,
+            stored_only_here: None,
         }
     }
 }
@@ -118,6 +123,7 @@ mod tests {
                 y: 40,
                 maximized: false,
             }),
+            stored_only_here: Some(Uuid::new_v4()),
         };
         config.save(&path).unwrap();
         assert_eq!(Config::load(&path), config);

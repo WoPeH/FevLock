@@ -132,6 +132,7 @@ pub async fn create_vault(
     overwrite: bool,
 ) -> Result<VaultOverview, CommandError> {
     let password = SecretString::from(password);
+    let private = path.is_none();
     let path = match path {
         Some(path) => with_vault_extension(PathBuf::from(path)),
         None => state.lock().private_vault_path(&name),
@@ -143,7 +144,14 @@ pub async fn create_vault(
         Ok::<_, CommandError>((path, vault))
     })
     .await??;
-    Ok(state.lock().install_created(path, vault))
+    let mut session = state.lock();
+    let overview = session.install_created(path, vault);
+    if private {
+        // "This vault is stored only on this phone" (US-16 AC 13).
+        session.mark_stored_only_here();
+        return session.overview();
+    }
+    Ok(overview)
 }
 
 // ----- Unlock (US-02) ----------------------------------------------------------
@@ -431,6 +439,30 @@ pub async fn save_copy_as<R: Runtime>(
     with_session(app, move |s| s.save_copy_as(dest).map(Some)).await
 }
 
+/// "Save a copy…" (US-16 AC 12): the vault, encrypted as a copy with a new vault id,
+/// goes to a file the user picks. FevLock keeps working on the open vault. `None`:
+/// the picker was cancelled.
+#[tauri::command]
+pub async fn save_backup_copy<R: Runtime>(
+    app: AppHandle<R>,
+) -> Result<Option<VaultOverview>, CommandError> {
+    let (bytes, name) = with_session(app.clone(), Session::backup_copy).await?;
+    if !write_backup(app.clone(), bytes, name).await? {
+        return Ok(None);
+    }
+    with_session(app, Session::clear_stored_only_here)
+        .await
+        .map(Some)
+}
+
+/// "Dismiss" on "This vault is stored only on this phone" (US-16 AC 13).
+#[tauri::command]
+pub async fn dismiss_stored_only_here<R: Runtime>(
+    app: AppHandle<R>,
+) -> Result<VaultOverview, CommandError> {
+    with_session(app, Session::clear_stored_only_here).await
+}
+
 /// Called when the window gets focus (US-17 AC 7).
 #[tauri::command]
 pub async fn check_external_change<R: Runtime>(app: AppHandle<R>) -> Result<bool, CommandError> {
@@ -564,6 +596,32 @@ async fn pick_copy_path<R: Runtime>(
     Ok(picked
         .and_then(|p| p.into_path().ok())
         .map(with_vault_extension))
+}
+
+/// Writes a backup copy to a file the user picks. `Ok(false)`: cancelled.
+#[cfg(target_os = "android")]
+async fn write_backup<R: Runtime>(
+    app: AppHandle<R>,
+    bytes: Vec<u8>,
+    name: String,
+) -> Result<bool, CommandError> {
+    blocking(move || crate::android::save_new_document(&app, &name, &bytes)).await?
+}
+
+/// Writes a backup copy to a file the user picks. `Ok(false)`: cancelled.
+#[cfg(not(target_os = "android"))]
+async fn write_backup<R: Runtime>(
+    app: AppHandle<R>,
+    bytes: Vec<u8>,
+    _name: String,
+) -> Result<bool, CommandError> {
+    let Some(dest) = pick_copy_path(app, "Save a copy").await? else {
+        return Ok(false);
+    };
+    blocking(move || fevlock_core::store::write_atomic(&dest, &bytes, false))
+        .await?
+        .map_err(CommandError::from)?;
+    Ok(true)
 }
 
 /// A file name from the vault name: no characters Windows forbids, never empty.

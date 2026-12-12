@@ -153,6 +153,8 @@ pub fn run() {
             commands::retry_save,
             commands::force_save,
             commands::save_copy_as,
+            commands::save_backup_copy,
+            commands::dismiss_stored_only_here,
             commands::check_external_change,
             commands::reload_vault,
             commands::kdf_benchmark,

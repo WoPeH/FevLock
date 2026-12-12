@@ -5,6 +5,7 @@
   // - file moved or deleted (AC 5): Save it here again / Save a copy as…
   // - changed outside FevLock (AC 6): Resolve… (opens the conflict dialog)
   // - changed outside FevLock, nothing unsaved (AC 7): Reload
+  // - Android, a new vault (US-16 AC 13): "stored only on this phone", Save a copy
   import { slide } from 'svelte/transition';
   import { cubicOut } from 'svelte/easing';
   import Button from './Button.svelte';
@@ -22,6 +23,9 @@
     onresolve: () => void;
     onreload: () => void;
     ondismissexternal: () => void;
+    storedOnlyHere?: boolean;
+    onbackup?: () => void;
+    ondismissstored?: () => void;
   }
 
   let {
@@ -35,6 +39,9 @@
     onresolve,
     onreload,
     ondismissexternal,
+    storedOnlyHere = false,
+    onbackup,
+    ondismissstored,
   }: Props = $props();
 </script>
 
@@ -74,6 +81,17 @@
       <button type="button" class="dismiss" aria-label="Dismiss" data-testid="external-change-dismiss" onclick={ondismissexternal}>
         <Icon name="close" size={14} />
       </button>
+    </div>
+  </div>
+{:else if storedOnlyHere}
+  <div class="banner info" role="status" data-testid="stored-here-banner" transition:slide={{ duration: 180, easing: cubicOut }}>
+    <Icon name="phone" />
+    <div class="text">
+      <p class="message">This vault is stored only on this phone. Use <strong>Save a copy</strong> to keep a backup.</p>
+    </div>
+    <div class="actions">
+      <Button variant="secondary" testid="stored-here-save-copy" onclick={() => onbackup?.()}>Save a copy</Button>
+      <Button variant="ghost" testid="stored-here-dismiss" onclick={() => ondismissstored?.()}>Dismiss</Button>
     </div>
   </div>
 {/if}

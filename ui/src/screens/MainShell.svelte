@@ -82,6 +82,8 @@
   /** No glide for the first placement: the highlight starts where it belongs. */
   let indicatorReady = $state(false);
   let groupMenu = $state<{ id: string; x: number; y: number } | null>(null);
+  /** Phone: the app bar's ⋮ menu (US-16 AC 12). */
+  let moreMenu = $state(false);
   /** The group waiting for "Delete group?" (US-12 AC 5). */
   let deletingGroup = $state<GroupInfo | null>(null);
   let groupBusy = $state(false);
@@ -572,6 +574,31 @@
     }
   }
 
+  /**
+   * "Save a copy…" (US-16 AC 12, 13): a backup in a file the user picks. Not through
+   * `change()`: the picker can stay open a long time, and that isn't "Saving…".
+   */
+  async function saveBackup() {
+    moreMenu = false;
+    try {
+      const next = await api.saveBackupCopy();
+      if (next) {
+        onoverview(next);
+        toasts.show({ kind: 'info', message: 'Copy saved', duration: 3000 });
+      }
+    } catch (e) {
+      toasts.show({ kind: 'error', message: toCommandError(e).message, duration: 5000 });
+    }
+  }
+
+  async function dismissStoredOnlyHere() {
+    try {
+      onoverview(await api.dismissStoredOnlyHere());
+    } catch (e) {
+      toasts.show({ kind: 'error', message: toCommandError(e).message, duration: 5000 });
+    }
+  }
+
   async function reload() {
     const ok = await bannerAction(() => api.reloadVault());
     // `null`: the file could not be read and Rust locked the vault; App switches screens.
@@ -756,7 +783,7 @@
       : (inGroup ? 1 : 0) +
           (query !== '' ? 1 : 0) +
           (panel === 'closed' ? 0 : panel === 'edit' ? 2 : 1) +
-          (menu || groupMenu ? 1 : 0),
+          (menu || groupMenu || moreMenu ? 1 : 0),
   );
   /** History entries added for the layers. */
   let pushed = 0;
@@ -799,6 +826,7 @@
   function closeTopLayer() {
     if (menu) menu = null;
     else if (groupMenu) groupMenu = null;
+    else if (moreMenu) moreMenu = false;
     else if (formOpen()) form?.requestCancel();
     else if (panel === 'detail') closePanel(false);
     else if (query !== '') clearSearch();
@@ -863,6 +891,9 @@
     onresolve={() => (conflictOpen = true)}
     onreload={() => void reload()}
     ondismissexternal={() => (externalChange = false)}
+    storedOnlyHere={mobile && overview.storedOnlyHere === true}
+    onbackup={() => void saveBackup()}
+    ondismissstored={() => void dismissStoredOnlyHere()}
   />
 {/snippet}
 
@@ -958,6 +989,16 @@
       <span class="spacer"></span>
       <button type="button" class="appbar-btn" aria-label="Lock" data-testid="appbar-lock" onclick={onlock}>
         <Icon name="lock" size={20} />
+      </button>
+      <button
+        type="button"
+        class="appbar-btn"
+        aria-label="More"
+        aria-haspopup="menu"
+        data-testid="appbar-more"
+        onclick={() => (moreMenu = true)}
+      >
+        <Icon name="more" size={20} />
       </button>
     </header>
 
@@ -1188,6 +1229,16 @@
     sheet={mobile}
     title={overview.groups.find((g) => g.id === groupMenuId)?.name}
     onclose={() => (groupMenu = null)}
+  />
+{/if}
+
+{#if moreMenu}
+  <ContextMenu
+    x={0}
+    y={0}
+    sheet
+    items={[{ label: 'Save a copy…', testid: 'menu-save-copy', run: () => void saveBackup() }]}
+    onclose={() => (moreMenu = false)}
   />
 {/if}
 

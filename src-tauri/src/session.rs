@@ -47,6 +47,9 @@ pub struct Session {
     /// Android: when the app went to the background. Wall-clock time, because the
     /// monotonic clock stops while the phone sleeps.
     background_since: Option<SystemTime>,
+    /// A system file picker FevLock opened is on screen: covering FevLock with it is
+    /// not "going to the background" (US-03 AC 3), however long the user browses.
+    picker_open: bool,
     pending_recovery: Option<FoundRecovery>,
     clipboard: ClipboardGuard,
 }
@@ -157,6 +160,8 @@ pub struct VaultOverview {
     pub groups: Vec<GroupInfo>,
     pub save_state: SaveState,
     pub save_problem: Option<SaveProblem>,
+    /// Android: show "This vault is stored only on this phone" (US-16 AC 13).
+    pub stored_only_here: bool,
 }
 
 /// The answer to every change: the new overview (counts, save state) and, for
@@ -326,6 +331,7 @@ impl Session {
             open: None,
             last_activity: Instant::now(),
             background_since: None,
+            picker_open: false,
             pending_recovery: None,
             clipboard: ClipboardGuard::new(clipboard),
         }
@@ -507,7 +513,35 @@ impl Session {
                 SaveState::Saved
             },
             save_problem: open.problem.clone(),
+            stored_only_here: self.config.stored_only_here == Some(open.vault.vault_id()),
         })
+    }
+
+    // ----- Android: "stored only on this phone" and "Save a copy…" (US-16) -----------
+
+    /// A vault was just created in app-private storage (US-16 AC 13).
+    pub fn mark_stored_only_here(&mut self) {
+        if let Some(open) = self.open.as_ref() {
+            self.config.stored_only_here = Some(open.vault.vault_id());
+            self.save_config();
+        }
+    }
+
+    /// "Dismiss" on the banner, or a copy was saved.
+    pub fn clear_stored_only_here(&mut self) -> Result<VaultOverview, CommandError> {
+        if self.config.stored_only_here.take().is_some() {
+            self.save_config();
+        }
+        self.overview()
+    }
+
+    /// "Save a copy…" (US-16 AC 12): the vault encrypted as a **copy** (new vault id, no
+    /// parent, TD-02), and a file name to suggest. The open vault doesn't change: it
+    /// stays the one FevLock works on, and the copy is a backup.
+    pub fn backup_copy(&mut self) -> Result<(Vec<u8>, String), CommandError> {
+        let open = self.open.as_mut().ok_or_else(CommandError::no_vault_open)?;
+        let bytes = open.vault.prepare_copy().bytes;
+        Ok((bytes, file_name(&open.path)))
     }
 
     /// Drops the vault: the key and all decrypted data are wiped (US-03 AC 4), pending
@@ -805,7 +839,18 @@ impl Session {
     /// Android `onPause` (US-03 AC 3).
     #[cfg_attr(desktop, allow(dead_code))]
     pub fn went_to_background(&mut self, now: SystemTime) {
-        self.background_since = Some(now);
+        if !self.picker_open {
+            self.background_since = Some(now);
+        }
+    }
+
+    /// Around a system file picker FevLock opens (see `picker_open`).
+    #[cfg_attr(desktop, allow(dead_code))]
+    pub fn set_picker_open(&mut self, open: bool) {
+        self.picker_open = open;
+        if open {
+            self.background_since = None;
+        }
     }
 
     /// Android `onResume`: back in front. Locks if it was in the background too long
@@ -1676,6 +1721,68 @@ mod tests {
         assert!(s.is_open());
         assert!(s.request_lock(true).unwrap(), "Lock anyway");
         assert!(!s.is_open());
+    }
+
+    #[test]
+    fn a_file_picker_is_not_the_background() {
+        let dir = TempDir::new().unwrap();
+        let mut s = session(&dir);
+        create(&mut s, &dir, "V");
+        let t0 = SystemTime::now();
+        s.set_picker_open(true);
+        s.went_to_background(t0);
+        assert!(!s.lock_if_long_in_background(t0 + Duration::from_secs(120)));
+        s.set_picker_open(false);
+        assert!(!s.came_to_foreground(t0 + Duration::from_secs(121)));
+        assert!(s.is_open());
+    }
+
+    #[test]
+    fn backup_copy_is_a_copy_and_leaves_the_vault_alone() {
+        let dir = TempDir::new().unwrap();
+        let mut s = session(&dir);
+        let path = create(&mut s, &dir, "Mine");
+        let id = s.open.as_ref().unwrap().vault.vault_id();
+        let before = nonce_on_disk(&path);
+
+        let (bytes, name) = s.backup_copy().unwrap();
+        assert_eq!(name, "Mine.fevlock");
+        let copy = dir.path().join("copy.fevlock");
+        fs::write(&copy, &bytes).unwrap();
+        let header = store::read_header(&copy).unwrap().unwrap().unwrap();
+        assert_ne!(header.vault_id, id, "a copy gets a new vault id");
+        assert_eq!(header.parent_nonce, [0; 24], "and no parent");
+        // The opened copy has the same data.
+        let opened = store::open_file(&copy, &pw(MASTER)).unwrap();
+        assert_eq!(opened.name(), "Mine");
+
+        // The open vault is untouched: same id, same file, nothing to save.
+        let open = s.open.as_ref().unwrap();
+        assert_eq!(open.vault.vault_id(), id);
+        assert_eq!(open.path, path);
+        assert!(!s.has_unsaved_changes());
+        assert_eq!(nonce_on_disk(&path), before);
+    }
+
+    #[test]
+    fn stored_only_here_notice_until_dismissed() {
+        let dir = TempDir::new().unwrap();
+        let mut s = session(&dir);
+        create(&mut s, &dir, "V");
+        assert!(!s.overview().unwrap().stored_only_here);
+        s.mark_stored_only_here();
+        assert!(s.overview().unwrap().stored_only_here);
+        // Remembered across restarts.
+        assert_eq!(
+            Config::load(&s.paths.config_file).stored_only_here,
+            s.config.stored_only_here
+        );
+        assert!(!s.clear_stored_only_here().unwrap().stored_only_here);
+        assert!(
+            Config::load(&s.paths.config_file)
+                .stored_only_here
+                .is_none()
+        );
     }
 
     #[test]

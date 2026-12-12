@@ -79,6 +79,8 @@ export interface VaultOverview {
   groups: GroupInfo[];
   saveState: SaveState;
   saveProblem: SaveProblem | null;
+  /** Android: show "This vault is stored only on this phone" (US-16 AC 13). */
+  storedOnlyHere?: boolean;
 }
 
 /** A list row (US-04). Never contains a password (TD-03). */
@@ -244,6 +246,9 @@ export const api = {
   forceSave: () => call<VaultOverview>('force_save'),
   /** `null`: the file dialog was cancelled. */
   saveCopyAs: () => call<VaultOverview | null>('save_copy_as'),
+  /** Android "Save a copy…" (US-16 AC 12): a backup; the open vault stays. `null`: cancelled. */
+  saveBackupCopy: () => call<VaultOverview | null>('save_backup_copy'),
+  dismissStoredOnlyHere: () => call<VaultOverview>('dismiss_stored_only_here'),
   checkExternalChange: () => call<boolean>('check_external_change'),
   /** `null`: the new file could not be read, so the vault was locked. */
   reloadVault: () => call<VaultOverview | null>('reload_vault'),

@@ -22,6 +22,8 @@
     back: 'M19 12H5 M11 6l-6 6 6 6',
     list: 'M9 6h11 M9 12h11 M9 18h11 M4.5 6h.01 M4.5 12h.01 M4.5 18h.01',
     folder: 'M3 7a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1Z',
+    more: 'M12 5h.01 M12 12h.01 M12 19h.01',
+    phone: 'M8 3h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z M11 18h2',
   } as const;
 
   export type IconName = keyof typeof PATHS;

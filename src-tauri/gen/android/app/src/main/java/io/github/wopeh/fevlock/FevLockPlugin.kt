@@ -4,9 +4,15 @@ import android.app.Activity
 import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.PersistableBundle
+import android.util.Base64
+import androidx.activity.result.ActivityResult
+import java.security.MessageDigest
 import java.util.UUID
+import app.tauri.annotation.ActivityCallback
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
 import app.tauri.annotation.TauriPlugin
@@ -17,6 +23,18 @@ import app.tauri.plugin.Plugin
 @InvokeArg
 class ClipboardTextArgs {
   lateinit var text: String
+}
+
+@InvokeArg
+class CreateDocumentArgs {
+  lateinit var name: String
+}
+
+@InvokeArg
+class WriteDocumentArgs {
+  lateinit var uri: String
+  /** The encrypted vault, base64. */
+  lateinit var data: String
 }
 
 /**
@@ -114,4 +132,54 @@ class FevLockPlugin(private val activity: Activity) : Plugin(activity) {
     }
     clipboard.clearPrimaryClip()
   }
+
+  // ----- Files (US-16 AC 11, 12; TD-02 B) ---------------------------------------------
+
+  /** The system "create file" picker. Resolves `{ uri }`, or `{ uri: null }` if cancelled. */
+  @Command
+  fun createDocument(invoke: Invoke) {
+    val args = invoke.parseArgs(CreateDocumentArgs::class.java)
+    val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+      addCategory(Intent.CATEGORY_OPENABLE)
+      // No MIME type is registered for .fevlock; this keeps the name as typed.
+      type = "application/octet-stream"
+      putExtra(Intent.EXTRA_TITLE, args.name)
+    }
+    startActivityForResult(invoke, intent, "pickedDocument")
+  }
+
+  @ActivityCallback
+  fun pickedDocument(invoke: Invoke, result: ActivityResult) {
+    val uri = if (result.resultCode == Activity.RESULT_OK) result.data?.data else null
+    invoke.resolve(JSObject().put("uri", uri?.toString()))
+  }
+
+  /**
+   * Writes the whole file (TD-02 B): "wt" (write + truncate), then reads it back and
+   * compares, because some providers ignore truncate and leave old bytes at the end.
+   * Runs off the main thread.
+   */
+  @Command
+  fun writeDocument(invoke: Invoke) {
+    val args = invoke.parseArgs(WriteDocumentArgs::class.java)
+    Thread {
+      try {
+        val uri = Uri.parse(args.uri)
+        val bytes = Base64.decode(args.data, Base64.NO_WRAP)
+        val resolver = activity.contentResolver
+        val out = resolver.openOutputStream(uri, "wt") ?: throw IllegalStateException("the file could not be opened")
+        out.use { it.write(bytes); it.flush() }
+        val back = resolver.openInputStream(uri)?.use { it.readBytes() }
+          ?: throw IllegalStateException("the file could not be read back")
+        if (!MessageDigest.isEqual(sha256(back), sha256(bytes))) {
+          throw IllegalStateException("the file did not read back the same (${back.size} of ${bytes.size} bytes)")
+        }
+        invoke.resolve()
+      } catch (e: Exception) {
+        invoke.reject(e.message ?: e.javaClass.simpleName)
+      }
+    }.start()
+  }
+
+  private fun sha256(bytes: ByteArray): ByteArray = MessageDigest.getInstance("SHA-256").digest(bytes)
 }

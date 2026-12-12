@@ -1220,6 +1220,7 @@ name = "fevlock-app"
 version = "0.1.0"
 dependencies = [
  "arboard",
+ "base64 0.23.1",
  "fevlock-core",
  "serde",
  "serde_json",

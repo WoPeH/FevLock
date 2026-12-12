@@ -103,6 +103,15 @@ impl CommandError {
         )
     }
 
+    /// "Save a copy…" could not write the picked file (US-16 AC 12).
+    #[cfg_attr(desktop, allow(dead_code))]
+    pub fn save_copy_failed(detail: impl std::fmt::Display) -> Self {
+        Self::new(
+            ErrorCode::SaveFailed,
+            format!("Could not save the copy: {detail}"),
+        )
+    }
+
     pub fn invalid_url() -> Self {
         Self::new(
             ErrorCode::InvalidUrl,

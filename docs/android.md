@@ -78,12 +78,18 @@ thread, because a Kotlin call made from Android's main thread would never return
   time, because the phone's monotonic clock stops while it sleeps.
 - **`FLAG_SECURE` (AC 9):** set in `MainActivity` for release builds. Debug builds
   (`android:dev`, the emulator) leave it off, so issues can still be screenshotted.
+- **Save a copy… (AC 12, 13):** in the ⋮ menu, and on the one-time "stored only on
+  this phone" banner after creating a vault. The system "create file" picker opens, and
+  the vault is written there encrypted as a copy (new vault id), then read back and
+  compared. FevLock keeps working on the phone's vault; the copy is a backup. While a
+  picker FevLock opened is on screen, the 30 s background lock waits.
 - **Remove animations (AC 16):** the WebView turns it into
   `prefers-reduced-motion: reduce` by itself. It is read when the app starts, so a
   change takes effect after FevLock is restarted.
 
 ## Not done yet
 
-- Opening an existing vault with the system file picker, **Save a copy…**, saving to
-  picker files (AC 11, 12; spike S3). "Open existing vault" is hidden on Android.
-- The one-time "stored only on this phone" banner (AC 13), with **Save a copy**.
+- Opening an existing vault with the system file picker and saving back to it (AC 11;
+  spike S3). "Open existing vault" is hidden on Android.
+- **Save a copy as…** in the save-error flows (US-17) continues with the copy, so it
+  needs saving to picker files too. Until then it uses the generic dialog.

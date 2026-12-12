@@ -131,6 +131,8 @@ no sidebar and no status bar. Rows, search, details and the form keep their test
 |---|---|
 | `list-title`, `list-count` | In the top app bar: the view's name and count, or "Groups" |
 | `appbar-lock` | Lock, in the top app bar (AC 8) |
+| `appbar-more` | The ⋮ menu: a bottom sheet (`context-menu`) with `menu-save-copy` (**Save a copy…**, AC 12) |
+| `stored-here-banner` | "This vault is stored only on this phone…" after creating a vault, until dismissed or a copy is saved (AC 13): `stored-here-save-copy`, `stored-here-dismiss` |
 | `appbar-back` | ← in the app bar while a group opened from the Groups tab is shown |
 | `nav-all`, `nav-favorites`, `nav-groups` | The bottom bar; the active tab has `aria-current="page"` |
 | `groups-screen` | The Groups tab: the group list (`sidebar-group` rows, `sidebar-new-group`). A tap opens the group (AC 2) |
