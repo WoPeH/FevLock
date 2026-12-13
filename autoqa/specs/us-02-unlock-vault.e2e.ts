@@ -6,7 +6,7 @@ import { pickFromDownloads } from '../support/picker.ts';
 import { main, unlock, welcome } from '../support/screens/index.ts';
 import { checkVault, deviceSha256, pullAppFile, TEST_PASSWORD, testVault } from '../support/vault.ts';
 
-describe('US-02 Unlock a vault', () => {
+describe('US-02 Unlock a vault @access', () => {
   describe('with a remembered vault', () => {
     let source: string;
 
@@ -18,12 +18,12 @@ describe('US-02 Unlock a vault', () => {
       await toWebview();
     });
 
-    it('US-02 AC1: the unlock screen shows the vault name, with the password field focused', async () => {
-      await expect(unlock.vaultName()).toHaveText('E2E');
+    it('US-02 AC1: the unlock screen shows the vault name, with the password field focused @smoke', async () => {
+      await expect(unlock.vaultName()).toHaveText('Test vault (20)');
       await expect(unlock.password()).toBeFocused();
     });
 
-    it('US-02 AC2: the correct password opens the entry list', async () => {
+    it('US-02 AC2: the correct password opens the entry list @smoke', async () => {
       await unlock.unlockWith(TEST_PASSWORD);
       expect(await main.countValue()).toBe(20);
       // Unlocking reads the file; it must not rewrite it.
@@ -32,7 +32,7 @@ describe('US-02 Unlock a vault', () => {
       expect(onDevice).toEqual(original);
     });
 
-    it('US-02 AC3: a wrong password shakes the field, shows the error and clears the field', async () => {
+    it('US-02 AC3: a wrong password shakes the field, shows the error and clears the field @smoke', async () => {
       // The shake class lasts 300 ms: record it with a watcher instead of polling for it.
       await browser.execute(() => {
         const w = window as unknown as { sawShake: boolean };

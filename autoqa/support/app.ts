@@ -2,9 +2,10 @@
 import { readFileSync } from 'node:fs';
 import { adb } from './adb.ts';
 import { config } from './config.ts';
-import { NATIVE } from './contexts.ts';
+import { NATIVE, toWebview } from './contexts.ts';
 import { markTestStart } from './evidence.ts';
-import { vaultIdOf } from './vault.ts';
+import { checkVault, TEST_PASSWORD, testVault, vaultIdOf } from './vault.ts';
+import { unlock } from './screens/unlock.ts';
 
 /** Stops the app and wipes its data (vaults, config, preferences, granted URI permissions). */
 export function resetAppData(): void {
@@ -26,12 +27,15 @@ export async function startFresh({ launch = true } = {}): Promise<void> {
   if (launch) await launchApp();
 }
 
-/** Places a vault in app storage and remembers it in config.json, as if it had been opened
- *  before. Call between `startFresh({ launch: false })` and `launchApp()`. Returns the vault id. */
-export function seedVault(file: string, name = 'E2E'): string {
+/** Places a vault (made with TEST_PASSWORD) in app storage and remembers it in config.json,
+ *  as if it had been opened before. Call between `startFresh({ launch: false })` and `launchApp()`. Returns the vault id. */
+export function seedVault(file: string, fileName = 'E2E'): string {
   const vaultId = vaultIdOf(readFileSync(file));
-  adb.pushToApp(config.appId, file, `vaults/${name}.fevlock`);
-  const appConfig = { version: 1, vault: { path: `${appDir()}/vaults/${name}.fevlock`, vaultId, displayName: name } };
+  const report = checkVault(file);
+  if (!report.ok) throw new Error(`Cannot seed ${file}: ${report.message}`);
+  adb.pushToApp(config.appId, file, `vaults/${fileName}.fevlock`);
+  // The display name is the vault's own name, as the app writes it after an unlock.
+  const appConfig = { version: 1, vault: { path: `${appDir()}/vaults/${fileName}.fevlock`, vaultId, displayName: report.name } };
   adb.pushToApp(config.appId, Buffer.from(JSON.stringify(appConfig)), 'config.json');
   return vaultId;
 }
@@ -62,4 +66,31 @@ export function pushToDownloads(data: string | Buffer, fileName: string): string
 /** Removes the vault files a test put into Downloads. */
 export function clearDownloads(): void {
   adb.shell(`rm -f ${DOWNLOADS}/*.fevlock`);
+}
+
+/** Stops and starts the app, keeping its data (a restart, not a fresh install). */
+export async function relaunchApp(): Promise<void> {
+  await driver.switchContext(NATIVE);
+  adb.shell(`am force-stop ${config.appId}`);
+  await launchApp();
+  await toWebview();
+}
+
+/** Starts from a remembered vault of `count` generated entries, unlocked unless
+ *  `unlocked: false`. Returns the host path of the vault file that was seeded. */
+export async function startWithVault({ count = 20, unlocked = true } = {}): Promise<string> {
+  const source = testVault(count);
+  await startFresh({ launch: false });
+  seedVault(source, 'E2E');
+  await launchApp();
+  await toWebview();
+  if (unlocked) await unlock.unlockWith(TEST_PASSWORD);
+  return source;
+}
+
+/** Path of the remembered vault, from config.json. */
+export function rememberedVaultPath(): string {
+  const vault = readAppConfig()?.vault as { path?: string } | undefined;
+  if (!vault?.path) throw new Error('No vault remembered in config.json');
+  return vault.path;
 }

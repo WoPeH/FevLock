@@ -133,15 +133,39 @@ their real values, since they are the requirements under test.
    `docs/ui-test-hooks.md`. Missing ids are added to the app and that document together.
 6. **One behaviour per test**, structured Arrange / Act / Assert. Titles start with the
    criterion: `US-08 AC3: Undo restores the entry with all its fields`.
-7. **Screen objects.** Each screen is a class that owns its selectors and actions.
+7. **Screen objects.** Each screen is a module in `autoqa/support/screens/` that owns its
+   selectors and actions; specs do not use test ids directly.
 
 ## 8. Suites
 
-Tags appear in test titles and are selected with `--mochaOpts.grep`.
+Tags appear in test titles and are selected with `--mochaOpts.grep` (a regular expression
+over the full title). Spec files without a matching test are skipped without starting a
+session. Every title also starts with its criterion, so `US-07` selects one story.
+
+| Command | Runs |
+|---|---|
+| `npm run autoqa` | Everything |
+| `npm run autoqa:smoke` | `@smoke` |
+| `npm run autoqa:quick` | Everything except `@slow` |
+| `npm run autoqa -- --mochaOpts.grep "<tag or US-NN>"` | One area or story |
+
+**Area tags** (on the `describe` block of each story's spec):
+
+| Tag | Stories |
+|---|---|
+| `@access` | US-01–03: create, unlock, lock |
+| `@browse` | US-04, US-11, US-13: list, search, favorites |
+| `@editing` | US-05, US-07, US-08, US-10: add, edit, delete, generator |
+| `@details` | US-06, US-09: view, copy |
+| `@groups` | US-12 |
+| `@android-platform` | US-14–16 |
+| `@save-problems` | US-17 |
+
+**Suites:**
 
 | Suite | Content | Time budget | Local | CI |
 |---|---|---|---|---|
-| `@smoke` | Main user path, both AVDs | < 10 min | Before commits that touch the app | Every push |
+| `@smoke` | Main user path as short independent tests, both AVDs | < 10 min | Before commits that touch the app | Every push |
 | regression | All automated criteria | < 45 min | Before release APKs and large changes | Nightly, on demand |
 | `@android-platform` | Lifecycle, clipboard, gestures, system back, pickers, layout | in regression | as regression | as regression |
 | `@save-problems` | US-17 fault injection, recovery copies | in regression | as regression | as regression |
@@ -188,8 +212,9 @@ Tags appear in test titles and are selected with `--mochaOpts.grep`.
 | Risk | Mitigation |
 |---|---|
 | Chromedriver does not match the emulator's WebView | Spike SP1; Appium downloads the matching Chromedriver |
-| System file picker differs across Android versions and vendors | Few picker tests; picker steps isolated in one `SystemPicker` screen object |
+| System file picker differs across Android versions and vendors | Few picker tests; picker steps isolated in `autoqa/support/picker.ts` |
 | Android 9 ships WebView 69, which cannot run the UI; Chromedriver 137+ cannot automate Android 9 | The API 28 AVD runs WebView 105, the supported minimum, installed by adb (plan, phase 0) |
+| Android 17 (API 37) `system_server` deadlocks when `dumpsys activity cao` runs while the cached-app freezer updates, and the watchdog restarts or reboots the emulator. Appium runs that dump each time it collects WebView details | AutoQA sets `appium:ensureWebviewsHavePages` and `appium:enableWebviewDetailsCollection` to `false`; `toWebview()` waits for the page itself |
 | Timer-based tests are unstable on slow emulators | Margins on both sides of each limit, `@slow` tag, no silent retries |
 | Emulator behaviour differs from physical phones | Manual checklist |
 | Tests reach personal data | Data safety rules (§5) |

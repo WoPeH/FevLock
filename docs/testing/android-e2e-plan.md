@@ -3,7 +3,7 @@
 Work items, order and status of the Android E2E suite. Approach: [test-strategy.md](test-strategy.md).
 Coverage: [traceability.md](traceability.md).
 
-**Status (2026-12-12):** phases 0 and 1 complete; phase 2 next.
+**Status (2026-12-13):** phases 0–2 complete; phase 3 next.
 
 Each phase is reviewed before it is committed.
 
@@ -29,7 +29,7 @@ Each phase is reviewed before it is committed.
 |---|---|---|
 | 0 | AVDs, Appium installed, spikes SP1–SP6 completed | done |
 | 1 | AutoQA skeleton: one passing test, failure evidence | done |
-| 2 | Testability tasks T1–T4, seeding helpers, screen objects, `@smoke` | — |
+| 2 | Testability tasks T1–T4, seeding helpers, screen objects, `@smoke` | done |
 | 3 | Regression for US-01…US-13 | — |
 | 4 | `@android-platform` | — |
 | 5 | `@save-problems` (US-17) | — |
@@ -73,8 +73,10 @@ App tasks T1–T4 (§4).
 - [x] `toWebview()` waits until the page answers a script: after an app restart Appium can still be reconnecting to the new page.
 - [x] Screen objects in `support/screens/`: welcome, create, unlock, main (phone layout), entryList, details, entryForm, toast.
 - [x] First tests on them: US-02 AC 1–3 and AC 5–8 (the six bad files through the picker), on API 37 and API 28.
-- [ ] `@smoke`: create a vault and dismiss the banner → relaunch, wrong then correct password → add an entry through the FAB (verified by the oracle) → details, reveal, large copy button → swipe left and Undo → system back keeps the scroll position → Lock.
-- [ ] Smoke passes on both AVDs.
+- [x] `@smoke`: 13 independent tests covering the main path (design rules 1 and 6): welcome screen; create a vault (empty list, file in `vaults/`, oracle); created vault remembered after a restart; one-time banner; unlock name and focus, right and wrong password; lock in the app bar; list home with search and bottom navigation; FAB add sheet; save a new entry (details, sorted place, oracle); details and system back at the same scroll position; swipe left and Undo (oracle hash). Reveal and the large copy buttons are regression tests (US-06 AC 4, US-09).
+- [x] Area tags on each story's `describe` (strategy §8); `npm run autoqa:smoke`, `npm run autoqa:quick`; the root `autoqa` scripts pass arguments through to WebdriverIO.
+- [x] Smoke passes on both AVDs: about 1.5 min on each; the full suite (19 tests) about 2 min on API 37 and 1.5 min on API 28.
+- [x] Appium's WebView detail collection is off (`ensureWebviewsHavePages`, `enableWebviewDetailsCollection`): its `dumpsys activity cao` deadlocked `system_server` on API 37 (a watchdog restart and an emulator reboot during runs; none in 6 full runs since).
 
 ### Phase 3 — Regression US-01…US-13
 

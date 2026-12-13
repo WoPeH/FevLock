@@ -17,7 +17,7 @@ once it exists. The rules behind it are in [test-strategy.md](test-strategy.md).
 gate (release gate), perf (phase 8). Tests are named after the criterion, for example
 `US-08 AC3: …`, so a search for `US-08 AC3` finds them.
 
-Last updated: 2026-12-12.
+Last updated: 2026-12-13.
 
 ---
 
@@ -26,13 +26,13 @@ Last updated: 2026-12-12.
 | AC | What is checked on Android | Suite | Status | Test |
 |---|---|---|---|---|
 | 1 | First start shows Create and Open | smoke | automated | `specs/us-01-create-vault.e2e.ts` |
-| 2 | Create (no location step) → empty list; file is in app storage `vaults/` | smoke | planned | — |
+| 2 | Create (no location step) → empty list; file is in app storage `vaults/` (`check_vault`) | smoke | automated | `specs/us-01-create-vault.e2e.ts` |
 | 3 | Mismatch disables Create | — | lower-level | — |
 | 4 | Under 8 characters disables Create | — | lower-level | — |
 | 5 | Strength meter updates from the real Rust scorer | reg | planned | — |
 | 6 | Weak shows a warning, Create stays enabled | reg | planned | — |
 | 7 | Overwrite question. On Android: a used name gets " (2)" instead | reg | planned | — |
-| 8 | After a restart, the vault is remembered | smoke | planned | — |
+| 8 | After a restart, the vault is remembered | smoke | automated | `specs/us-01-create-vault.e2e.ts` |
 
 ## US-02 Unlock a vault
 
@@ -55,7 +55,7 @@ Last updated: 2026-12-12.
 
 | AC | What is checked on Android | Suite | Status | Test |
 |---|---|---|---|---|
-| 1 | Lock in the app bar → unlock screen | smoke | planned | — |
+| 1 | Lock in the app bar → unlock screen | smoke | automated | `specs/us-03-lock-vault.e2e.ts` |
 | 2 | Idle lock (short time in the e2e APK) | plat | planned | — |
 | 3 | 20 s in the background: still open; 35 s: locked | plat | planned | — |
 | 4 | Unsaved form input is gone after a lock | plat | planned | — |
@@ -81,10 +81,10 @@ Last updated: 2026-12-12.
 
 | AC | What is checked on Android | Suite | Status | Test |
 |---|---|---|---|---|
-| 1 | FAB opens a full-screen sheet, Title focused | smoke | planned | — |
+| 1 | FAB opens a full-screen sheet, Title focused | smoke | automated | `specs/us-05-add-entry.e2e.ts` |
 | 2 | Save disabled with an empty title | — | lower-level | — |
 | 3 | Generate opens the generator | reg | planned | — |
-| 4 | Save → sorted place, details shown, file saved (oracle) | smoke | planned | — |
+| 4 | Save → details shown, sorted place, file saved (oracle). The short highlight is not checked | smoke | automated | `specs/us-05-add-entry.e2e.ts` |
 | 5 | Cancel or system back asks when something was typed; closes when empty | reg | planned | — |
 | 6 | Created and modified times shown | reg | planned | — |
 
@@ -92,7 +92,7 @@ Last updated: 2026-12-12.
 
 | AC | What is checked on Android | Suite | Status | Test |
 |---|---|---|---|---|
-| 1 | Tap → detail screen | smoke | planned | — |
+| 1 | Tap → detail screen | smoke | automated | `specs/us-06-view-entry.e2e.ts` |
 | 2 | All fields shown; empty ones hidden | reg | planned | — |
 | 3 | Same number of dots for short and long passwords | reg | planned | — |
 | 4 | Reveal shows the password; hidden again after back, another entry, lock | reg | planned | — |
@@ -123,7 +123,7 @@ Last updated: 2026-12-12.
 |---|---|---|---|---|
 | 1 | Delete from details, swipe left and the long-press menu | reg, plat | planned | — |
 | 2 | Gone at once, file saved, Undo toast | reg | planned | — |
-| 3 | Undo brings back every field, group and time (oracle hash matches) | smoke | planned | — |
+| 3 | Undo brings back every field, group and time (oracle hash matches); deleted by a left swipe | smoke | automated | `specs/us-08-delete-entry.e2e.ts` |
 | 4 | Undo at 4 s works, gone at 6 s; final after a lock | reg | planned | — |
 | 5 | Collapse animation | — | manual | — |
 
@@ -214,20 +214,20 @@ Last updated: 2026-12-12.
 
 | AC | What is checked on Android | Suite | Status | Test |
 |---|---|---|---|---|
-| 1 | List is home; search on top; bottom nav All / Favorites / Groups | smoke | planned | — |
+| 1 | List is home; search on top; bottom nav All / Favorites / Groups | smoke | automated | `specs/us-16-android-layout.e2e.ts` |
 | 2 | Groups tab → tap a group → its entries | reg | planned | — |
-| 3 | Detail screen; system back returns at the same scroll position | smoke | planned | — |
-| 4 | FAB → full-screen add sheet | smoke | planned | — |
+| 3 | Detail screen; system back returns at the same scroll position | smoke | automated | `specs/us-06-view-entry.e2e.ts` |
+| 4 | FAB → full-screen add sheet | smoke | automated | `specs/us-05-add-entry.e2e.ts` |
 | 5 | Swipe left deletes with Undo; swipe right copies the password | plat | planned | — |
 | 6 | Long-press menu: Copy username, Copy password, Edit, Delete | plat | planned | — |
 | 7 | 48 dp targets, content clear of system bars and cutouts, 360 dp | plat | planned | — |
-| 8 | Lock in the top app bar | smoke | planned | — |
+| 8 | Lock in the top app bar | smoke | automated | `specs/us-03-lock-vault.e2e.ts` |
 | 9 | FLAG_SECURE (release APK) | gate | planned | — |
-| 10 | A created vault is in app storage | reg | planned | — |
+| 10 | A created vault is in app storage | reg | automated | `specs/us-01-create-vault.e2e.ts` |
 | 11 | Picker open, remembered after an app restart, saves go to the picked file | plat | planned | — |
 | 11 | Permission survives a phone restart | — | manual | — |
 | 12 | Save a copy writes a readable copy with a new vault id (oracle) | plat | planned | — |
-| 13 | One-time "stored only on this phone" banner | smoke | planned | — |
+| 13 | One-time "stored only on this phone" banner: shown after creating, Dismiss, still gone after a restart. **Save a copy** in it follows with AC 12 | smoke | automated | `specs/us-16-android-layout.e2e.ts` |
 | 14 | Backup rules in the manifest | gate | planned | — |
 | 14 | Device-to-device transfer | — | manual | — |
 | 15 | Back on the list leaves the app without locking | plat | planned | — |

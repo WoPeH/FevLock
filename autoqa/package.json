@@ -5,6 +5,8 @@
   "type": "module",
   "scripts": {
     "test": "wdio run wdio.conf.ts",
+    "smoke": "wdio run wdio.conf.ts --mochaOpts.grep @smoke",
+    "quick": "wdio run wdio.conf.ts --mochaOpts.grep @slow --mochaOpts.invert",
     "setup": "tsx scripts/setup.ts",
     "emulator": "tsx scripts/emulator.ts",
     "check": "tsc --noEmit"

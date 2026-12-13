@@ -25,6 +25,11 @@ export const config: WebdriverIO.Config = {
     'appium:autoLaunch': false,
     'appium:noReset': true,
     'appium:newCommandTimeout': 300,
+    // Each WebView detail collection runs `dumpsys activity cao`, which can deadlock
+    // system_server on Android 17 (API 37) and reboot the emulator. toWebview() checks that
+    // the page answers instead.
+    'appium:ensureWebviewsHavePages': false,
+    'appium:enableWebviewDetailsCollection': false,
   }],
 
   hostname: '127.0.0.1',

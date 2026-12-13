@@ -29,6 +29,11 @@ export async function currentContext(): Promise<string> {
   return String(await driver.getContext());
 }
 
+/** Android's system back (the back gesture or button), not the WebView's history back. */
+export async function systemBack(): Promise<void> {
+  await inNative(() => driver.pressKeyCode(4));
+}
+
 /** Runs `action` in the native context and returns to the context it started in. */
 export async function inNative<T>(action: () => Promise<T>): Promise<T> {
   const before = await currentContext();

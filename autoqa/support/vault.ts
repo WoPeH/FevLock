@@ -43,12 +43,18 @@ export function checkVault(file: string, password = TEST_PASSWORD): VaultReport 
   }
 }
 
-/** Copies a file from the app's private folder to the run folder and returns its host path. */
+/** Copies a file from the app's private folder (relative or absolute path) to the run folder
+ *  and returns its host path. */
 export function pullAppFile(relPath: string): string {
   const dir = join(RUN_DIR, 'pulled');
   mkdirSync(dir, { recursive: true });
-  const file = join(dir, `${Date.now()}-${relPath.replace(/[\\/]/g, '_')}`);
-  writeFileSync(file, adb.runBinary(['run-as', config.appId, 'cat', relPath]));
+  const file = join(dir, `${Date.now()}-${relPath.replace(/[\\/ ]/g, '_')}`);
+  // adb quotes each argument itself (a path with spaces stays one argument).
+  const bytes = adb.runBinary(['run-as', config.appId, 'cat', relPath]);
+  // A failed `cat` still returns output (its error text): compare with the size on the device.
+  const size = Number(adb.runAs(config.appId, `stat -c %s '${relPath}'`).trim());
+  if (bytes.length !== size) throw new Error(`Could not read ${relPath} from app storage: got ${bytes.length} of ${size} bytes`);
+  writeFileSync(file, bytes);
   return file;
 }
 

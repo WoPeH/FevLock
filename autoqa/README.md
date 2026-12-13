@@ -39,6 +39,20 @@ matching Chromedriver into `autoqa/.appium/`.
 
 Example: `AUTOQA_DEVICE=emulator-5562 npm run autoqa` runs the tests on API 28.
 
+### Running a part
+
+```
+npm run autoqa:smoke                                  # @smoke
+npm run autoqa:quick                                  # everything except @slow
+npm run autoqa -- --mochaOpts.grep "@editing"         # one area
+npm run autoqa -- --mochaOpts.grep "US-02 AC3"        # one story or criterion
+npm run autoqa -- --spec specs/us-05-add-entry.e2e.ts # one file
+```
+
+Area tags (`@access`, `@browse`, `@editing`, `@details`, `@groups`, `@android-platform`,
+`@save-problems`) and suite tags (`@smoke`, `@slow`) are listed in
+[the strategy, §8](../docs/testing/test-strategy.md#8-suites).
+
 ## Data safety
 
 Every test wipes the app's data. AutoQA stops before the first test unless the target is an
@@ -78,6 +92,9 @@ Each run writes to `autoqa/.artifacts/<date>_<time>/`: `wdio-appium.log`, JUnit 
   from a remembered vault: `startFresh({ launch: false })`, `seedVault(testVault(20))`,
   `launchApp()`. Generated vaults use `TEST_PASSWORD`.
 - Use the screen objects (`support/screens`) rather than test ids in specs.
+- Put the story's area tag on its `describe`, and `@smoke` / `@slow` on the tests that belong
+  there. Starting from a remembered, unlocked vault: `await startWithVault()`.
+- System back is `systemBack()` (native), not `browser.back()` (WebView history).
 - Check saved data with `checkVault(pullAppFile('vaults/E2E.fevlock'))`, not only with the UI.
 - Find elements with `byTestId()`; switch to the native context (`inNative()`) only for system
   UI such as the file picker.
