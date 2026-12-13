@@ -34,6 +34,16 @@ export async function systemBack(): Promise<void> {
   await inNative(() => driver.pressKeyCode(4));
 }
 
+/** Closes the soft keyboard the way a user does, with a back press, if it is open. While it is
+ *  open, Android gives the first back press to the keyboard, not to the app. */
+export async function closeKeyboard(): Promise<void> {
+  await inNative(async () => {
+    if (!(await driver.isKeyboardShown())) return;
+    await driver.pressKeyCode(4);
+    await driver.waitUntil(async () => !(await driver.isKeyboardShown()), { timeoutMsg: 'The keyboard stayed open' });
+  });
+}
+
 /** Runs `action` in the native context and returns to the context it started in. */
 export async function inNative<T>(action: () => Promise<T>): Promise<T> {
   const before = await currentContext();

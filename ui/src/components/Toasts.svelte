@@ -59,7 +59,7 @@
       >
         ×
       </button>
-      <span class="bar" style:animation-duration="{toast.duration}ms" aria-hidden="true"></span>
+      <span class="bar" style:animation-duration="{toast.duration}ms" aria-hidden="true" data-testid="toast-bar"></span>
     </div>
   {/each}
 </div>

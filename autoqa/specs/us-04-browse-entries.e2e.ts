@@ -1,5 +1,6 @@
 import { startWithVault } from '../support/app.ts';
 import { entryForm, entryList, main } from '../support/screens/index.ts';
+import { relativeTimes } from '../support/times.ts';
 import { checkVault, vaultEntries } from '../support/vault.ts';
 
 /** Compares strings by code point, as Rust compares `String`s. */
@@ -10,24 +11,6 @@ function byCodePoint(a: string, b: string): number {
     if (d) return d;
   }
   return x.length - y.length;
-}
-
-/** The documented rule for the row's time: "just now", "5m ago", "3h ago", "3d ago", "2w ago",
- *  then a date ("8 Dec", or "8 Dec 2024" in another year). Runs on the device: its clock,
- *  time zone and date format. */
-function relativeTimes(isos: string[]): Promise<string[]> {
-  return browser.execute((list: string[]) => list.map((iso) => {
-    const time = Date.parse(iso), ago = Math.max(0, Date.now() - time);
-    const m = 60_000, h = 60 * m, d = 24 * h, w = 7 * d;
-    if (ago < m) return 'just now';
-    if (ago < h) return `${Math.floor(ago / m)}m ago`;
-    if (ago < d) return `${Math.floor(ago / h)}h ago`;
-    if (ago < w) return `${Math.floor(ago / d)}d ago`;
-    if (ago < 5 * w) return `${Math.floor(ago / w)}w ago`;
-    const date = new Date(time);
-    const sameYear = date.getFullYear() === new Date().getFullYear();
-    return date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', ...(sameYear ? {} : { year: 'numeric' }) });
-  }), isos);
 }
 
 describe('US-04 Browse entries @browse', () => {

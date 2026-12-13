@@ -3,7 +3,7 @@
 Work items, order and status of the Android E2E suite. Approach: [test-strategy.md](test-strategy.md).
 Coverage: [traceability.md](traceability.md).
 
-**Status (2026-12-13):** phases 0–2 complete; phase 3 in progress (3a done).
+**Status (2026-12-13):** phases 0–2 complete; phase 3 in progress (3a and 3b done).
 
 Each phase is reviewed before it is committed.
 
@@ -89,7 +89,10 @@ phases 4–6; US-11 AC 8 (query not stored) to phase 6.
   - `entry-avatar` test id on the row avatar (T5).
   - Run summary: a `Tests:` line with the totals from the JUnit files after WebdriverIO's `Spec Files:` line.
   - 27 tests pass on API 37 (×2) and API 28: about 3 min each.
-- [ ] **3b — add, details, copy:** US-05 AC 3, 5, 6; US-06 AC 2–4, 6; US-09 AC 1, 3, 4.
+- [x] **3b — add, details, copy:** US-05 AC 3, 5, 6; US-06 AC 2–4, 6; US-09 AC 1, 3, 4.
+  - `support/clipboard.ts` (`readClipboard`, `writeClipboard`), `support/times.ts` (the documented time formats, computed on the device), `closeKeyboard()` (a back press while the soft keyboard is open only closes the keyboard), `entryList.scrollTo()` (`open()` scrolls to a row not in the DOM), screen objects for the generator and the discard dialog.
+  - Test ids `detail-avatar` and `toast-bar`; `data-copied` on the large copy buttons (T5).
+  - 38 tests pass on API 37 and API 28 (twice each): 4.5–5.5 min a run.
 - [ ] **3c — edit, delete:** US-07 AC 1–10; US-08 AC 1, 2, 4.
 - [ ] **3d — generator, search:** US-10 AC 1–7; US-11 AC 1–6.
 - [ ] **3e — groups, favorites:** US-12 AC 1–8; US-13 AC 1, 3–5.
@@ -161,6 +164,6 @@ and scrolling and search are smooth: treated as an emulator effect.
 | T2 | Debug builds read `FEVLOCK_IDLE_SECS` at runtime (desktop) or else at build time (`option_env!`); `npm run android:e2e` builds with 60 s. Measured: unlocked at 50 s, locked at 60.1 s | US-03 AC 2 without a 5-minute wait | done |
 | T3 | `check_vault <file> <password> [--entries]` example in `fevlock-core`: one JSON line with the vault id, name, entry, favorite and group counts, sorted titles and a SHA-256 content hash (name, groups, entries; not nonces or `saved_at`), or the open error kind and message; exit 1 on error. 0.2 s for 1,000 entries. `--entries` adds each entry's non-secret fields (no password or notes) | Oracle for persistence and US-17 AC 9 | done |
 | T4 | `autoqa/support/fixtures.ts`: bad vaults made at test time from a valid one (wrong magic, truncated header, KDF memory 2 GiB, version 2, unknown KDF id, unknown cipher id); each verified against `check_vault` | US-02 AC 5–7 | done |
-| T5 | `data-testid="entry-avatar"` on the row's letter avatar | US-04 AC 2 without CSS-class selectors | done |
+| T5 | Test ids `entry-avatar`, `detail-avatar` and `toast-bar`; `data-copied` on the large copy buttons | US-04 AC 2, US-06 AC 2, US-09 AC 3–4 without CSS-class selectors | done |
 
 New `data-testid` values are added to `docs/ui-test-hooks.md` in the same change.

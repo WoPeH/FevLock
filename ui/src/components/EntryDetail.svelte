@@ -83,7 +83,7 @@
         <Icon name="back" size={20} />
       </button>
     {/if}
-    <span class="avatar" style:background={avatarColour(entry.title)} aria-hidden="true">
+    <span class="avatar" style:background={avatarColour(entry.title)} aria-hidden="true" data-testid="detail-avatar">
       {avatarLetter(entry.title)}
     </span>
     <h2 id="detail-title" data-testid="detail-title">{entry.title}</h2>
@@ -201,12 +201,21 @@
   {#if screen && (entry.username || entry.hasPassword)}
     <div class="copy-buttons">
       {#if entry.username}
-        <Button testid="detail-copy-username-large" onclick={() => void copy('username')}>
+        <Button
+          testid="detail-copy-username-large"
+          data-copied={copied === 'username'}
+          onclick={() => void copy('username')}
+        >
           <Icon name={copied === 'username' ? 'check' : 'user'} /> Copy username
         </Button>
       {/if}
       {#if entry.hasPassword}
-        <Button variant="primary" testid="detail-copy-password-large" onclick={() => void copy('password')}>
+        <Button
+          variant="primary"
+          testid="detail-copy-password-large"
+          data-copied={copied === 'password'}
+          onclick={() => void copy('password')}
+        >
           <Icon name={copied === 'password' ? 'check' : 'key'} /> Copy password
         </Button>
       {/if}

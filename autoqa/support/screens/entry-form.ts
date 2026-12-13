@@ -15,6 +15,9 @@ export const entryForm = {
   save: () => byTestId('form-save'),
   cancel: () => byTestId('form-cancel'),
   error: () => byTestId('form-error'),
+  discardDialog: () => byTestId('form-discard-dialog'),
+  discardConfirm: () => byTestId('form-discard-confirm'),
+  keepEditing: () => byTestId('form-discard-cancel'),
 
   async fill(fields: EntryFields): Promise<void> {
     for (const [key, value] of Object.entries(fields) as [keyof EntryFields, string | undefined][]) {

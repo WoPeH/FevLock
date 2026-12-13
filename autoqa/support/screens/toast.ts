@@ -7,5 +7,6 @@ export const toast = {
   of: (kind: ToastKind) => $(`[data-testid="toast"][data-kind="${kind}"]`),
   message: (kind: ToastKind) => $(`[data-testid="toast"][data-kind="${kind}"] [data-testid="toast-message"]`),
   undo: () => byTestId('toast-undo'),
+  bar: (kind: ToastKind) => $(`[data-testid="toast"][data-kind="${kind}"] [data-testid="toast-bar"]`),
   dismiss: (kind: ToastKind) => $(`[data-testid="toast"][data-kind="${kind}"] [data-testid="toast-dismiss"]`),
 };

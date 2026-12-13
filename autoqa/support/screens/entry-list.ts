@@ -54,7 +54,44 @@ export const entryList = {
     throw new Error(`No row titled "${title}" in the list`);
   },
 
+  /** Brings the row with this title into the DOM: if it isn't there, scrolls the windowed list
+   *  from the top until it is, then to the middle of the view. A row already in the DOM leaves
+   *  the scroll position alone. */
+  async scrollTo(title: string): Promise<void> {
+    const found = await browser.execute(async (list: HTMLElement, wanted: string) => {
+      const frame = () => new Promise(requestAnimationFrame);
+      const rows = () => [...list.querySelectorAll<HTMLElement>('[data-testid="entry-row"]')];
+      const find = () => rows().find((r) => r.querySelector('[data-testid="entry-title"]')?.textContent === wanted);
+      const settle = async () => {
+        for (let i = 0; i < 60; i++) {
+          const last = rows().at(-1);
+          const atEnd = list.scrollTop + list.clientHeight >= list.scrollHeight - 1;
+          if (last && (atEnd || last.getBoundingClientRect().bottom >= list.getBoundingClientRect().bottom)) break;
+          await frame();
+        }
+        await frame();
+      };
+      if (find()) return true;
+      list.scrollTop = 0;
+      await settle();
+      for (;;) {
+        const row = find();
+        if (row) {
+          row.scrollIntoView({ block: 'center' });
+          await settle();
+          return true;
+        }
+        if (list.scrollTop + list.clientHeight >= list.scrollHeight - 1) return false;
+        list.scrollTop += Math.floor(list.clientHeight / 2);
+        await settle();
+      }
+    }, (await byTestId('entry-list')) as unknown as HTMLElement, title);
+    if (!found) throw new Error(`No entry titled "${title}" in the list`);
+  },
+
+  /** Opens the details of the entry with this title, scrolling to it first. */
   async open(title: string): Promise<void> {
+    await this.scrollTo(title);
     await (await this.row(title)).click();
     await byTestId('entry-detail').waitForDisplayed();
   },

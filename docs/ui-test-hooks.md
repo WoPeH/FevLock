@@ -163,7 +163,8 @@ ends a swipe or a long-press doesn't open the entry.
 
 **System back** (AC 3, AC 15) closes the top layer, in this order: a menu, the form
 (it asks first if something changed), the details screen, the search, a group opened from
-the Groups tab. On the plain list it leaves the app (it doesn't lock). The app keeps one
+the Groups tab. On the plain list it leaves the app (it doesn't lock). While the soft
+keyboard is open, Android gives the first back press to the keyboard, not to the app. The app keeps one
 browser-history entry per open layer for this; Tauri turns the back gesture into
 `history.back()` while there is history. The list stays in place under the details
 screen, so back returns to the same scroll position.
@@ -240,6 +241,7 @@ query on screen (AC 10); results appear within 50 ms of a key press (AC 7).
 |---------------|---------|
 | `panel` | The right panel; attribute `data-mode` = `detail` \| `add` \| `edit` |
 | `entry-detail` | Details; attribute `data-entry-id` |
+| `detail-avatar` | The letter avatar, as `entry-avatar` |
 | `detail-title` | Title |
 | `detail-username` / `detail-copy-username` | Username / its copy button |
 | `detail-password` / `detail-reveal` / `detail-copy-password` | Password (always 8 dots until revealed) / eye / copy |
@@ -252,7 +254,8 @@ query on screen (AC 10); results appear within 50 ms of a key press (AC 7).
 
 Fields that are empty are not rendered; their wrappers are `detail-username-field`,
 `detail-password-field`, `detail-url-field` and `detail-notes-field`.
-Copy buttons have `data-copied="true"` for about 1 s after a copy (checkmark, US-09 AC 4).
+Copy buttons, the large ones on the phone included, have `data-copied="true"` for about 1 s
+after a copy (checkmark, US-09 AC 4).
 
 **Worth a UI test:** the revealed password is hidden again after selecting another entry,
 closing the panel, or locking (AC 4); the URL opens the browser (AC 5).
@@ -351,6 +354,7 @@ fields (AC 5); a drag onto each group, and a cancelled drag (AC 9).
 | `toast-message` | Its text, e.g. "Entry deleted", "Password copied — clears in 30s", "This entry has no username" |
 | `toast-undo` | **Undo** (5 s after a delete) |
 | `toast-dismiss` | × |
+| `toast-bar` | The time bar along the bottom; it shrinks to nothing over the toast's time (a `scaleX` animation) |
 
 One toast per kind: a new copy replaces the old copy toast, and a second delete replaces the
 first "Undo" (that deletion is then final). The copy toast also goes away when Rust clears the
@@ -431,5 +435,5 @@ purpose (Tab would stop on every row); use the details-panel heart or the right-
 - **Devtools (debug builds only):** set `FEVLOCK_DEVTOOLS=1`.
 - **Clean start:** delete `%APPDATA%\io.github.wopeh.fevlock\config.json` to get the welcome screen again.
 - **Recovery copies** live in `%APPDATA%\io.github.wopeh.fevlock\recovery\<vault id>.fevlock`.
-- New vaults use Argon2id with 64 MiB / t=3 / p=1, so creating and unlocking take a moment; wait for the `*-progress` element to disappear. Vaults from `make_test_vault` unlock instantly.
+- New vaults use Argon2id with 64 MiB / t=3 / p=1, so creating and unlocking take a moment; wait for the `*-progress` element to disappear. Vaults from `make_test_vault` unlock instantly unless made with `--kdf=default` or `--kdf=slow`.
 - The clipboard is cleared 30 s after a copy (not configurable).

@@ -83,21 +83,21 @@ Last updated: 2026-12-13.
 |---|---|---|---|---|
 | 1 | FAB opens a full-screen sheet, Title focused | smoke | automated | `specs/us-05-add-entry.e2e.ts` |
 | 2 | Save disabled with an empty title | — | lower-level | — |
-| 3 | Generate opens the generator | reg | planned | — |
+| 3 | Generate opens the generator | reg | automated | `specs/us-05-add-entry.e2e.ts` |
 | 4 | Save → details shown, sorted place, file saved (oracle). The short highlight is not checked | smoke | automated | `specs/us-05-add-entry.e2e.ts` |
-| 5 | Cancel or system back asks when something was typed; closes when empty | reg | planned | — |
-| 6 | Created and modified times shown | reg | planned | — |
+| 5 | Cancel or system back asks when something was typed (Keep editing / Discard, nothing saved); closes when empty | reg | automated | `specs/us-05-add-entry.e2e.ts` |
+| 6 | Created and modified times set (`check_vault --entries`) and shown in the details | reg | automated | `specs/us-05-add-entry.e2e.ts` |
 
 ## US-06 View entry details
 
 | AC | What is checked on Android | Suite | Status | Test |
 |---|---|---|---|---|
 | 1 | Tap → detail screen | smoke | automated | `specs/us-06-view-entry.e2e.ts` |
-| 2 | All fields shown; empty ones hidden | reg | planned | — |
-| 3 | Same number of dots for short and long passwords | reg | planned | — |
-| 4 | Reveal shows the password; hidden again after back, another entry, lock | reg | planned | — |
+| 2 | All fields shown (compared with `check_vault --entries`); empty ones not rendered | reg | automated | `specs/us-06-view-entry.e2e.ts` |
+| 3 | Same 8 dots for a 3- and a 64-character password | reg | automated | `specs/us-06-view-entry.e2e.ts` |
+| 4 | Reveal shows the password; hidden again after back (the only way to another entry on the phone) and after a lock | reg | automated | `specs/us-06-view-entry.e2e.ts` |
 | 5 | A website URL opens a browser | plat | planned | — |
-| 6 | Copy, Edit and Delete are there | reg | planned | — |
+| 6 | Copy (small and large), Edit and Delete are there | reg | automated | `specs/us-06-view-entry.e2e.ts` |
 | 7 | × / Esc (desktop); system back is US-16 AC 3 | — | n/a | — |
 
 ## US-07 Edit an entry
@@ -131,10 +131,10 @@ Last updated: 2026-12-13.
 
 | AC | What is checked on Android | Suite | Status | Test |
 |---|---|---|---|---|
-| 1 | Large copy buttons copy the right values | reg | planned | — |
+| 1 | Large copy buttons put the username and the password on the clipboard (read through Appium) | reg | automated | `specs/us-09-copy-to-clipboard.e2e.ts` |
 | 2 | Ctrl+B / Ctrl+C (desktop) | — | n/a | — |
-| 3 | Copy toast with its time bar | reg | planned | — |
-| 4 | Copy icon turns into a checkmark | reg | planned | — |
+| 3 | "Password copied — clears in 30s" toast; its bar shrinks at about 1/30 of its width per second | reg | automated | `specs/us-09-copy-to-clipboard.e2e.ts` |
+| 4 | Each copy button, small and large, shows the checkmark for 0.8–1.5 s (timed in the page) | reg | automated | `specs/us-09-copy-to-clipboard.e2e.ts` |
 | 5 | Foreground: cleared at 30 s; later user copy kept. Background: cleared | plat | planned | — |
 | 6 | The 30 s timer works with the app in the background | plat | planned | — |
 | 7 | Sensitive flag (dots in the keyboard's clipboard preview) | — | manual | — |

@@ -97,7 +97,11 @@ Each run writes to `autoqa/.artifacts/<date>_<time>/`: `wdio-appium.log`, JUnit 
 - Use the screen objects (`support/screens`) rather than test ids in specs.
 - Put the story's area tag on its `describe`, and `@smoke` / `@slow` on the tests that belong
   there. Starting from a remembered, unlocked vault: `await startWithVault()`.
-- System back is `systemBack()` (native), not `browser.back()` (WebView history).
+- System back is `systemBack()` (native), not `browser.back()` (WebView history). After typing,
+  call `closeKeyboard()` first: while the soft keyboard is open, the first back press only
+  closes it.
+- Time a short UI state (a checkmark, a highlight) inside the page with a `MutationObserver`,
+  not with WebDriver polling: each command takes tens of milliseconds.
 - Check saved data with `checkVault(pullAppFile('vaults/E2E.fevlock'))`, not only with the UI.
 - Find elements with `byTestId()`; switch to the native context (`inNative()`) only for system
   UI such as the file picker.
