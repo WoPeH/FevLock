@@ -1,6 +1,6 @@
 import { startFresh } from '../support/app.ts';
 import { toWebview } from '../support/contexts.ts';
-import { byTestId } from '../support/selectors.ts';
+import { welcome } from '../support/screens/index.ts';
 
 describe('US-01 Create a new vault', () => {
   beforeEach(async () => {
@@ -9,8 +9,8 @@ describe('US-01 Create a new vault', () => {
   });
 
   it('US-01 AC1: first start shows the welcome screen', async () => {
-    await expect(byTestId('screen-welcome')).toBeDisplayed();
-    await expect(byTestId('welcome-create')).toHaveText('Create new vault');
-    await expect(byTestId('welcome-open')).toHaveText('Open existing vault');
+    await expect(welcome.root()).toBeDisplayed();
+    await expect(welcome.createButton()).toHaveText('Create new vault');
+    await expect(welcome.openButton()).toHaveText('Open existing vault');
   });
 });

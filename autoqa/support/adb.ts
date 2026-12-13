@@ -41,6 +41,16 @@ export class Adb {
     this.run(['push', hostPath, devicePath]);
   }
 
+  /** Pushes a host file or buffer to a device path. */
+  pushBytes(data: string | Buffer, devicePath: string): void {
+    if (!Buffer.isBuffer(data)) return this.push(data, devicePath);
+    const tmpDir = join(AUTOQA_DIR, '.artifacts', 'tmp');
+    mkdirSync(tmpDir, { recursive: true });
+    const hostTmp = join(tmpDir, `push-${process.pid}-${Date.now()}`);
+    writeFileSync(hostTmp, data);
+    try { this.push(hostTmp, devicePath); } finally { rmSync(hostTmp, { force: true }); }
+  }
+
   /** Copies a host file or buffer into the app's private folder, byte-exact on API 28+.
    *  `adb exec-in` writes nothing on API 28 and piping through `adb shell` alters binary data,
    *  so the file goes through /data/local/tmp and `run-as cp`. */

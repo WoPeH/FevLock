@@ -68,9 +68,11 @@ screenshot, page source and logcat in `.artifacts/`.
 
 App tasks T1–T4 (§4).
 
-- [ ] `support/vault.ts`: create (`make_test_vault`), verify (`check_vault`), sha256 of a device file.
-- [ ] `support/app.ts`: reset (force-stop + wipe), seed vault and `config.json`, launch, push to Downloads.
-- [ ] Screen objects: Welcome, Create, Unlock, Main (phone layout), EntryRow, Details, EntryForm, Toast.
+- [x] `support/vault.ts`: build the Rust tools before each run, `testVault(count, seed)` (`make_test_vault`, once per run), `checkVault` (`check_vault`), `pullAppFile` (`adb exec-out run-as … cat`, byte-exact on API 28 and 37), `deviceSha256`.
+- [x] `support/app.ts`: `startFresh({ launch })` (leaves the WebView context first, then force-stop and `pm clear`), `seedVault`, `readAppConfig`, `pushToDownloads` (with the media scan per API level), `clearDownloads`. `support/picker.ts` (open from Downloads, save as, cancel) and `support/gestures.ts` (native swipe and long-press) from SP2 and SP4.
+- [x] `toWebview()` waits until the page answers a script: after an app restart Appium can still be reconnecting to the new page.
+- [x] Screen objects in `support/screens/`: welcome, create, unlock, main (phone layout), entryList, details, entryForm, toast.
+- [x] First tests on them: US-02 AC 1–3 and AC 5–8 (the six bad files through the picker), on API 37 and API 28.
 - [ ] `@smoke`: create a vault and dismiss the banner → relaunch, wrong then correct password → add an entry through the FAB (verified by the oracle) → details, reveal, large copy button → swipe left and Undo → system back keeps the scroll position → Lock.
 - [ ] Smoke passes on both AVDs.
 

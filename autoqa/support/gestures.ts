@@ -1,0 +1,38 @@
+// Touch gestures on WebView elements, sent as native gestures at the element's screen position.
+// W3C touch actions inside the WebView don't trigger the long-press menu (plan, spike SP4).
+import { inNative } from './contexts.ts';
+
+type Rect = { left: number; top: number; width: number; height: number };
+
+/** Screen rectangle (physical pixels) of a WebView element. Call in the WebView context. */
+async function screenRect(el: WebdriverIO.Element): Promise<Rect> {
+  const css = await driver.execute((e: HTMLElement) => {
+    const b = e.getBoundingClientRect();
+    return { x: b.x, y: b.y, w: b.width, h: b.height, dpr: window.devicePixelRatio };
+  }, el as unknown as HTMLElement);
+  // The native tree holds two WebView nodes; the app's is the largest.
+  const origin = await inNative(async () => {
+    let best = { x: 0, y: 0, area: -1 };
+    for (const wv of await $$('//android.webkit.WebView')) {
+      const [loc, size] = [await wv.getLocation(), await wv.getSize()];
+      if (size.width * size.height > best.area) best = { ...loc, area: size.width * size.height };
+    }
+    return best;
+  });
+  return {
+    left: Math.round(origin.x + css.x * css.dpr),
+    top: Math.round(origin.y + css.y * css.dpr),
+    width: Math.round(css.w * css.dpr),
+    height: Math.round(css.h * css.dpr),
+  };
+}
+
+export async function swipe(el: WebdriverIO.Element, direction: 'left' | 'right'): Promise<void> {
+  const rect = await screenRect(el);
+  await inNative(() => driver.execute('mobile: swipeGesture', { ...rect, direction, percent: 0.75, speed: 2500 }));
+}
+
+export async function longPress(el: WebdriverIO.Element, ms = 800): Promise<void> {
+  const r = await screenRect(el);
+  await inNative(() => driver.execute('mobile: longClickGesture', { x: r.left + r.width / 2, y: r.top + r.height / 2, duration: ms }));
+}

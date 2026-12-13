@@ -66,11 +66,19 @@ Each run writes to `autoqa/.artifacts/<date>_<time>/`: `wdio-appium.log`, JUnit 
 | `support/selectors.ts` | `byTestId()`: elements by `data-testid` ([docs/ui-test-hooks.md](../docs/ui-test-hooks.md)) |
 | `support/evidence.ts` | Failure evidence |
 | `support/fixtures.ts` | Bad vault files for US-02 AC 5–7, made from a valid vault |
+| `support/vault.ts` | Test vaults (`make_test_vault`), the `check_vault` oracle, files read back from the device |
+| `support/picker.ts` | The system file picker: open from Downloads, save as |
+| `support/gestures.ts` | Swipe and long-press as native gestures |
+| `support/screens/` | Screen objects: each screen's elements and actions (`unlock.unlockWith(password)`) |
 | `scripts/` | `emulator.ts` (start/stop AVDs), `setup.ts` (Appium driver install) |
 
 ## Writing a test
 
-- Start each test with `await startFresh()` in `beforeEach`, then `await toWebview()`.
+- Start each test with `await startFresh()` in `beforeEach`, then `await toWebview()`. To start
+  from a remembered vault: `startFresh({ launch: false })`, `seedVault(testVault(20))`,
+  `launchApp()`. Generated vaults use `TEST_PASSWORD`.
+- Use the screen objects (`support/screens`) rather than test ids in specs.
+- Check saved data with `checkVault(pullAppFile('vaults/E2E.fevlock'))`, not only with the UI.
 - Find elements with `byTestId()`; switch to the native context (`inNative()`) only for system
   UI such as the file picker.
 - Assert with `expect(...)` from WebdriverIO: it retries until the condition holds or

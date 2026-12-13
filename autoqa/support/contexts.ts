@@ -14,6 +14,11 @@ export async function toWebview(timeout = 20_000): Promise<void> {
     return Boolean(found);
   }, { timeout, interval: 250, timeoutMsg: `${webviewName()} context did not appear within ${timeout} ms` });
   await driver.switchContext(found!);
+  // Right after an app restart, Appium may still be reconnecting to the new page: wait until
+  // the page answers a script before the test's first command.
+  await driver.waitUntil(async () => {
+    try { return (await driver.execute(() => document.readyState)) === 'complete'; } catch { return false; }
+  }, { timeout, interval: 250, timeoutMsg: `${webviewName()} did not answer within ${timeout} ms` });
 }
 
 export async function toNative(): Promise<void> {

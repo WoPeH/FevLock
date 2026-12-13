@@ -6,6 +6,7 @@ import { adb } from './support/adb.ts';
 import { config as run, RUN_DIR } from './support/config.ts';
 import { assertSafeDevice, ensureApkInstalled } from './support/device.ts';
 import { saveEvidence } from './support/evidence.ts';
+import { buildVaultTools } from './support/vault.ts';
 
 process.env.APPIUM_HOME = run.appiumHome;
 
@@ -60,6 +61,7 @@ export const config: WebdriverIO.Config = {
     try {
       const target = assertSafeDevice(adb);
       const apk = ensureApkInstalled(adb);
+      buildVaultTools();
       console.log(`AutoQA: device ${target}; APK ${apk}; evidence in ${RUN_DIR}`);
     } catch (e) {
       // WebdriverIO only logs other errors thrown here and starts the tests anyway.

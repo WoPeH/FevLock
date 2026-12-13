@@ -38,14 +38,14 @@ Last updated: 2026-12-12.
 
 | AC | What is checked on Android | Suite | Status | Test |
 |---|---|---|---|---|
-| 1 | Unlock screen shows the vault name; field focused | smoke | planned | — |
-| 2 | Right password opens the list | smoke | planned | — |
-| 3 | Wrong password: message, field cleared and focused, `shake` class | smoke | planned | — |
+| 1 | Unlock screen shows the vault name; field focused | smoke | automated | `specs/us-02-unlock-vault.e2e.ts` |
+| 2 | Right password opens the list; the vault file is unchanged (`check_vault`) | smoke | automated | `specs/us-02-unlock-vault.e2e.ts` |
+| 3 | Wrong password: message, field cleared and focused, `shake` class | smoke | automated | `specs/us-02-unlock-vault.e2e.ts` |
 | 4 | Missing file / lost permission → "Vault file not found" + actions; recovery button when a copy exists | plat, save | planned | — |
-| 5 | Broken header / KDF out of limits → "can't be opened" | reg | planned | — |
-| 6 | Newer version → its message | reg | planned | — |
-| 7 | Unknown KDF or cipher → its message | reg | planned | — |
-| 8 | Files from 4–7 unchanged (sha256 before and after) | reg | planned | — |
+| 5 | Broken magic, truncated header, KDF memory over the limit → "can't be opened" (picker on the welcome screen) | reg | automated | `specs/us-02-unlock-vault.e2e.ts` |
+| 6 | Newer version → its message | reg | automated | `specs/us-02-unlock-vault.e2e.ts` |
+| 7 | Unknown KDF or cipher → its message | reg | automated | `specs/us-02-unlock-vault.e2e.ts` |
+| 8 | Files from 4–7 unchanged (sha256 before and after). Automated for 5–7; 4 follows with its tests | reg | automated | `specs/us-02-unlock-vault.e2e.ts` |
 | 9 | Open another vault with the picker → it becomes the remembered vault | plat | planned | — |
 | 10 | Progress shown during unlock | reg | planned | — |
 | 10 | About 1 s on a mid-range phone | — | manual | — |
