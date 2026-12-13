@@ -478,6 +478,22 @@ pub async fn dismiss_stored_only_here<R: Runtime>(
     with_session(app, Session::clear_stored_only_here).await
 }
 
+/// Phone: whether the page has a layer open that back closes (US-16 AC 3). While it has,
+/// MainActivity hands the back gesture to the page (the `fevlock-back` event); with none,
+/// it moves the app to the background. Desktop: nothing to do.
+#[tauri::command]
+pub async fn set_back_layers<R: Runtime>(app: AppHandle<R>, open: bool) -> Result<(), CommandError> {
+    #[cfg(target_os = "android")]
+    {
+        crate::android::set_back_layers(&app, open)
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (app, open);
+        Ok(())
+    }
+}
+
 /// Called when the window gets focus (US-17 AC 7).
 #[tauri::command]
 pub async fn check_external_change<R: Runtime>(app: AppHandle<R>) -> Result<bool, CommandError> {

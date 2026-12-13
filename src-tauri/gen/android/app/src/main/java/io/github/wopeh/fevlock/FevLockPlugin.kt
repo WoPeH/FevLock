@@ -44,6 +44,11 @@ class WriteDocumentArgs {
   lateinit var data: String
 }
 
+@InvokeArg
+class BackLayersArgs {
+  var open: Boolean = false
+}
+
 /**
  * FevLock's own Android code, called from Rust (src-tauri/src/android.rs). Never from
  * the webview: no plugin permissions are granted to it (TD-03).
@@ -72,6 +77,16 @@ class FevLockPlugin(private val activity: Activity) : Plugin(activity) {
   private var copiedAt: Long? = null
 
   /** Copies a secret, flagged as sensitive so Android 13+ hides it in its preview. */
+  /** Whether the page has a layer open that back closes (MainActivity, US-16 AC 3). */
+  @Command
+  fun setBackLayers(invoke: Invoke) {
+    val args = invoke.parseArgs(BackLayersArgs::class.java)
+    activity.runOnUiThread {
+      (activity as? MainActivity)?.setLayerOpen(args.open)
+      invoke.resolve()
+    }
+  }
+
   @Command
   fun writeSecret(invoke: Invoke) {
     val args = invoke.parseArgs(ClipboardTextArgs::class.java)

@@ -166,6 +166,7 @@ pub fn run() {
             commands::save_copy_as,
             commands::save_backup_copy,
             commands::dismiss_stored_only_here,
+            commands::set_back_layers,
             commands::check_external_change,
             commands::reload_vault,
             commands::kdf_benchmark,

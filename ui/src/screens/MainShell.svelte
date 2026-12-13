@@ -22,6 +22,7 @@
   import Toasts from '../components/Toasts.svelte';
   import {
     api,
+    BACK_EVENT,
     onClipboardCleared,
     subscribe,
     toCommandError,
@@ -772,55 +773,50 @@
     setView({ kind: 'group', id });
   }
 
-  // The system back gesture (AC 3, AC 15). Tauri's Android activity calls the webview's
-  // goBack() while it has history, and leaves the app otherwise. So one history entry
-  // is kept per open layer: a group from the Groups tab, a search, the details screen,
-  // and the edit form on top of it. Back closes the top layer; on the plain list it
-  // leaves the app as usual (it doesn't lock, US-03 decides that).
-  const backDepth = $derived(
-    !mobile
-      ? 0
-      : (inGroup ? 1 : 0) +
-          (query !== '' ? 1 : 0) +
-          (panel === 'closed' ? 0 : panel === 'edit' ? 2 : 1) +
-          (menu || groupMenu || moreMenu ? 1 : 0),
+  // The system back gesture (AC 3, AC 15). While a layer is open (a menu, the form, the
+  // details screen, a search, a group opened from the Groups tab), MainActivity hands back
+  // to the page as the `fevlock-back` event, and the top layer closes. With none, it moves
+  // the app to the background (it doesn't lock, US-03 decides that).
+  // No browser history is used: Chromium skips entries a page adds without a tap, so an
+  // entry added again after a back that only closed the generator made the next back
+  // leave the app.
+  const layerOpen = $derived(
+    mobile && (inGroup || query !== '' || panel !== 'closed' || !!menu || !!groupMenu || moreMenu),
   );
-  /** History entries added for the layers. */
-  let pushed = 0;
-  /** popstate events caused by our own `history.go`, to ignore. */
-  let ownPops = 0;
+  /** What MainActivity should know, and what it was last told. */
+  let backWanted = false;
+  let backTold: boolean | null = null;
+  let backSending = false;
 
-  function syncHistory() {
-    // While our own `history.go` is on its way, wait for it (onPopState syncs again).
-    if (!mobile || ownPops > 0) return;
-    const want = backDepth;
-    if (want > pushed) {
-      while (pushed < want) history.pushState({ fevlock: ++pushed }, '');
-    } else if (want < pushed) {
-      ownPops += 1;
-      history.go(want - pushed);
-      pushed = want;
+  /** One call at a time, so the answers can't arrive at Android out of order. */
+  async function tellBack() {
+    if (backSending) return;
+    backSending = true;
+    try {
+      while (backTold !== backWanted) {
+        const open = backWanted;
+        await api.setBackLayers(open);
+        backTold = open;
+      }
+    } catch {
+      // Not on Android (component tests): nothing to tell.
+    } finally {
+      backSending = false;
     }
   }
 
   $effect(() => {
-    void backDepth;
-    untrack(syncHistory);
+    if (!mobile) return;
+    backWanted = layerOpen;
+    untrack(() => void tellBack());
   });
 
-  function onPopState() {
+  $effect(() => {
     if (!mobile) return;
-    if (ownPops > 0) {
-      ownPops -= 1;
-      // Layers may have opened or closed meanwhile (a menu item that opens a form).
-      syncHistory();
-      return;
-    }
-    pushed = Math.max(0, pushed - 1);
-    closeTopLayer();
-    // The layer may stay open (the form asks "Discard changes?" first): add the entry back.
-    void tick().then(syncHistory);
-  }
+    const onBack = () => closeTopLayer();
+    window.addEventListener(BACK_EVENT, onBack);
+    return () => window.removeEventListener(BACK_EVENT, onBack);
+  });
 
   /** What back does, top layer first. */
   function closeTopLayer() {
@@ -835,8 +831,7 @@
 
   /** The back arrows on screen do what the system back does. */
   function goBack() {
-    if (pushed > 0) history.back();
-    else closeTopLayer();
+    closeTopLayer();
   }
 
   function screenIn(node: Element) {
@@ -854,13 +849,13 @@
       : fly(node, { x: '100%', duration: 200, easing: cubicIn, opacity: 1 });
   }
 
-  // Locking ends "Undo" for good (US-08 AC 4); its toast must go too. On the phone, the
-  // history entries of the open layers go too, so back on the unlock screen leaves.
+  // Locking ends "Undo" for good (US-08 AC 4); its toast must go too. On the phone, back
+  // goes back to Android, so back on the unlock screen leaves.
   onDestroy(() => {
     toasts.clear();
-    if (mobile && pushed > 0) {
-      history.go(-pushed);
-      pushed = 0;
+    if (mobile) {
+      backWanted = false;
+      void tellBack();
     }
   });
 
@@ -877,7 +872,7 @@
   }
 </script>
 
-<svelte:window onkeydown={onWindowKeydown} onfocus={() => void onWindowFocus()} onpopstate={onPopState} />
+<svelte:window onkeydown={onWindowKeydown} onfocus={() => void onWindowFocus()} />
 
 {#snippet banner()}
   <SaveBanner

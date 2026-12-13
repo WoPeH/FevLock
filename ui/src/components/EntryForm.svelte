@@ -79,9 +79,13 @@
 
   onMount(() => titleInput.focus());
 
-  /** Esc or Cancel: asks only when something changed (US-05 AC 5, US-07 AC 10). */
+  /** Esc, Cancel or back: asks only when something changed (US-05 AC 5, US-07 AC 10).
+   *  Back while "Discard changes?" is up closes the dialog: keep editing. */
   export function requestCancel() {
-    if (confirmDiscard) return;
+    if (confirmDiscard) {
+      confirmDiscard = false;
+      return;
+    }
     if (generatorOpen) {
       generatorOpen = false;
       return;
@@ -285,6 +289,9 @@
     height: 100%;
     padding: var(--space-4);
     overflow-y: auto;
+    /* On Android the form often scrolls only while the keyboard is open. A scrollbar that
+       takes room (a mouse device) keeps its space, so the fields don't narrow (US-16 AC 7). */
+    scrollbar-gutter: stable;
   }
 
   h2 {

@@ -162,12 +162,18 @@ its password (the row slides back). A mostly vertical move scrolls instead. The 
 ends a swipe or a long-press doesn't open the entry.
 
 **System back** (AC 3, AC 15) closes the top layer, in this order: a menu, the form
-(it asks first if something changed), the details screen, the search, a group opened from
+(the generator first if it is open; it asks "Discard changes?" if something changed, and
+back on that dialog keeps editing), the details screen, the search, a group opened from
 the Groups tab. On the plain list it leaves the app (it doesn't lock). While the soft
-keyboard is open, Android gives the first back press to the keyboard, not to the app. The app keeps one
-browser-history entry per open layer for this; Tauri turns the back gesture into
-`history.back()` while there is history. The list stays in place under the details
-screen, so back returns to the same scroll position.
+keyboard is open, the first back press only closes the keyboard.
+
+How: `MainActivity` has one back handler, always on. With the keyboard open it hides
+the keyboard. With a layer open (the page tells it through the `set_back_layers` command,
+one call at a time) it sends the DOM event `fevlock-back` to `window`, and the page closes
+the top layer. Otherwise it moves the app to the background (`moveTaskToBack`): Android's
+default would finish the activity, and Tauri then ends the process and the open vault. No
+browser history is used (Chromium skips history entries a page adds without a tap). The
+list stays in place under the details screen, so back returns to the same scroll position.
 
 ## Entry list (US-04)
 
@@ -289,7 +295,8 @@ changes leaves the file's modified time alone (AC 8).
 
 | `data-testid` | Element |
 |---------------|---------|
-| `generator` | The popover (focus starts on the length slider) |
+| `generator` | The popover; on Android a bottom sheet (AC 1). Focus starts on the length slider |
+| `generator-backdrop` | Android only: the dimmed form behind the sheet. A tap on it closes the sheet on the tap's click, and goes no further: nothing under the finger is touched |
 | `generator-preview` | The generated password. Digits and symbols are in `<span class="digit">` / `<span class="symbol">` |
 | `generator-length` / `generator-length-value` | Slider (8–64, default 20) / the number shown |
 | `generator-upper` / `generator-lower` / `generator-digits` / `generator-symbols` | Character-set checkboxes (visually toggles). The last one that is on is `disabled` |
@@ -297,7 +304,9 @@ changes leaves the file's modified time alone (AC 8).
 | `generator-use` | **Use password** (fills the field and closes) |
 | `generator-error` | Error, should not happen with the UI's limits |
 
-Esc or a click outside closes it. It starts from the defaults every time (AC 7).
+Esc, a click outside or, on Android, system back closes it. It starts from the defaults
+every time (AC 7). The checkboxes are invisible: tap the toggle around them (their parent
+`<label>`).
 
 **Worth a UI test:** every generated password contains at least one character of each set
 that is on (AC 6), over many regenerations.

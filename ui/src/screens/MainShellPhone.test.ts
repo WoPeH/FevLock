@@ -4,7 +4,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/sve
 import userEvent from '@testing-library/user-event';
 import MainShell from './MainShell.svelte';
 import { OVERVIEW, detailOf, fakeBackend, summary } from '../test/ipc';
-import type { EntrySummary, GroupInfo, SearchHit, VaultOverview, View } from '../lib/api';
+import { BACK_EVENT, type EntrySummary, type GroupInfo, type SearchHit, type VaultOverview, type View } from '../lib/api';
 
 vi.mock('../lib/platform', () => ({ isAndroid: true, kdfBenchEnabled: false }));
 
@@ -64,11 +64,15 @@ function setup(options: { storedOnlyHere?: boolean; backup?: 'saved' | 'cancelle
 const row = async (title: string) =>
   (await screen.findAllByTestId('entry-row')).find((r) => within(r).getByTestId('entry-title').textContent === title)!;
 
-/** The system back gesture: Tauri makes the webview go back in its history. */
+/** The system back gesture while a layer is open: MainActivity sends `fevlock-back`. */
 async function systemBack() {
-  history.back();
+  window.dispatchEvent(new Event(BACK_EVENT));
   await new Promise((resolve) => setTimeout(resolve, 20));
 }
+
+/** What the page last told MainActivity: is a layer open that back should close? */
+const backLayers = (calls: { cmd: string; args: Record<string, unknown> }[]) =>
+  calls.filter((c) => c.cmd === 'set_back_layers').at(-1)?.args.open;
 
 describe('Phone layout (US-16)', () => {
   it('shows the list with search on top, a bottom bar, + and Lock in the app bar (AC 1, 4, 8)', async () => {
@@ -153,6 +157,47 @@ describe('Phone layout (US-16)', () => {
     expect(screen.getByTestId('panel')).toHaveAttribute('data-mode', 'add');
     await systemBack();
     await waitFor(() => expect(screen.queryByTestId('entry-form')).toBeNull());
+  });
+
+  it('tells Android while a layer is open, so back comes to the page only then (AC 3, AC 15)', async () => {
+    const { calls, user } = setup();
+    await screen.findAllByTestId('entry-row');
+    await waitFor(() => expect(backLayers(calls)).toBe(false));
+    await user.click(await row('GitHub'));
+    await waitFor(() => expect(backLayers(calls)).toBe(true));
+    await systemBack();
+    await waitFor(() => expect(screen.queryByTestId('entry-detail')).toBeNull());
+    await waitFor(() => expect(backLayers(calls)).toBe(false));
+  });
+
+  it('back closes the generator, then the form, then the details: one layer each time', async () => {
+    const { user } = setup();
+    await user.click(await row('GitHub'));
+    await user.click(await screen.findByTestId('detail-edit'));
+    await user.click(await screen.findByTestId('form-generate'));
+    expect(await screen.findByTestId('generator')).toBeInTheDocument();
+    await systemBack();
+    await waitFor(() => expect(screen.queryByTestId('generator')).toBeNull());
+    expect(screen.getByTestId('entry-form')).toHaveAttribute('data-mode', 'edit');
+    await systemBack();
+    await waitFor(() => expect(screen.queryByTestId('entry-form')).toBeNull());
+    expect(screen.getByTestId('entry-detail')).toBeInTheDocument();
+    await systemBack();
+    await waitFor(() => expect(screen.queryByTestId('entry-detail')).toBeNull());
+  });
+
+  it('back on "Discard changes?" keeps editing; the next back asks again', async () => {
+    const { user } = setup();
+    await user.click(await row('GitHub'));
+    await user.click(await screen.findByTestId('detail-edit'));
+    await user.type(await screen.findByTestId('form-title'), 'x');
+    await systemBack();
+    expect(await screen.findByTestId('form-discard-dialog')).toBeInTheDocument();
+    await systemBack();
+    await waitFor(() => expect(screen.queryByTestId('form-discard-dialog')).toBeNull());
+    expect(screen.getByTestId('entry-form')).toBeInTheDocument();
+    await systemBack();
+    expect(await screen.findByTestId('form-discard-dialog')).toBeInTheDocument();
   });
 
   it('back clears a search before anything else', async () => {

@@ -62,28 +62,33 @@ p {
   white-space: nowrap;
 }
 
-/* Thin dark scrollbars that match the theme. */
-::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
-}
+/* Thin dark scrollbars that match the theme, for mouse users. Styled scrollbars take room
+   in the layout; touch screens (Android) keep the system's overlay scrollbars, which take
+   none. Where a scroll area can start and stop scrolling, it keeps the room with
+   `scrollbar-gutter: stable` (the entry form, US-16 AC 7). */
+@media (pointer: fine) {
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
 
-::-webkit-scrollbar-track {
-  background: transparent;
-}
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
 
-::-webkit-scrollbar-thumb {
-  border: 3px solid transparent;
-  border-radius: 999px;
-  background: var(--bg-hover) padding-box;
-}
+  ::-webkit-scrollbar-thumb {
+    border: 3px solid transparent;
+    border-radius: 999px;
+    background: var(--bg-hover) padding-box;
+  }
 
-::-webkit-scrollbar-thumb:hover {
-  background: var(--text-muted) padding-box;
-}
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--text-muted) padding-box;
+  }
 
-::-webkit-scrollbar-button {
-  display: none;
+  ::-webkit-scrollbar-button {
+    display: none;
+  }
 }
 
 /* Wrong password (US-02 AC 3): a short side-to-side shake, transform only. */

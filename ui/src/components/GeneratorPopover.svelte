@@ -1,14 +1,15 @@
 <script lang="ts">
   // The password generator (US-10). Passwords are made in Rust from OsRng (AC 6); the
   // result is shown here, which TD-03 allows. Options start from the defaults every
-  // time it opens (AC 7).
+  // time it opens (AC 7). On Android it is a bottom sheet over the dimmed form (AC 1).
   import { onMount } from 'svelte';
-  import { scale, fade } from 'svelte/transition';
+  import { scale, fade, fly } from 'svelte/transition';
   import { cubicOut } from 'svelte/easing';
   import Button from './Button.svelte';
   import Icon from './Icon.svelte';
   import { api, GENERATOR_DEFAULTS, toCommandError, type GeneratorOptions } from '../lib/api';
   import { prefersReducedMotion } from '../lib/motion';
+  import { isAndroid } from '../lib/platform';
 
   interface Props {
     onuse: (password: string) => void;
@@ -18,6 +19,8 @@
   }
 
   let { onuse, onclose, anchor }: Props = $props();
+
+  const sheet = isAndroid;
 
   const SETS = [
     { key: 'upper', label: 'A–Z' },
@@ -30,6 +33,7 @@
   let password = $state('');
   let error = $state<string | null>(null);
   let root: HTMLDivElement;
+  let backdrop = $state<HTMLDivElement>();
   let request = 0;
 
   const activeSets = $derived(SETS.filter((charset) => options[charset.key]).length);
@@ -69,7 +73,8 @@
     root.querySelector<HTMLInputElement>('input[type="range"]')?.focus();
     const onPointerDown = (event: PointerEvent) => {
       const target = event.target as Node;
-      if (!root.contains(target) && !anchor?.contains(target)) onclose();
+      // The sheet's backdrop closes on its own click instead (see below).
+      if (!root.contains(target) && !anchor?.contains(target) && target !== backdrop) onclose();
     };
     document.addEventListener('pointerdown', onPointerDown);
     return () => document.removeEventListener('pointerdown', onPointerDown);
@@ -83,14 +88,33 @@
   }
 
   function pop(node: Element) {
-    return prefersReducedMotion()
-      ? fade(node, { duration: 100 })
+    if (prefersReducedMotion()) return fade(node, { duration: 100 });
+    return sheet
+      ? fly(node, { y: '100%', duration: 220, easing: cubicOut, opacity: 1 })
       : scale(node, { start: 0.96, duration: 150, easing: cubicOut });
   }
 </script>
 
+{#if sheet}
+  <!-- A tap outside closes the sheet and stops there: it must not also reach the form
+       under the finger. So the backdrop takes the whole tap and closes on its click. -->
+  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+  <div
+    class="backdrop"
+    aria-hidden="true"
+    data-testid="generator-backdrop"
+    bind:this={backdrop}
+    onclick={(event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      onclose();
+    }}
+    transition:fade={{ duration: 150 }}
+  ></div>
+{/if}
 <div
   class="popover"
+  class:sheet
   role="dialog"
   aria-label="Generate password"
   tabindex="-1"
@@ -167,6 +191,30 @@
     background: var(--bg-hover);
     box-shadow: 0 12px 32px rgb(0 0 0 / 0.5);
     transform-origin: top center;
+  }
+
+  /* ----- Android: bottom sheet over the dimmed form (AC 1) ----- */
+
+  .backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 19;
+    background: rgb(0 0 0 / 0.5);
+    /* The form doesn't scroll under the dimming. */
+    touch-action: none;
+  }
+
+  .popover.sheet {
+    position: fixed;
+    top: auto;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 20;
+    padding: var(--space-5) var(--space-4);
+    border-radius: 16px 16px 0 0;
+    background: var(--bg-panel);
+    box-shadow: 0 -10px 28px rgb(0 0 0 / 0.5);
   }
 
   .preview {

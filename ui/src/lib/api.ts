@@ -173,6 +173,8 @@ export type LockReason = 'manual' | 'idle' | 'external' | 'background';
 export const VAULT_LOCKED_EVENT = 'vault-locked';
 export const CLOSE_BLOCKED_EVENT = 'close-blocked';
 export const CLIPBOARD_CLEARED_EVENT = 'clipboard-cleared';
+/** Phone: the back gesture while a layer is open, a DOM event on `window` sent by MainActivity. */
+export const BACK_EVENT = 'fevlock-back';
 
 export function isCommandError(value: unknown): value is CommandError {
   return (
@@ -249,6 +251,8 @@ export const api = {
   /** Android "Save a copy…" (US-16 AC 12): a backup; the open vault stays. `null`: cancelled. */
   saveBackupCopy: () => call<VaultOverview | null>('save_backup_copy'),
   dismissStoredOnlyHere: () => call<VaultOverview>('dismiss_stored_only_here'),
+  /** Phone: whether a layer is open that the back gesture should close (US-16 AC 3). */
+  setBackLayers: (open: boolean) => call<void>('set_back_layers', { open }),
   checkExternalChange: () => call<boolean>('check_external_change'),
   /** `null`: the new file could not be read, so the vault was locked. */
   reloadVault: () => call<VaultOverview | null>('reload_vault'),

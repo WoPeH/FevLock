@@ -157,6 +157,20 @@ struct DocumentName {
     name: String,
 }
 
+#[derive(Serialize)]
+struct BackLayersArgs {
+    open: bool,
+}
+
+/// Turns MainActivity's back handling for the page's layers on or off (US-16 AC 3).
+pub fn set_back_layers<R: Runtime>(app: &tauri::AppHandle<R>, open: bool) -> Result<(), CommandError> {
+    app.state::<Bridge<R>>()
+        .0
+        .run_mobile_plugin::<serde_json::Value>("setBackLayers", BackLayersArgs { open })
+        .map(|_| ())
+        .map_err(|e| CommandError::internal(rejection(&e)))
+}
+
 /// Runs a system picker. While it is up, FevLock doesn't count as in the background.
 fn run_picker<R: Runtime, A: Serialize>(
     app: &tauri::AppHandle<R>,
