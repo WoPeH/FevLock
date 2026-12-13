@@ -102,6 +102,9 @@ Each run writes to `autoqa/.artifacts/<date>_<time>/`: `wdio-appium.log`, JUnit 
   closes it.
 - Time a short UI state (a checkmark, a highlight) inside the page with a `MutationObserver`,
   not with WebDriver polling: each command takes tens of milliseconds.
+- For a tap that must land at a given moment (Undo at 4 s), measure the time with the page's
+  clock (`toast.watch()`, `toast.age()`) and tap natively (`tapPoint()` before the wait,
+  `tapAt()` after it): a WebDriver click can take over a second to land.
 - Check saved data with `checkVault(pullAppFile('vaults/E2E.fevlock'))`, not only with the UI.
 - Find elements with `byTestId()`; switch to the native context (`inNative()`) only for system
   UI such as the file picker.

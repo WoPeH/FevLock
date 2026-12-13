@@ -104,16 +104,16 @@ Last updated: 2026-12-13.
 
 | AC | What is checked on Android | Suite | Status | Test |
 |---|---|---|---|---|
-| 1 | Edit opens a filled form, without the password | reg | planned | — |
-| 2 | Password field starts as "Unchanged" | reg | planned | — |
-| 3 | Typing or Generate replaces the password | reg | planned | — |
-| 4 | Reveal in the Unchanged field makes it editable | reg | planned | — |
-| 5 | Untouched password: the old one still copies after saving | reg | planned | — |
-| 6 | Cleared password saves as none | reg | planned | — |
-| 7 | Save applies changes, modified time updated, file saved | reg | planned | — |
-| 8 | Save with no changes doesn't write the file (sha256 unchanged) | reg | planned | — |
-| 9 | Changed title moves the row to its sorted place | reg | planned | — |
-| 10 | Cancel asks when changed; closes when not | reg | planned | — |
+| 1 | Edit opens the form filled in (compared with `check_vault --entries`), without the password | reg | automated | `specs/us-07-edit-entry.e2e.ts` |
+| 2 | Password field starts "Unchanged": empty, 8-dot placeholder, hint; the stored password is not in the page | reg | automated | `specs/us-07-edit-entry.e2e.ts` |
+| 3 | Typing or Generate replaces the password (the copied password after saving) | reg | automated | `specs/us-07-edit-entry.e2e.ts` |
+| 4 | Reveal in the Unchanged field makes it editable | reg | automated | `specs/us-07-edit-entry.e2e.ts` |
+| 5 | Untouched password: the old one still copies after saving | reg | automated | `specs/us-07-edit-entry.e2e.ts` |
+| 6 | Cleared password saves as none (`check_vault --entries`: no password) | reg | automated | `specs/us-07-edit-entry.e2e.ts` |
+| 7 | Save applies changes, modified time updated, created kept, file saved, details shown | reg | automated | `specs/us-07-edit-entry.e2e.ts` |
+| 8 | Save with no changes doesn't write the file (sha256 unchanged) | reg | automated | `specs/us-07-edit-entry.e2e.ts` |
+| 9 | Changed title moves the row to its sorted place | reg | automated | `specs/us-07-edit-entry.e2e.ts` |
+| 10 | Cancel asks when changed (Discard: file unchanged); closes when not | reg | automated | `specs/us-07-edit-entry.e2e.ts` |
 | 11 | Title required | — | lower-level | — |
 | 12 | Cross-fade without a size jump | — | manual | — |
 
@@ -121,10 +121,10 @@ Last updated: 2026-12-13.
 
 | AC | What is checked on Android | Suite | Status | Test |
 |---|---|---|---|---|
-| 1 | Delete from details, swipe left and the long-press menu | reg, plat | planned | — |
-| 2 | Gone at once, file saved, Undo toast | reg | planned | — |
+| 1 | Delete from details and the long-press menu; swipe left in AC 3 | smoke, reg | automated | `specs/us-08-delete-entry.e2e.ts` |
+| 2 | Gone at once, file saved (`check_vault`), "Entry deleted" toast with Undo | reg | automated | `specs/us-08-delete-entry.e2e.ts` |
 | 3 | Undo brings back every field, group and time (oracle hash matches); deleted by a left swipe | smoke | automated | `specs/us-08-delete-entry.e2e.ts` |
-| 4 | Undo at 4 s works, gone at 6 s; final after a lock | reg | planned | — |
+| 4 | Undo at 4 s works; toast there at 4 s, gone at 6 s; final after a lock | reg | automated | `specs/us-08-delete-entry.e2e.ts` |
 | 5 | Collapse animation | — | manual | — |
 
 ## US-09 Copy username / password

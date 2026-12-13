@@ -40,6 +40,8 @@ export const config: WebdriverIO.Config = {
     args: {
       address: '127.0.0.1',
       port: run.appiumPort,
+      // Timestamps in wdio-appium.log, for timing problems.
+      logTimestamp: true,
       // Appium downloads the Chromedriver that matches the device's WebView.
       allowInsecure: 'uiautomator2:chromedriver_autodownload',
     },

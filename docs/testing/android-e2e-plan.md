@@ -3,7 +3,7 @@
 Work items, order and status of the Android E2E suite. Approach: [test-strategy.md](test-strategy.md).
 Coverage: [traceability.md](traceability.md).
 
-**Status (2026-12-13):** phases 0–2 complete; phase 3 in progress (3a and 3b done).
+**Status (2026-12-13):** phases 0–2 complete; phase 3 in progress (3a–3c done).
 
 Each phase is reviewed before it is committed.
 
@@ -93,7 +93,11 @@ phases 4–6; US-11 AC 8 (query not stored) to phase 6.
   - `support/clipboard.ts` (`readClipboard`, `writeClipboard`), `support/times.ts` (the documented time formats, computed on the device), `closeKeyboard()` (a back press while the soft keyboard is open only closes the keyboard), `entryList.scrollTo()` (`open()` scrolls to a row not in the DOM), screen objects for the generator and the discard dialog.
   - Test ids `detail-avatar` and `toast-bar`; `data-copied` on the large copy buttons (T5).
   - 38 tests pass on API 37 and API 28 (twice each): 4.5–5.5 min a run.
-- [ ] **3c — edit, delete:** US-07 AC 1–10; US-08 AC 1, 2, 4.
+- [x] **3c — edit, delete:** US-07 AC 1–10; US-08 AC 1, 2, 4.
+  - `copiedBy()` (what an action put on the clipboard), `contextMenu` screen object, `entryForm.groupName()`.
+  - Timed toasts: `toast.watch()` / `toast.age()` time a toast with the page's clock from its appearance; `tapPoint()` / `tapAt()` tap natively at a point measured before the wait. A WebDriver click on the toast took 0.7–1.3 s to land (on API 37, more with the emulator window open), which pushed the "Undo at 4 s" tap past the 5 s; native taps land at 3.9–4.0 s. Appium's log has timestamps (`logTimestamp`).
+  - Passwords are compared through the clipboard (Rust copies them), so the page never has to hold them.
+  - 53 tests pass on API 37 and API 28 (twice each): 8–8.5 min a run on API 37, 6.5 min on API 28.
 - [ ] **3d — generator, search:** US-10 AC 1–7; US-11 AC 1–6.
 - [ ] **3e — groups, favorites:** US-12 AC 1–8; US-13 AC 1, 3–5.
 - [ ] Traceability updated (`planned` → `automated`, with the spec) as tests are added.

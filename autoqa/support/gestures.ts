@@ -36,3 +36,18 @@ export async function longPress(el: WebdriverIO.Element, ms = 800): Promise<void
   const r = await screenRect(el);
   await inNative(() => driver.execute('mobile: longClickGesture', { x: r.left + r.width / 2, y: r.top + r.height / 2, duration: ms }));
 }
+
+export type ScreenPoint = { x: number; y: number };
+
+/** The screen point a native tap on this element hits (its centre). Get it before a timed
+ *  wait, so the tap itself is the only thing left to do. */
+export async function tapPoint(el: WebdriverIO.Element): Promise<ScreenPoint> {
+  const r = await screenRect(el);
+  return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+}
+
+/** A native tap, like a finger. A WebDriver click in the WebView can take over a second to
+ *  land on this emulator; a native tap takes a fraction of that. */
+export async function tapAt(point: ScreenPoint): Promise<void> {
+  await inNative(() => driver.execute('mobile: clickGesture', point));
+}

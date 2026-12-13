@@ -8,3 +8,4 @@ export { details, DOTS, type DetailField } from './details.ts';
 export { generator } from './generator.ts';
 export { entryForm, type EntryFields } from './entry-form.ts';
 export { toast, type ToastKind } from './toast.ts';
+export { contextMenu } from './context-menu.ts';
