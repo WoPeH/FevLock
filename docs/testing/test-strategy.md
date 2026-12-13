@@ -112,7 +112,8 @@ their real values, since they are the requirements under test.
 - **Oracle:** `check_vault <file> <password>` (Rust example in `fevlock-core`) reads a vault
   pulled from the device and prints one JSON line: vault id, name, entry, favorite and group
   counts, sorted titles and a content hash, or the open error; with `--entries`, each
-  entry's non-secret fields. Tests assert on it instead of trusting the app's own display.
+  entry's fields except the password (only whether it is set). Tests assert on it instead
+  of trusting the app's own display.
 - **Canary secrets:** master and entry passwords use distinctive values (for example
   `CANARY-master-7f3a`). After each run, logcat and the app's files are scanned for them; a
   match fails the run.

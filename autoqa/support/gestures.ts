@@ -51,3 +51,19 @@ export async function tapPoint(el: WebdriverIO.Element): Promise<ScreenPoint> {
 export async function tapAt(point: ScreenPoint): Promise<void> {
   await inNative(() => driver.execute('mobile: clickGesture', point));
 }
+
+/** A finger drag across an element along its middle, from one fraction of its width to another.
+ *  Fractions below 0 or above 1 end past the edge, to be sure a slider reaches its end. */
+export async function dragAcross(el: WebdriverIO.Element, from: number, to: number): Promise<void> {
+  const r = await screenRect(el);
+  const x = (f: number) => Math.max(0, Math.round(r.left + r.width * f));
+  const y = Math.round(r.top + r.height / 2);
+  await inNative(() => driver.execute('mobile: dragGesture', { startX: x(from), startY: y, endX: x(to), endY: y, speed: 1500 }));
+}
+
+/** A finger press held for `holdMs`, then released, at a screen point. Unlike `tapAt` (a quick
+ *  tap), it lets the page change under the finger before it lifts, as a slow tap does. */
+export async function pressAt(point: ScreenPoint, holdMs: number): Promise<void> {
+  await inNative(() => driver.action('pointer', { parameters: { pointerType: 'touch' } })
+    .move({ x: Math.round(point.x), y: Math.round(point.y) }).down().pause(holdMs).up().perform());
+}

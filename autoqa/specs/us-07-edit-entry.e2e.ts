@@ -13,7 +13,7 @@ describe('US-07 Edit an entry @editing', () => {
 
   beforeEach(async () => {
     source = await startWithVault();
-    entry = vaultEntries(source).find((e) => e.username && e.hasPassword && e.url && e.hasNotes)!;
+    entry = vaultEntries(source).find((e) => e.username && e.hasPassword && e.url && e.notes)!;
     await entryList.open(entry.title);
   });
 
@@ -30,7 +30,7 @@ describe('US-07 Edit an entry @editing', () => {
     await expect(entryForm.title()).toHaveValue(entry.title);
     await expect(entryForm.username()).toHaveValue(entry.username);
     await expect(entryForm.url()).toHaveValue(entry.url);
-    await expect(entryForm.notes()).not.toHaveValue('');
+    await expect(entryForm.notes()).toHaveValue(entry.notes);
     expect(await entryForm.groupName()).toBe(entry.group);
     await expect(entryForm.password()).toHaveValue('');
     await expect(entryForm.password()).toHaveAttribute('data-state', 'unchanged');

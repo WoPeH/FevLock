@@ -3,7 +3,7 @@
 Work items, order and status of the Android E2E suite. Approach: [test-strategy.md](test-strategy.md).
 Coverage: [traceability.md](traceability.md).
 
-**Status (2026-12-13):** phases 0–2 complete; phase 3 in progress (3a–3c done).
+**Status (2026-12-13):** phases 0–2 complete; phase 3 in progress (3a–3d done).
 
 Each phase is reviewed before it is committed.
 
@@ -98,8 +98,14 @@ phases 4–6; US-11 AC 8 (query not stored) to phase 6.
   - Timed toasts: `toast.watch()` / `toast.age()` time a toast with the page's clock from its appearance; `tapPoint()` / `tapAt()` tap natively at a point measured before the wait. A WebDriver click on the toast took 0.7–1.3 s to land (on API 37, more with the emulator window open), which pushed the "Undo at 4 s" tap past the 5 s; native taps land at 3.9–4.0 s. Appium's log has timestamps (`logTimestamp`).
   - Passwords are compared through the clipboard (Rust copies them), so the page never has to hold them.
   - 53 tests pass on API 37 and API 28 (twice each): 8–8.5 min a run on API 37, 6.5 min on API 28.
-- [ ] **3d — generator, search:** US-10 AC 1–7; US-11 AC 1–6.
-- [ ] **3e — groups, favorites:** US-12 AC 1–8; US-13 AC 1, 3–5.
+- [x] **3d — generator, search:** US-10 AC 1–7; US-11 AC 1–6, 8.
+  - `generator` screen object: `toggle(set)` (the visible label), `dragLength()` (a finger drag on the slider, `dragAcross()`), `nextPassword()`. `main.openGroup()`, `waitForKeyboard()`.
+  - `check_vault --entries` reports the notes text, so search results are compared with the expected set computed from the vault file. Each field is proved with a query that some entry matches only through that field (`queryOnlyIn()`).
+  - AC 8 greps the app's folder (`run-as`) and logcat for the query. adbd logs shell commands, so the grep pattern is spelled so it doesn't contain the query.
+  - Defects found and fixed in the app: the generator was not a bottom sheet on phones (US-10 AC 1); with the keyboard open, back cleared the search instead of closing the keyboard (Android 13+, when typed after the keyboard opened; test in `us-16-android-layout.e2e.ts`). Found on the phone after the sheet fix: a slow tap on the dimmed form closed the sheet on touch-down, and the release reached the form under it; the backdrop now takes the whole tap (`pressAt()`: a press held for a given time). Also found on the phone: after back closed only part of a layer (the generator, or "Discard changes?"), the next back left the app. Back worked through browser-history entries, and Chromium skips entries a page adds without a tap. Back now goes from `MainActivity` to the page as an event while a layer is open (`set_back_layers`); US-16 AC 3 and AC 15 tests added. The AC 15 test found that back on the list ended the app process (Android finished the activity, Tauri then exits), so the vault was gone; `MainActivity` now moves the app to the background instead. Also found on the phone: with the keyboard open, every field in the edit form got narrower. The app's styled scrollbars take layout width in Chromium, and the form only scrolls while the keyboard is open; they are now for mouse users only (`pointer: fine`), touch screens keep the overlay scrollbars, and the form keeps the scrollbar's room (`scrollbar-gutter: stable`) for mouse devices. The test for it found that on Android 9 the page was not resized for the keyboard at all: the keyboard covered the bottom of the form. Before Android 11 the keyboard's size reaches the app's insets listener only with `windowSoftInputMode="adjustResize"`, now set. The API 28 emulator reports a mouse (`pointer: fine`), not a touchscreen.
+  - Edge-swipe back can't be injected on the emulator (`adb input swipe` and W3C touch actions from the edge do nothing); tests use the back key, which reaches the app through the same callback on Android 13+.
+  - 76 tests. The full run before the fixes (71 tests then: 9 min on API 37, 7.5 min on API 28) failed only on the two defects. After the fixes: the full suite passes on API 37 (11.5 min); on API 28 the specs the fixes touch (US-01, 02, 03, 05, 06, 07, 10, 11, 16) pass.
+- [ ] **3e — groups, favorites:** US-12 AC 1–8; US-13 AC 1, 3–5. Fix and test open defect D-01 ([defects.md](defects.md)).
 - [ ] Traceability updated (`planned` → `automated`, with the spec) as tests are added.
 
 **Finding (3a):** on API 37 (WebView 145) the page draws no frame for about 0.9 s after an

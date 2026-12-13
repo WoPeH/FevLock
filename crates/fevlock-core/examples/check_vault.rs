@@ -11,7 +11,8 @@
 //! stays the same when a save changes nothing (nonces and `saved_at` are left out).
 //!
 //! With `--entries` it adds `entryList`, sorted by id: `id`, `title`, `username`, `url`,
-//! `group` (its name), `favorite`, `hasPassword`, `hasNotes`, `created`, `modified`.
+//! `group` (its name), `favorite`, `hasPassword`, `notes`, `created`, `modified`. The password
+//! itself is never printed.
 //!
 //! Failure (exit 1): `{"ok":false,"error":"<kind>","message":"<the app's text>"}`, `kind`
 //! being `NotFound`, `Io`, `NotAVault`, `NewerVersion`, `UnsupportedSettings` or
@@ -111,7 +112,7 @@ fn entry_list(payload: &Payload) -> serde_json::Value {
                 "group": group_name(e.group_id),
                 "favorite": e.favorite,
                 "hasPassword": !e.password.is_empty(),
-                "hasNotes": !e.notes.is_empty(),
+                "notes": e.notes.expose(),
                 "created": rfc3339(e.created),
                 "modified": rfc3339(e.modified),
             })

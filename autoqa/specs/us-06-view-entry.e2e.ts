@@ -36,7 +36,7 @@ describe('US-06 View entry details @details', () => {
 
   it('US-06 AC2, AC6: the details show every field, with Copy, Edit and Delete', async () => {
     const source = await startWithVault();
-    const full = vaultEntries(source).find((e) => e.username && e.hasPassword && e.url && e.hasNotes);
+    const full = vaultEntries(source).find((e) => e.username && e.hasPassword && e.url && e.notes);
     expect(full).toBeDefined();
     const entry = full!;
 

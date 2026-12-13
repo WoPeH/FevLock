@@ -5,7 +5,7 @@ export { unlock } from './unlock.ts';
 export { main } from './main.ts';
 export { entryList } from './entry-list.ts';
 export { details, DOTS, type DetailField } from './details.ts';
-export { generator } from './generator.ts';
+export { CHARSETS, generator, type CharSet } from './generator.ts';
 export { entryForm, type EntryFields } from './entry-form.ts';
 export { toast, type ToastKind } from './toast.ts';
 export { contextMenu } from './context-menu.ts';

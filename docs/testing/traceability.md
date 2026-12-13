@@ -143,26 +143,26 @@ Last updated: 2026-12-13.
 
 | AC | What is checked on Android | Suite | Status | Test |
 |---|---|---|---|---|
-| 1 | Generate opens a bottom sheet with a password | reg | planned | — |
-| 2 | Defaults: 20 characters, all four sets | reg | planned | — |
-| 3 | Slider 8–64; toggles; the last set can't be turned off | reg | planned | — |
-| 4 | Preview updates on every change and Regenerate | reg | planned | — |
-| 5 | Use password fills the field and closes | reg | planned | — |
-| 6 | One sample has every enabled set; randomness and every-set rules in Rust tests | reg | planned | — |
-| 7 | Reopening starts from the defaults | reg | planned | — |
+| 1 | Generate opens a bottom sheet with a password; a slow tap on the dimmed form closes only the sheet | reg | automated | `specs/us-10-generate-password.e2e.ts` |
+| 2 | Defaults: 20 characters, all four sets | reg | automated | `specs/us-10-generate-password.e2e.ts` |
+| 3 | Slider 8–64 (finger drag); toggles; the last set can't be turned off | reg | automated | `specs/us-10-generate-password.e2e.ts` |
+| 4 | Preview updates on every change and Regenerate (under 300 ms, page clock) | reg | automated | `specs/us-10-generate-password.e2e.ts` |
+| 5 | Use password fills the field and closes | reg | automated | `specs/us-10-generate-password.e2e.ts` |
+| 6 | Every enabled set in 10 samples at 8 characters, and with a set off; randomness in Rust tests | reg | automated | `specs/us-10-generate-password.e2e.ts` |
+| 7 | Reopening starts from the defaults | reg | automated | `specs/us-10-generate-password.e2e.ts` |
 
 ## US-11 Search entries
 
 | AC | What is checked on Android | Suite | Status | Test |
 |---|---|---|---|---|
-| 1 | Search field above the list (Ctrl+F is desktop) | reg | planned | — |
-| 2 | Filters while typing over title, username, URL, notes | reg | planned | — |
-| 3 | Searches every group | reg | planned | — |
-| 4 | Matches highlighted | reg | planned | — |
-| 5 | "No entries match" message | reg | planned | — |
-| 6 | × or system back clears and restores the view | reg | planned | — |
+| 1 | Search field above the list (Ctrl+F is desktop) | reg | automated | `specs/us-11-search.e2e.ts` |
+| 2 | Filters while typing over title, username, URL, notes, ignoring case (results compared with `check_vault --entries`) | reg | automated | `specs/us-11-search.e2e.ts` |
+| 3 | Searches every group | reg | automated | `specs/us-11-search.e2e.ts` |
+| 4 | Matches highlighted | reg | automated | `specs/us-11-search.e2e.ts` |
+| 5 | "No entries match" message | reg | automated | `specs/us-11-search.e2e.ts` |
+| 6 | × or system back clears and restores the view | reg | automated | `specs/us-11-search.e2e.ts` |
 | 7 | Under 50 ms with 1,000 entries | perf | manual | — |
-| 8 | The query is not in `config.json` or logcat | reg | planned | — |
+| 8 | The query is not in the app's files (`grep` over its folder) or logcat | reg | automated | `specs/us-11-search.e2e.ts` |
 | 9 | ↓ to the first result (keyboard) | — | n/a | — |
 | 10 | Older results never replace newer ones | — | lower-level | — |
 
@@ -216,11 +216,12 @@ Last updated: 2026-12-13.
 |---|---|---|---|---|
 | 1 | List is home; search on top; bottom nav All / Favorites / Groups | smoke | automated | `specs/us-16-android-layout.e2e.ts` |
 | 2 | Groups tab → tap a group → its entries | reg | planned | — |
-| 3 | Detail screen; system back returns at the same scroll position | smoke | automated | `specs/us-06-view-entry.e2e.ts` |
+| 3 | Detail screen; system back returns at the same scroll position. Back closes one layer at a time (generator, edit form, details; "Discard changes?" keeps editing) | smoke, plat | automated | `specs/us-06-view-entry.e2e.ts`, `specs/us-16-android-layout.e2e.ts` |
 | 4 | FAB → full-screen add sheet | smoke | automated | `specs/us-05-add-entry.e2e.ts` |
 | 5 | Swipe left deletes with Undo; swipe right copies the password | plat | planned | — |
 | 6 | Long-press menu: Copy username, Copy password, Edit, Delete | plat | planned | — |
 | 7 | 48 dp targets, content clear of system bars and cutouts, 360 dp | plat | planned | — |
+| 7 | With the keyboard open the edit form scrolls; every field keeps its size | plat | automated | `specs/us-16-android-layout.e2e.ts` |
 | 8 | Lock in the top app bar | smoke | automated | `specs/us-03-lock-vault.e2e.ts` |
 | 9 | FLAG_SECURE (release APK) | gate | planned | — |
 | 10 | A created vault is in app storage | reg | automated | `specs/us-01-create-vault.e2e.ts` |
@@ -230,8 +231,9 @@ Last updated: 2026-12-13.
 | 13 | One-time "stored only on this phone" banner: shown after creating, Dismiss, still gone after a restart. **Save a copy** in it follows with AC 12 | smoke | automated | `specs/us-16-android-layout.e2e.ts` |
 | 14 | Backup rules in the manifest | gate | planned | — |
 | 14 | Device-to-device transfer | — | manual | — |
-| 15 | Back on the list leaves the app without locking | plat | planned | — |
+| 15 | Back on the list leaves the app without locking | plat | automated | `specs/us-16-android-layout.e2e.ts` |
 | 16 | Remove animations → reduced motion after a restart | plat | planned | — |
+| UI notes | "Follow Android habits": back with the keyboard open closes only the keyboard | plat | automated | `specs/us-16-android-layout.e2e.ts` |
 
 ## US-17 Save problems
 

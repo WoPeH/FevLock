@@ -38,10 +38,10 @@ export type VaultReport =
   | { ok: true; vaultId: string; name: string; entries: number; favorites: number; groups: number; titles: string[]; contentHash: string }
   | { ok: false; error: 'NotFound' | 'Io' | 'NotAVault' | 'NewerVersion' | 'UnsupportedSettings' | 'WrongPassword'; message: string };
 
-/** One entry as `check_vault --entries` reports it (no password or notes, only whether they are set). */
+/** One entry as `check_vault --entries` reports it (not the password, only whether it is set). */
 export type VaultEntry = {
   id: string; title: string; username: string; url: string; group: string | null; favorite: boolean;
-  hasPassword: boolean; hasNotes: boolean; created: string; modified: string;
+  hasPassword: boolean; notes: string; created: string; modified: string;
 };
 
 /** The entries of a vault file, read outside the app (sorted by id). */
