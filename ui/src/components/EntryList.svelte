@@ -565,7 +565,12 @@
         oncontextmenu(entry.id, event.clientX, event.clientY);
       }}
     >
-      <span class="avatar" style:background={avatarColour(entry.title)} aria-hidden="true">
+      <span
+        class="avatar"
+        style:background={avatarColour(entry.title)}
+        aria-hidden="true"
+        data-testid="entry-avatar"
+      >
         {avatarLetter(entry.title)}
       </span>
       <span class="names">

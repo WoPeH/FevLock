@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { clearDownloads, launchApp, pushToDownloads, seedVault, startFresh } from '../support/app.ts';
+import { clearDownloads, launchApp, pushToDownloads, seedVault, startFresh, startWithVault } from '../support/app.ts';
 import { toWebview } from '../support/contexts.ts';
 import { badVaults, makeBadVault, type BadVaultKind } from '../support/fixtures.ts';
 import { pickFromDownloads } from '../support/picker.ts';
@@ -47,6 +47,38 @@ describe('US-02 Unlock a vault @access', () => {
       await expect(unlock.root()).toBeDisplayed();
       expect(await browser.execute(() => (window as unknown as { sawShake: boolean }).sawShake)).toBe(true);
     });
+  });
+
+  it('US-02 AC10: while the key is derived, progress is shown and the page keeps drawing', async () => {
+    // Slow key settings (within the safe limits): about a second of derivation to watch.
+    await startWithVault({ count: 5, unlocked: false, kdf: 'slow' });
+    // Watch from inside the page: the longest gap between frames while the progress is shown.
+    await browser.execute(() => {
+      const w = window as unknown as { unlockWatch: { sawProgress: boolean; maxGap: number; ms: number } };
+      w.unlockWatch = { sawProgress: false, maxGap: 0, ms: 0 };
+      let last = 0, start = 0;
+      const tick = (now: number) => {
+        const busy = document.querySelector('[data-testid="unlock-progress"]');
+        if (busy) {
+          w.unlockWatch.sawProgress = true;
+          if (last) w.unlockWatch.maxGap = Math.max(w.unlockWatch.maxGap, now - last);
+          if (!start) start = now;
+          w.unlockWatch.ms = now - start;
+        }
+        last = busy ? now : 0;
+        if (!document.querySelector('[data-testid="screen-main"]')) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+
+    await unlock.unlockWith(TEST_PASSWORD);
+
+    const watch = await browser.execute(() => (window as unknown as { unlockWatch: { sawProgress: boolean; maxGap: number; ms: number } }).unlockWatch);
+    expect(watch.sawProgress).toBe(true);
+    // Long enough to tell: measured about 0.9 s on the API 37 emulator.
+    expect(watch.ms).toBeGreaterThan(500);
+    // A blocked page would show one gap as long as the derivation; measured at most 150 ms.
+    expect(watch.maxGap).toBeLessThan(400);
   });
 
   describe('opening a file that is not a usable vault', () => {

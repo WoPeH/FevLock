@@ -14,23 +14,27 @@ with a faked Rust side, so a real end-to-end test adds value.
 ## Test data
 
 ```
-cargo run -p fevlock-core --release --example make_test_vault -- <file> <count> <password> [seed]
+cargo run -p fevlock-core --release --example make_test_vault -- <file> <count> <password> [seed] [--kdf=minimum|default|slow]
 ```
 
 Writes a vault with `<count>` realistic entries in 4 groups (General, Work, Banking, Shopping):
 about 10% favorites, some entries without username, password, website or notes, Unicode titles,
-a few long notes, and modified times spread over two years. The same seed gives the same
-titles and data. It uses the **minimum** KDF settings, so unlocking takes milliseconds.
-Open it with **Open another vault**.
+a few long notes, and modified times spread over two years. A few titles start with a
+lower-case letter (eBay, iCloud). The same seed gives the same titles and data. By default it
+uses the **minimum** KDF settings, so unlocking takes milliseconds; `--kdf=default` uses the
+settings the app creates vaults with, and `--kdf=slow` (128 MiB, 10 passes) makes unlocking
+take about a second on an emulator. Open it with **Open another vault**.
 
 ```
-cargo run -p fevlock-core --example check_vault -- <file> <password>
+cargo run -p fevlock-core --example check_vault -- <file> <password> [--entries]
 ```
 
 Opens a vault outside the app and prints one JSON line: vault id, name, entry, favorite and
 group counts, sorted titles and a content hash (the same after a save that changed nothing),
 or the open error (`NotFound`, `Io`, `NotAVault`, `NewerVersion`, `UnsupportedSettings`,
-`WrongPassword`; exit code 1). It prints no secrets.
+`WrongPassword`; exit code 1). `--entries` adds each entry's id, title, username, URL, group
+name, favorite flag, created and modified times, and whether it has a password and notes.
+Passwords and notes are never printed.
 
 ## Screens
 
@@ -171,7 +175,8 @@ screen, so back returns to the same scroll position.
 | `entry-list` | The list (`role="listbox"`, focusable). Keyboard shortcuts work while it has focus |
 | `entry-row` | A row (`role="option"`); attributes `data-entry-id`, `aria-selected` |
 | `selection-highlight` | The selected row's background, one element behind the rows (US-15). It glides in 150 ms to a row less than a screen away (attribute `data-glide="true"`) and appears without gliding for Home/End, longer jumps, another view or a new search. It never changes while scrolling |
-| `entry-title` / `entry-username` / `entry-domain` / `entry-modified` | Row parts. `entry-username` is absent when empty. In search results the matched text is wrapped in `<mark>`, so match on `textContent`, not on a single text node |
+| `entry-avatar` | The letter avatar: the title's first letter in upper case; its inline `background` is `var(--avatar-1)` … `var(--avatar-8)`, picked from the title |
+| `entry-title` / `entry-username` / `entry-domain` / `entry-modified` | Row parts. `entry-domain` is hidden on phones (no website column below 600 px). `entry-username` is absent when empty. In search results the matched text is wrapped in `<mark>`, so match on `textContent`, not on a single text node |
 | `entry-favorite` | Heart button (US-13): "Add to favorites" / "Remove from favorites", `aria-pressed`, attribute `data-favorite` = `true` \| `false`. Clicking it does not select or open the row, and it never takes focus from the list |
 | `list-empty` | "No entries yet" empty state |
 | `list-add-entry` | **Add entry** in the empty state |

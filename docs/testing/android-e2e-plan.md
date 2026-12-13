@@ -3,7 +3,7 @@
 Work items, order and status of the Android E2E suite. Approach: [test-strategy.md](test-strategy.md).
 Coverage: [traceability.md](traceability.md).
 
-**Status (2026-12-13):** phases 0–2 complete; phase 3 next.
+**Status (2026-12-13):** phases 0–2 complete; phase 3 in progress (3a done).
 
 Each phase is reviewed before it is committed.
 
@@ -80,8 +80,26 @@ App tasks T1–T4 (§4).
 
 ### Phase 3 — Regression US-01…US-13
 
-- [ ] One spec per story (`us01-create.e2e.ts` … `us13-favorites.e2e.ts`) covering the `planned` + `reg` rows of [traceability.md](traceability.md).
+The `reg` rows of [traceability.md](traceability.md) for US-01 to US-13, one spec per story
+(`specs/us-NN-<story>.e2e.ts`), in five parts. `plat`, `save` and `gate` rows belong to
+phases 4–6; US-11 AC 8 (query not stored) to phase 6.
+
+- [x] **3a — create, unlock, browse:** US-01 AC 5–7, US-02 AC 10, US-04 AC 1–3 and 6.
+  - `make_test_vault --kdf=minimum|default|slow` and two lower-case titles (eBay, iCloud); `check_vault --entries`; `vaultEntries()`, `testVault(count, { seed, kdf })`, `sha256File()`, `entryList.allRows()` (reads the whole windowed list).
+  - `entry-avatar` test id on the row avatar (T5).
+  - Run summary: a `Tests:` line with the totals from the JUnit files after WebdriverIO's `Spec Files:` line.
+  - 27 tests pass on API 37 (×2) and API 28: about 3 min each.
+- [ ] **3b — add, details, copy:** US-05 AC 3, 5, 6; US-06 AC 2–4, 6; US-09 AC 1, 3, 4.
+- [ ] **3c — edit, delete:** US-07 AC 1–10; US-08 AC 1, 2, 4.
+- [ ] **3d — generator, search:** US-10 AC 1–7; US-11 AC 1–6.
+- [ ] **3e — groups, favorites:** US-12 AC 1–8; US-13 AC 1, 3–5.
 - [ ] Traceability updated (`planned` → `automated`, with the spec) as tests are added.
+
+**Finding (3a):** on API 37 (WebView 145) the page draws no frame for about 0.9 s after an
+unlock, before the rows appear: a long animation frame with no script attributed to it, with
+or without WebDriver commands running. On API 28 (WebView 105) the longest gap is about 0.2 s.
+On a Samsung Galaxy S23 FE (release build, 1,000 entries, default KDF) no pause is visible
+and scrolling and search are smooth: treated as an emulator effect.
 
 ### Phase 4 — Android platform
 
@@ -141,7 +159,8 @@ App tasks T1–T4 (§4).
 |---|---|---|---|
 | T1 | `npm run android:e2e`: debug x86_64 APK with the UI bundled, installed as `io.github.wopeh.fevlock.e2e` ("FevLock E2E"): `FEVLOCK_E2E=1` makes `build.gradle.kts` add `applicationIdSuffix = ".e2e"` and the `src/e2e/res` names to the debug build. Output `src-tauri/gen/android/app/build/outputs/apk/e2e/fevlock-e2e.apk`; AutoQA's default APK and app id | WebView debugging for Appium; data safety (strategy §5) | done |
 | T2 | Debug builds read `FEVLOCK_IDLE_SECS` at runtime (desktop) or else at build time (`option_env!`); `npm run android:e2e` builds with 60 s. Measured: unlocked at 50 s, locked at 60.1 s | US-03 AC 2 without a 5-minute wait | done |
-| T3 | `check_vault <file> <password>` example in `fevlock-core`: one JSON line with the vault id, name, entry, favorite and group counts, sorted titles and a SHA-256 content hash (name, groups, entries; not nonces or `saved_at`), or the open error kind and message; exit 1 on error. 0.2 s for 1,000 entries | Oracle for persistence and US-17 AC 9 | done |
+| T3 | `check_vault <file> <password> [--entries]` example in `fevlock-core`: one JSON line with the vault id, name, entry, favorite and group counts, sorted titles and a SHA-256 content hash (name, groups, entries; not nonces or `saved_at`), or the open error kind and message; exit 1 on error. 0.2 s for 1,000 entries. `--entries` adds each entry's non-secret fields (no password or notes) | Oracle for persistence and US-17 AC 9 | done |
 | T4 | `autoqa/support/fixtures.ts`: bad vaults made at test time from a valid one (wrong magic, truncated header, KDF memory 2 GiB, version 2, unknown KDF id, unknown cipher id); each verified against `check_vault` | US-02 AC 5–7 | done |
+| T5 | `data-testid="entry-avatar"` on the row's letter avatar | US-04 AC 2 without CSS-class selectors | done |
 
 New `data-testid` values are added to `docs/ui-test-hooks.md` in the same change.

@@ -2,7 +2,7 @@
 //! one JSON line (AutoQA, docs/testing).
 //!
 //! ```text
-//! cargo run -p fevlock-core --example check_vault -- <file> <password>
+//! cargo run -p fevlock-core --example check_vault -- <file> <password> [--entries]
 //! ```
 //!
 //! Success (exit 0): `{"ok":true,"vaultId":…,"name":…,"entries":N,"favorites":N,"groups":N,
@@ -10,9 +10,12 @@
 //! groups and entries (all fields, sorted by id), so it changes with any content change and
 //! stays the same when a save changes nothing (nonces and `saved_at` are left out).
 //!
+//! With `--entries` it adds `entryList`, sorted by id: `id`, `title`, `username`, `url`,
+//! `group` (its name), `favorite`, `hasPassword`, `hasNotes`, `created`, `modified`.
+//!
 //! Failure (exit 1): `{"ok":false,"error":"<kind>","message":"<the app's text>"}`, `kind`
 //! being `NotFound`, `Io`, `NotAVault`, `NewerVersion`, `UnsupportedSettings` or
-//! `WrongPassword`. No secret is ever printed.
+//! `WrongPassword`. Passwords and notes are never printed.
 
 use std::process::ExitCode;
 
@@ -21,13 +24,22 @@ use serde_json::json;
 use sha2::{Digest, Sha256};
 
 fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let (flags, args): (Vec<String>, Vec<String>) =
+        std::env::args().skip(1).partition(|a| a.starts_with("--"));
+    let with_entries = match flags.as_slice() {
+        [] => false,
+        [flag] if flag == "--entries" => true,
+        _ => {
+            eprintln!("usage: check_vault <file> <password> [--entries]");
+            return ExitCode::from(2);
+        }
+    };
     let (Some(file), Some(password)) = (args.first(), args.get(1)) else {
-        eprintln!("usage: check_vault <file> <password>");
+        eprintln!("usage: check_vault <file> <password> [--entries]");
         return ExitCode::from(2);
     };
     let password = SecretString::from(password.clone());
-    match check(file, &password) {
+    match check(file, &password, with_entries) {
         Ok(report) => {
             println!("{report}");
             ExitCode::SUCCESS
@@ -42,7 +54,11 @@ fn main() -> ExitCode {
     }
 }
 
-fn check(file: &str, password: &SecretString) -> Result<serde_json::Value, OpenFileError> {
+fn check(
+    file: &str,
+    password: &SecretString,
+    with_entries: bool,
+) -> Result<serde_json::Value, OpenFileError> {
     let bytes = std::fs::read(file).map_err(|e| match e.kind() {
         std::io::ErrorKind::NotFound => OpenFileError::NotFound,
         _ => OpenFileError::Io(fevlock_core::IoProblem::from_io(&e)),
@@ -53,7 +69,7 @@ fn check(file: &str, password: &SecretString) -> Result<serde_json::Value, OpenF
 
     let mut titles: Vec<&str> = payload.entries.iter().map(|e| e.title.as_str()).collect();
     titles.sort_unstable();
-    Ok(json!({
+    let mut report = json!({
         "ok": true,
         "vaultId": version.header.vault_id,
         "name": payload.name,
@@ -62,7 +78,45 @@ fn check(file: &str, password: &SecretString) -> Result<serde_json::Value, OpenF
         "groups": payload.groups.len(),
         "titles": titles,
         "contentHash": content_hash(payload),
-    }))
+    });
+    if with_entries {
+        report["entryList"] = entry_list(payload);
+    }
+    Ok(report)
+}
+
+/// The fields a UI test compares with the screen. Passwords and notes only as "present".
+fn entry_list(payload: &Payload) -> serde_json::Value {
+    let mut entries: Vec<_> = payload.entries.iter().collect();
+    entries.sort_by_key(|e| e.id);
+    let group_name = |id| {
+        payload
+            .groups
+            .iter()
+            .find(|g| g.id == id)
+            .map(|g| g.name.as_str())
+    };
+    let rfc3339 = |t: time::OffsetDateTime| {
+        t.format(&time::format_description::well_known::Rfc3339)
+            .unwrap_or_default()
+    };
+    entries
+        .iter()
+        .map(|e| {
+            json!({
+                "id": e.id,
+                "title": e.title,
+                "username": e.username.expose(),
+                "url": e.url,
+                "group": group_name(e.group_id),
+                "favorite": e.favorite,
+                "hasPassword": !e.password.is_empty(),
+                "hasNotes": !e.notes.is_empty(),
+                "created": rfc3339(e.created),
+                "modified": rfc3339(e.modified),
+            })
+        })
+        .collect()
 }
 
 fn content_hash(payload: &Payload) -> String {

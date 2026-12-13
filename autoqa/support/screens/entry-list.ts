@@ -14,6 +14,38 @@ export const entryList = {
     return out;
   },
 
+  /** Every entry in the list, top to bottom: scrolls through the windowed list from the top,
+   *  waiting after each step until rows cover the view. Leaves the list scrolled to the end. */
+  async allRows(): Promise<{ id: string; title: string }[]> {
+    return browser.execute(async (list: HTMLElement) => {
+      const rowsCoverView = () => {
+        const rows = list.querySelectorAll<HTMLElement>('[data-testid="entry-row"]');
+        const last = rows[rows.length - 1];
+        const atEnd = list.scrollTop + list.clientHeight >= list.scrollHeight - 1;
+        return !!last && (atEnd || last.getBoundingClientRect().bottom >= list.getBoundingClientRect().bottom);
+      };
+      const settle = async () => {
+        for (let i = 0; i < 60 && !rowsCoverView(); i++) await new Promise(requestAnimationFrame);
+        await new Promise(requestAnimationFrame);
+      };
+      const out: { id: string; title: string }[] = [];
+      const seen = new Set<string>();
+      list.scrollTop = 0;
+      await settle();
+      for (;;) {
+        for (const row of list.querySelectorAll<HTMLElement>('[data-testid="entry-row"]')) {
+          const id = row.dataset.entryId ?? '';
+          if (seen.has(id)) continue;
+          seen.add(id);
+          out.push({ id, title: row.querySelector('[data-testid="entry-title"]')?.textContent ?? '' });
+        }
+        if (list.scrollTop + list.clientHeight >= list.scrollHeight - 1) return out;
+        list.scrollTop += Math.floor(list.clientHeight / 2);
+        await settle();
+      }
+    }, (await byTestId('entry-list')) as unknown as HTMLElement);
+  },
+
   /** The row with this exact title (it must be in the DOM). */
   async row(title: string): Promise<WebdriverIO.Element> {
     for (const row of await this.rows()) {

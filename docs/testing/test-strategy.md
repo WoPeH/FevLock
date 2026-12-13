@@ -101,8 +101,9 @@ their real values, since they are the requirements under test.
 
 - **Generated vaults:** `make_test_vault <file> <count> <password> <seed>`
   (`docs/ui-test-hooks.md`), with minimum KDF settings and a fixed seed. Standard sizes:
-  0 (empty state), about 20 (default) and 1,000 (search and scrolling).
-- **Vaults created through the UI** use the production Argon2 settings. Only US-01 tests
+  0 (empty state), about 20 (default), 100 (scrolling, sorting) and 1,000 (search and
+  performance). `--kdf=slow` gives a vault whose unlock lasts about a second (US-02 AC 10).
+- **Vaults created through the UI** use the production Argon2 settings. Only US-01 and US-16 tests
   create vaults this way.
 - **Bad vault files** (`autoqa/support/fixtures.ts`), made at test time from a generated
   vault by changing header bytes: wrong magic, a truncated header, KDF memory above the limit,
@@ -110,8 +111,8 @@ their real values, since they are the requirements under test.
   open error it must produce.
 - **Oracle:** `check_vault <file> <password>` (Rust example in `fevlock-core`) reads a vault
   pulled from the device and prints one JSON line: vault id, name, entry, favorite and group
-  counts, sorted titles and a content hash, or the open error. Tests assert on it instead of
-  trusting the app's own display.
+  counts, sorted titles and a content hash, or the open error; with `--entries`, each
+  entry's non-secret fields. Tests assert on it instead of trusting the app's own display.
 - **Canary secrets:** master and entry passwords use distinctive values (for example
   `CANARY-master-7f3a`). After each run, logcat and the app's files are scanned for them; a
   match fails the run.

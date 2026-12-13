@@ -4,7 +4,7 @@ import { adb } from './adb.ts';
 import { config } from './config.ts';
 import { NATIVE, toWebview } from './contexts.ts';
 import { markTestStart } from './evidence.ts';
-import { checkVault, TEST_PASSWORD, testVault, vaultIdOf } from './vault.ts';
+import { checkVault, TEST_PASSWORD, testVault, type TestKdf, vaultIdOf } from './vault.ts';
 import { unlock } from './screens/unlock.ts';
 
 /** Stops the app and wipes its data (vaults, config, preferences, granted URI permissions). */
@@ -78,8 +78,10 @@ export async function relaunchApp(): Promise<void> {
 
 /** Starts from a remembered vault of `count` generated entries, unlocked unless
  *  `unlocked: false`. Returns the host path of the vault file that was seeded. */
-export async function startWithVault({ count = 20, unlocked = true } = {}): Promise<string> {
-  const source = testVault(count);
+export async function startWithVault(
+  { count = 20, unlocked = true, kdf = 'minimum' }: { count?: number; unlocked?: boolean; kdf?: TestKdf } = {},
+): Promise<string> {
+  const source = testVault(count, { kdf });
   await startFresh({ launch: false });
   seedVault(source, 'E2E');
   await launchApp();

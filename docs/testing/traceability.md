@@ -29,9 +29,9 @@ Last updated: 2026-12-13.
 | 2 | Create (no location step) → empty list; file is in app storage `vaults/` (`check_vault`) | smoke | automated | `specs/us-01-create-vault.e2e.ts` |
 | 3 | Mismatch disables Create | — | lower-level | — |
 | 4 | Under 8 characters disables Create | — | lower-level | — |
-| 5 | Strength meter updates from the real Rust scorer | reg | planned | — |
-| 6 | Weak shows a warning, Create stays enabled | reg | planned | — |
-| 7 | Overwrite question. On Android: a used name gets " (2)" instead | reg | planned | — |
+| 5 | Strength meter follows the typing: Weak, Fair, Strong from the real Rust scorer | reg | automated | `specs/us-01-create-vault.e2e.ts` |
+| 6 | Weak shows a warning; Create stays enabled and makes the vault (`check_vault`) | reg | automated | `specs/us-01-create-vault.e2e.ts` |
+| 7 | Overwrite question. On Android: a used name gets " (2)"; the older file is byte-identical | reg | automated | `specs/us-01-create-vault.e2e.ts` |
 | 8 | After a restart, the vault is remembered | smoke | automated | `specs/us-01-create-vault.e2e.ts` |
 
 ## US-02 Unlock a vault
@@ -47,7 +47,7 @@ Last updated: 2026-12-13.
 | 7 | Unknown KDF or cipher → its message | reg | automated | `specs/us-02-unlock-vault.e2e.ts` |
 | 8 | Files from 4–7 unchanged (sha256 before and after). Automated for 5–7; 4 follows with its tests | reg | automated | `specs/us-02-unlock-vault.e2e.ts` |
 | 9 | Open another vault with the picker → it becomes the remembered vault | plat | planned | — |
-| 10 | Progress shown during unlock | reg | planned | — |
+| 10 | Progress shown during unlock; the page keeps drawing frames (slow-KDF vault, about 1 s) | reg | automated | `specs/us-02-unlock-vault.e2e.ts` |
 | 10 | About 1 s on a mid-range phone | — | manual | — |
 | 11 | Recovery copy: same / newer / both changed | save | planned | — |
 
@@ -69,12 +69,12 @@ Last updated: 2026-12-13.
 
 | AC | What is checked on Android | Suite | Status | Test |
 |---|---|---|---|---|
-| 1 | After unlock, All is active and every entry is counted | reg | planned | — |
-| 2 | A row shows avatar, title, username, domain, heart, relative time | reg | planned | — |
-| 3 | Sorted A–Z ignoring case | reg | planned | — |
+| 1 | After unlock, All is active, the count is right and every entry is listed | reg | automated | `specs/us-04-browse-entries.e2e.ts` |
+| 2 | A row shows avatar, title, muted username below it, heart, relative time (`check_vault --entries`). Phones have no website column | reg | automated | `specs/us-04-browse-entries.e2e.ts` |
+| 3 | Sorted A–Z ignoring case (100 entries, lower-case titles included) | reg | automated | `specs/us-04-browse-entries.e2e.ts` |
 | 4 | Hover and click (desktop) | — | n/a | — |
 | 5 | Arrow keys and Enter (desktop) | — | n/a | — |
-| 6 | Empty state with Add entry | reg | planned | — |
+| 6 | Empty state with Add entry: an empty vault, and Favorites with no favorites | reg | automated | `specs/us-04-browse-entries.e2e.ts` |
 | 7 | 60 fps with 1,000 entries | perf | manual | — |
 
 ## US-05 Add an entry

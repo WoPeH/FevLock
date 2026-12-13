@@ -2,11 +2,14 @@
 //! and UI tests.
 //!
 //! ```text
-//! cargo run -p fevlock-core --release --example make_test_vault -- <file> <count> <password> [seed]
+//! cargo run -p fevlock-core --release --example make_test_vault -- <file> <count> <password> [seed] [--kdf=minimum|default|slow]
 //! ```
 //!
-//! - Uses the **minimum** KDF settings, so unlocking takes milliseconds. Never use
-//!   such a vault for real data.
+//! - Uses the **minimum** KDF settings by default, so unlocking takes milliseconds. Never use
+//!   such a vault for real data. `--kdf=default` uses the settings the app creates vaults
+//!   with; `--kdf=slow` (128 MiB, 10 passes, within the safe limits) makes unlocking take
+//!   about a second on an emulator, long enough to watch the progress (US-02 AC 10).
+//! - A few titles start with a lower-case letter, so a case-sensitive sort shows (US-04 AC 3).
 //! - The same seed always gives the same entries (titles, groups, times); ids differ.
 //! - Overwrites `<file>` if it exists.
 
@@ -44,6 +47,8 @@ const SERVICES: &[(&str, &str)] = &[
     ("Proton Mail", "account.proton.me"),
     ("Zoom", "zoom.us"),
     ("Duolingo", "duolingo.com"),
+    ("eBay", "ebay.com"),
+    ("iCloud", "icloud.com"),
     ("Strava", "strava.com"),
     ("Ünïcode Bank", "bank.example"),
     ("Почта", "mail.example"),
@@ -87,9 +92,30 @@ impl Rng {
 }
 
 fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let (flags, args): (Vec<String>, Vec<String>) =
+        std::env::args().skip(1).partition(|a| a.starts_with("--"));
+    let kdf = match flags
+        .iter()
+        .map(String::as_str)
+        .collect::<Vec<_>>()
+        .as_slice()
+    {
+        [] | ["--kdf=minimum"] => KdfParams::MINIMUM,
+        ["--kdf=default"] => KdfParams::DEFAULT,
+        ["--kdf=slow"] => KdfParams {
+            memory_kib: 128 * 1024,
+            iterations: 10,
+            parallelism: 1,
+        },
+        _ => {
+            eprintln!("unknown option: {}", flags.join(" "));
+            return ExitCode::FAILURE;
+        }
+    };
     let (Some(file), Some(count), Some(password)) = (args.first(), args.get(1), args.get(2)) else {
-        eprintln!("usage: make_test_vault <file> <count> <password> [seed]");
+        eprintln!(
+            "usage: make_test_vault <file> <count> <password> [seed] [--kdf=minimum|default|slow]"
+        );
         return ExitCode::FAILURE;
     };
     let Ok(count) = count.parse::<usize>() else {
@@ -110,7 +136,7 @@ fn main() -> ExitCode {
     }
     let password = SecretString::from(password.clone());
 
-    match write_vault(&path, count, &password, seed) {
+    match write_vault(&path, count, &password, seed, kdf) {
         Ok(()) => {
             println!("wrote {count} entries to {}", path.display());
             ExitCode::SUCCESS
@@ -127,9 +153,10 @@ fn write_vault(
     count: usize,
     password: &SecretString,
     seed: u64,
+    kdf: KdfParams,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let name = format!("Test vault ({count})");
-    let mut vault = create(&name, password, KdfParams::MINIMUM);
+    let mut vault = create(&name, password, kdf);
     store::save_new(path, &mut vault)?;
     let header = store::read_header(path)?.ok_or("vault file vanished")??;
 

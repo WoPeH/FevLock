@@ -61,6 +61,9 @@ emulator whose AVD name starts with `fevlock-e2e`, or a physical device listed i
 
 ## Evidence
 
+The run ends with WebdriverIO's `Spec Files:` line, which counts spec files (a file passes
+when all its tests pass), and AutoQA's `Tests:` line with the test totals from the JUnit files.
+
 Each run writes to `autoqa/.artifacts/<date>_<time>/`: `wdio-appium.log`, JUnit XML in
 `junit/`, and for each failed test a folder with `screenshot.png`, `webview.html` (the DOM),
 `native.xml` (the native view tree) and `logcat.txt` (the device log since the test started).

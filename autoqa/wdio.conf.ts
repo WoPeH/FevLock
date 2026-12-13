@@ -6,6 +6,7 @@ import { adb } from './support/adb.ts';
 import { config as run, RUN_DIR } from './support/config.ts';
 import { assertSafeDevice, ensureApkInstalled } from './support/device.ts';
 import { saveEvidence } from './support/evidence.ts';
+import { testTotals } from './support/summary.ts';
 import { buildVaultTools } from './support/vault.ts';
 
 process.env.APPIUM_HOME = run.appiumHome;
@@ -76,5 +77,9 @@ export const config: WebdriverIO.Config = {
 
   async afterTest(test, _context, { passed }) {
     await saveEvidence(`${test.parent} ${test.title}`, passed);
+  },
+
+  onComplete() {
+    console.log(testTotals(join(RUN_DIR, 'junit')));
   },
 };

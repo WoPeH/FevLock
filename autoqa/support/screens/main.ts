@@ -13,6 +13,7 @@ export const main = {
   searchClear: () => byTestId('search-clear'),
   list: () => byTestId('entry-list'),
   empty: () => byTestId('list-empty'),
+  emptyAddEntry: () => byTestId('list-add-entry'),
   navAll: () => byTestId('nav-all'),
   navFavorites: () => byTestId('nav-favorites'),
   navGroups: () => byTestId('nav-groups'),

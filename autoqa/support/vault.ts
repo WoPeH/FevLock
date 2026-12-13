@@ -1,6 +1,7 @@
 // Test vaults: made by `make_test_vault`, checked by `check_vault` (crates/fevlock-core/examples).
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { adb } from './adb.ts';
 import { config, REPO_DIR, RUN_DIR } from './config.ts';
@@ -16,14 +17,19 @@ export function buildVaultTools(): void {
     { cwd: REPO_DIR, stdio: ['ignore', 'ignore', 'pipe'], timeout: 600_000 });
 }
 
-/** A vault file with `count` generated entries (minimum KDF settings, so it unlocks at once).
- *  Made once per run and size; the same seed gives the same titles. */
-export function testVault(count = 20, seed = 1): string {
+/** Key settings of a generated vault: `minimum` unlocks at once, `default` is what the app
+ *  creates vaults with, `slow` takes about a second on an emulator (within the safe limits). */
+export type TestKdf = 'minimum' | 'default' | 'slow';
+
+/** A vault file with `count` generated entries. Made once per run and set of options; the
+ *  same seed gives the same titles. */
+export function testVault(count = 20, { seed = 1, kdf = 'minimum' }: { seed?: number; kdf?: TestKdf } = {}): string {
   const dir = join(RUN_DIR, 'vaults');
-  const file = join(dir, `test-${count}-${seed}.fevlock`);
+  const file = join(dir, `test-${count}-${seed}-${kdf}.fevlock`);
   if (!existsSync(file)) {
     mkdirSync(dir, { recursive: true });
-    execFileSync(exe('make_test_vault'), [file, String(count), TEST_PASSWORD, String(seed)], { stdio: 'ignore' });
+    const args = [file, String(count), TEST_PASSWORD, String(seed), `--kdf=${kdf}`];
+    execFileSync(exe('make_test_vault'), args, { stdio: 'ignore' });
   }
   return file;
 }
@@ -31,6 +37,18 @@ export function testVault(count = 20, seed = 1): string {
 export type VaultReport =
   | { ok: true; vaultId: string; name: string; entries: number; favorites: number; groups: number; titles: string[]; contentHash: string }
   | { ok: false; error: 'NotFound' | 'Io' | 'NotAVault' | 'NewerVersion' | 'UnsupportedSettings' | 'WrongPassword'; message: string };
+
+/** One entry as `check_vault --entries` reports it (no password or notes, only whether they are set). */
+export type VaultEntry = {
+  id: string; title: string; username: string; url: string; group: string | null; favorite: boolean;
+  hasPassword: boolean; hasNotes: boolean; created: string; modified: string;
+};
+
+/** The entries of a vault file, read outside the app (sorted by id). */
+export function vaultEntries(file: string, password = TEST_PASSWORD): VaultEntry[] {
+  const report = JSON.parse(execFileSync(exe('check_vault'), [file, password, '--entries'], { encoding: 'utf8' }));
+  return report.entryList;
+}
 
 /** Opens a vault file outside the app and reports what it holds, or why it can't be opened. */
 export function checkVault(file: string, password = TEST_PASSWORD): VaultReport {
@@ -60,8 +78,13 @@ export function pullAppFile(relPath: string): string {
 
 /** SHA-256 of a file on the device (app-relative path when `inApp`, else an absolute path). */
 export function deviceSha256(path: string, inApp = false): string {
-  const out = inApp ? adb.runAs(config.appId, `sha256sum ${path}`) : adb.shell(`sha256sum ${path}`);
+  const out = inApp ? adb.runAs(config.appId, `sha256sum '${path}'`) : adb.shell(`sha256sum '${path}'`);
   return out.trim().split(/\s+/)[0];
+}
+
+/** SHA-256 of a file on the host. */
+export function sha256File(file: string): string {
+  return createHash('sha256').update(readFileSync(file)).digest('hex');
 }
 
 export function vaultIdOf(bytes: Buffer): string {
