@@ -46,7 +46,7 @@ Last updated: 2026-12-14.
 | 6 | Newer version → its message | reg | automated | `specs/us-02-unlock-vault.e2e.ts` |
 | 7 | Unknown KDF or cipher → its message | reg | automated | `specs/us-02-unlock-vault.e2e.ts` |
 | 8 | Files from 4–7 unchanged (sha256 before and after). Automated for 5–7; 4 follows with its tests | reg | automated | `specs/us-02-unlock-vault.e2e.ts` |
-| 9 | Open another vault with the picker → it becomes the remembered vault | plat | planned | — |
+| 9 | Open another vault with the picker → the unlock screen shows the file's name, then (after an unlock) the vault's name; `config.json` holds its `content://` address and vault id; the vault opened before is unchanged | plat | automated | `specs/us-02-unlock-vault.e2e.ts` |
 | 10 | Progress shown during unlock; the page keeps drawing frames (slow-KDF vault, about 1 s) | reg | automated | `specs/us-02-unlock-vault.e2e.ts` |
 | 10 | About 1 s on a mid-range phone | — | manual | — |
 | 11 | Recovery copy: same / newer / both changed | save | planned | — |
@@ -225,10 +225,10 @@ Last updated: 2026-12-14.
 | 8 | Lock in the top app bar | smoke | automated | `specs/us-03-lock-vault.e2e.ts` |
 | 9 | FLAG_SECURE (release APK) | gate | planned | — |
 | 10 | A created vault is in app storage | reg | automated | `specs/us-01-create-vault.e2e.ts` |
-| 11 | Picker open, remembered after an app restart, saves go to the picked file | plat | planned | — |
-| 11 | Permission survives a phone restart | — | manual | — |
-| 12 | Save a copy writes a readable copy with a new vault id (oracle) | plat | planned | — |
-| 13 | One-time "stored only on this phone" banner: shown after creating, Dismiss, still gone after a restart. **Save a copy** in it follows with AC 12 | smoke | automated | `specs/us-16-android-layout.e2e.ts` |
+| 11 | Picker open: `config.json` holds the `content://` address; a lasting read/write permission (`dumpsys activity permissions`); no copy in app storage. A delete is saved into the picked file (`check_vault`), which gets shorter | plat | automated | `specs/us-16-android-layout.e2e.ts` |
+| 11 | Remembered after a phone restart | — | manual | — |
+| 12 | Save a copy writes a copy with the same contents and a new vault id (`check_vault`); FevLock stays on its vault and later changes leave the copy unchanged; leaving the picker makes no file | plat | automated | `specs/us-16-android-layout.e2e.ts` |
+| 13 | One-time "stored only on this phone" banner: shown after creating, Dismiss, still gone after a restart. **Save a copy** in it saves a copy (`check_vault`) and the banner goes | smoke, plat | automated | `specs/us-16-android-layout.e2e.ts` |
 | 14 | Backup rules in the manifest | gate | planned | — |
 | 14 | Device-to-device transfer | — | manual | — |
 | 15 | Back on the list leaves the app without locking | plat | automated | `specs/us-16-android-layout.e2e.ts` |

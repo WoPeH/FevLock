@@ -1,7 +1,8 @@
 // App lifecycle for tests: each test starts from wiped app data.
-import { readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { adb } from './adb.ts';
-import { config } from './config.ts';
+import { config, RUN_DIR } from './config.ts';
 import { inNative, NATIVE, toWebview } from './contexts.ts';
 import { markTestStart } from './evidence.ts';
 import { checkVault, TEST_PASSWORD, testVault, type TestKdf, vaultIdOf } from './vault.ts';
@@ -66,6 +67,28 @@ export function pushToDownloads(data: string | Buffer, fileName: string): string
 /** Removes the vault files a test put into Downloads. */
 export function clearDownloads(): void {
   adb.shell(`rm -f ${DOWNLOADS}/*.fevlock`);
+}
+
+/** The names of the vault files in Downloads. */
+export function downloadsVaults(): string[] {
+  return adb.shell(`ls -1 ${DOWNLOADS}`).split('\n').map((n) => n.trim()).filter((n) => n.endsWith('.fevlock'));
+}
+
+/** The lasting ("persisted") permission the app holds for a `content://` address, from
+ *  `dumpsys activity permissions` (same format on API 28 and 37): 1 read, 2 write, 3 both, 0 none. */
+export function persistedPermission(uri: string): number {
+  const blocks = adb.shell('dumpsys activity permissions').split('UriPermission{').slice(1);
+  const ours = blocks.filter((b) => b.includes(` ${uri} `) && b.includes(`targetPkg=${config.appId}\n`));
+  return Math.max(0, ...ours.map((b) => parseInt(b.match(/ persisted=0x([0-9a-f]+)/)?.[1] ?? '0', 16)));
+}
+
+/** Copies a file from Downloads to the run folder and returns its host path. */
+export function pullFromDownloads(fileName: string): string {
+  const dir = join(RUN_DIR, 'pulled');
+  mkdirSync(dir, { recursive: true });
+  const file = join(dir, `${Date.now()}-${fileName.replace(/[\\/ ]/g, '_')}`);
+  adb.run(['pull', `${DOWNLOADS}/${fileName}`, file]);
+  return file;
 }
 
 /** Stops and starts the app, keeping its data (a restart, not a fresh install). */

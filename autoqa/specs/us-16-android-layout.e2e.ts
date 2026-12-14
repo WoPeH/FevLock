@@ -1,14 +1,22 @@
-import { relaunchApp, rememberedVaultPath, startFresh, startWithVault } from '../support/app.ts';
+import { readFileSync } from 'node:fs';
+import { adb } from '../support/adb.ts';
+import {
+  clearDownloads, DOWNLOADS, downloadsVaults, persistedPermission, pullFromDownloads, pushToDownloads, readAppConfig,
+  relaunchApp, rememberedVaultPath, startFresh, startWithVault,
+} from '../support/app.ts';
 import { copiedBy } from '../support/clipboard.ts';
 import { config } from '../support/config.ts';
 import { closeKeyboard, inNative, systemBack, toNative, toWebview, waitForKeyboard } from '../support/contexts.ts';
 import { cutoutTop, mainColour, setRemoveAnimations, simulateCutout, systemBars } from '../support/display.ts';
 import { swipe, tap, webViewBounds } from '../support/gestures.ts';
 import { scrollToEnd, scrollToStart, touchTargets, widerThanScreen } from '../support/layout.ts';
+import { cancelPicker, pickFromDownloads, saveToDownloads } from '../support/picker.ts';
 import {
   contextMenu, create, details, entryForm, entryList, generator, groups, main, toast, unlock, welcome,
 } from '../support/screens/index.ts';
-import { checkVault, pullAppFile, TEST_PASSWORD, vaultEntries } from '../support/vault.ts';
+import {
+  checkVault, deviceSha256, pullAppFile, TEST_PASSWORD, testVault, vaultEntries, vaultIdOf, type VaultReport,
+} from '../support/vault.ts';
 
 /** 4: in the foreground, 3: running in the background (Appium's app states). */
 const appState = () => inNative(() => driver.queryAppState(config.appId));
@@ -278,7 +286,7 @@ describe('US-16 Android layout @android-platform', () => {
       expect(targets.length).toBeGreaterThan(0);
       measured[screen] = targets.map((t) => t.name);
       for (const t of targets) {
-        if (t.width < 48 || t.height < 48) small.push(`${screen}: ${t.name} ${t.width}×${t.height} dp`);
+        if (t.width < 48 || t.height < 48) small.push(`${screen}: ${t.name} ${t.width}×${t.height} dp (${t.stops})`);
       }
       wide.push(...(await widerThanScreen()).map((w) => `${screen}: ${w}`));
     }
@@ -432,5 +440,122 @@ describe('US-16 Android layout @android-platform', () => {
     } finally {
       setRemoveAnimations(false);
     }
+  });
+
+  describe('vault files through the system picker (US-16 AC11–13)', () => {
+    /** A vault that opened; anything else fails the test with check_vault's reason. */
+    const opened = (report: VaultReport) => {
+      if (!report.ok) throw new Error(`The vault does not open: ${report.message}`);
+      return report;
+    };
+    const sizeOf = (path: string) => Number(adb.shell(`stat -c %s '${path}'`).trim());
+
+    /** Opens `Picked.fevlock` (20 entries) from Downloads on the welcome screen and unlocks it.
+     *  Returns the host path of the vault file. */
+    async function openPicked(): Promise<string> {
+      const source = testVault(20);
+      pushToDownloads(source, 'Picked.fevlock');
+      await startFresh();
+      await toWebview();
+      await welcome.openButton().click();
+      await pickFromDownloads('Picked.fevlock');
+      // Until the first unlock the app knows only the file's name.
+      await expect(unlock.vaultName()).toHaveText('Picked');
+      await unlock.unlockWith(TEST_PASSWORD);
+      return source;
+    }
+
+    beforeEach(() => clearDownloads());
+    after(() => clearDownloads());
+
+    it('US-16 AC11: Open existing vault takes the file from the system picker and keeps a lasting read/write permission', async () => {
+      const source = await openPicked();
+
+      expect(await main.countValue()).toBe(20);
+      const remembered = readAppConfig()?.vault as { path: string; vaultId: string; fileName?: string };
+      expect(remembered.path).toMatch(/^content:\/\//);
+      expect(remembered.fileName).toBe('Picked.fevlock');
+      expect(remembered.vaultId).toBe(vaultIdOf(readFileSync(source)));
+      // 3: read and write, kept by Android for the app (it survives a phone restart: checked by hand).
+      expect(persistedPermission(remembered.path)).toBe(3);
+      // FevLock works on the picked file itself: nothing is copied into app storage.
+      expect(adb.runAs(config.appId, 'ls vaults 2>/dev/null || true').trim()).toBe('');
+    });
+
+    it('US-16 AC11: a change is saved into the picked file, and the file is cut to its new, smaller length', async () => {
+      const source = await openPicked();
+      const picked = `${DOWNLOADS}/Picked.fevlock`;
+      const sizeBefore = sizeOf(picked);
+      const [title] = await entryList.titles();
+
+      await entryList.openMenu(title);
+      await contextMenu.delete().click();
+      await expect(toast.of('undo')).toBeDisplayed();
+
+      const saved = opened(checkVault(pullFromDownloads('Picked.fevlock')));
+      expect(saved.vaultId).toBe(vaultIdOf(readFileSync(source)));
+      expect(saved.entries).toBe(19);
+      expect(saved.titles).not.toContain(title);
+      // A provider that ignores "truncate" leaves the old end of the file in place (TD-02 B).
+      expect(sizeOf(picked)).toBeLessThan(sizeBefore);
+    });
+
+    it('US-16 AC12: Save a copy… writes the vault to a new file with a new vault id; FevLock stays on its own vault', async () => {
+      await startWithVault();
+      const own = rememberedVaultPath();
+
+      await main.more().click();
+      await main.saveCopy().click();
+      await saveToDownloads('Backup.fevlock');
+
+      await expect(toast.message('info')).toHaveText('Copy saved');
+      const vault = opened(checkVault(pullAppFile(own)));
+      const copy = opened(checkVault(pullFromDownloads('Backup.fevlock')));
+      expect(copy.vaultId).not.toBe(vault.vaultId);
+      // Same name, groups and entries (every field, passwords too: contentHash).
+      expect({ ...copy, vaultId: '' }).toEqual({ ...vault, vaultId: '' });
+      expect(rememberedVaultPath()).toBe(own);
+
+      // Later changes go to the vault, not to the copy.
+      const copyHash = deviceSha256(`${DOWNLOADS}/Backup.fevlock`);
+      const [title] = await entryList.titles();
+      await entryList.openMenu(title);
+      await contextMenu.delete().click();
+      await expect(toast.of('undo')).toBeDisplayed();
+      expect(opened(checkVault(pullAppFile(own))).entries).toBe(vault.entries - 1);
+      expect(deviceSha256(`${DOWNLOADS}/Backup.fevlock`)).toBe(copyHash);
+    });
+
+    it('US-16 AC12: leaving the picker without saving makes no copy', async () => {
+      await startWithVault();
+
+      await main.more().click();
+      await main.saveCopy().click();
+      await cancelPicker();
+
+      await expect(main.list()).toBeDisplayed();
+      // A toast would follow straight after the picker closes: give it a moment to appear.
+      await browser.pause(1000);
+      await expect(toast.of('info')).not.toBeExisting();
+      await expect(toast.of('error')).not.toBeExisting();
+      expect(downloadsVaults()).toEqual([]);
+    });
+
+    it('US-16 AC13: Save a copy in the "stored only on this phone" banner saves a copy, and the banner goes', async () => {
+      await startFresh();
+      await toWebview();
+      await welcome.createButton().click();
+      await create.createVault('Phone vault', TEST_PASSWORD);
+
+      await main.storedHereSaveCopy().click();
+      await saveToDownloads('Phone backup.fevlock');
+
+      await expect(toast.message('info')).toHaveText('Copy saved');
+      await expect(main.storedHereBanner()).not.toBeExisting();
+      const copy = opened(checkVault(pullFromDownloads('Phone backup.fevlock')));
+      expect(copy.name).toBe('Phone vault');
+      expect(copy.entries).toBe(0);
+      expect(copy.vaultId).not.toBe((readAppConfig()?.vault as { vaultId: string }).vaultId);
+    });
   });
 });

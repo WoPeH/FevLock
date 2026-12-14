@@ -1,10 +1,12 @@
 import { readFileSync } from 'node:fs';
-import { clearDownloads, launchApp, pushToDownloads, seedVault, startFresh, startWithVault } from '../support/app.ts';
+import {
+  clearDownloads, launchApp, pushToDownloads, readAppConfig, rememberedVaultPath, seedVault, startFresh, startWithVault,
+} from '../support/app.ts';
 import { toWebview } from '../support/contexts.ts';
 import { badVaults, makeBadVault, type BadVaultKind } from '../support/fixtures.ts';
 import { pickFromDownloads } from '../support/picker.ts';
 import { main, unlock, welcome } from '../support/screens/index.ts';
-import { checkVault, deviceSha256, pullAppFile, TEST_PASSWORD, testVault } from '../support/vault.ts';
+import { checkVault, deviceSha256, pullAppFile, TEST_PASSWORD, testVault, vaultIdOf } from '../support/vault.ts';
 
 describe('US-02 Unlock a vault @access', () => {
   describe('with a remembered vault', () => {
@@ -109,5 +111,35 @@ describe('US-02 Unlock a vault @access', () => {
         expect(deviceSha256(path)).toBe(before);
       });
     }
+  });
+
+  describe('on Android @android-platform', () => {
+    beforeEach(() => clearDownloads());
+    after(() => clearDownloads());
+
+    it('US-02 AC9: Open another vault takes a file from the system picker, and it becomes the remembered vault', async () => {
+      await startWithVault({ unlocked: false });
+      const first = rememberedVaultPath();
+      const firstHash = deviceSha256(first, true);
+      const second = testVault(5);
+      pushToDownloads(second, 'Second.fevlock');
+      await expect(unlock.vaultName()).toHaveText('Test vault (20)');
+
+      await unlock.openOther().click();
+      await pickFromDownloads('Second.fevlock');
+
+      // Until the first unlock the app knows only the file's name.
+      await expect(unlock.vaultName()).toHaveText('Second');
+      await unlock.unlockWith(TEST_PASSWORD);
+      expect(await main.countValue()).toBe(5);
+      await main.lockVault();
+      await expect(unlock.vaultName()).toHaveText('Test vault (5)');
+      const remembered = readAppConfig()?.vault as { path: string; vaultId: string; fileName?: string };
+      expect(remembered.path).toMatch(/^content:\/\//);
+      expect(remembered.fileName).toBe('Second.fevlock');
+      expect(remembered.vaultId).toBe(vaultIdOf(readFileSync(second)));
+      // The vault opened before is left as it was.
+      expect(deviceSha256(first, true)).toBe(firstHash);
+    });
   });
 });

@@ -7,6 +7,8 @@ export const main = {
   count: () => byTestId('list-count'),
   lock: () => byTestId('appbar-lock'),
   more: () => byTestId('appbar-more'),
+  /** "Save a copy…" in the ⋮ menu (US-16 AC 12). */
+  saveCopy: () => byTestId('menu-save-copy'),
   back: () => byTestId('appbar-back'),
   fab: () => byTestId('fab-new-entry'),
   search: () => byTestId('search-input'),
