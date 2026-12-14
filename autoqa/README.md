@@ -25,6 +25,10 @@ npm run autoqa                       # runs all tests on emulator-5560
 npm run autoqa:emulator -- stop api37
 ```
 
+After boot the emulator script turns off the Google app and closes the Play Store: on the
+API 28 Google Play image the Google app opens a Play Store window over FevLock that takes
+every touch.
+
 WebdriverIO starts and stops Appium itself. The first run on a WebView version downloads the
 matching Chromedriver into `autoqa/.appium/`.
 

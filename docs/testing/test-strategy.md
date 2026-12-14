@@ -160,7 +160,7 @@ session. Every title also starts with its criterion, so `US-07` selects one stor
 | `@editing` | US-05, US-07, US-08, US-10: add, edit, delete, generator |
 | `@details` | US-06, US-09: view, copy |
 | `@groups` | US-12 |
-| `@android-platform` | US-14–16 |
+| `@android-platform` | US-14–16, and the Android-only criteria of other stories (a nested `describe` in the story's spec, for example the lifecycle and clipboard tests of US-03 and US-09) |
 | `@save-problems` | US-17 |
 
 **Suites:**
@@ -171,7 +171,7 @@ session. Every title also starts with its criterion, so `US-07` selects one stor
 | regression | All automated criteria | < 45 min | Before release APKs and large changes | Nightly, on demand |
 | `@android-platform` | Lifecycle, clipboard, gestures, system back, pickers, layout | in regression | as regression | as regression |
 | `@save-problems` | US-17 fault injection, recovery copies | in regression | as regression | as regression |
-| `@slow` | Tests waiting on real 30 s timers | — | in regression | excluded from push runs |
+| `@slow` | Tests waiting on real timers (30 s background lock and clipboard clear, 60 s idle lock in the e2e APK) | — | in regression | excluded from push runs |
 | release gate | Release APK checks | < 5 min | Before distributing an APK | Release builds |
 
 ## 9. Evidence and reporting

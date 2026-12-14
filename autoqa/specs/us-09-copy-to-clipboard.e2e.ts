@@ -1,5 +1,5 @@
-import { startWithVault } from '../support/app.ts';
-import { readClipboard, writeClipboard } from '../support/clipboard.ts';
+import { appInForeground, pauseUntil, pressHome, startWithVault } from '../support/app.ts';
+import { copiedBy, readClipboard, writeClipboard } from '../support/clipboard.ts';
 import { details, entryList, toast } from '../support/screens/index.ts';
 import { vaultEntries, type VaultEntry } from '../support/vault.ts';
 
@@ -72,5 +72,53 @@ describe('US-09 Copy username / password @details', () => {
       expect(shown).toBeGreaterThan(800);
       expect(shown).toBeLessThan(1500);
     }
+  });
+
+  describe('on Android @android-platform', () => {
+    /** Copies the password; returns it and when the copy was seen on the clipboard. */
+    async function copyPassword(): Promise<{ password: string; copiedAt: number }> {
+      const password = await copiedBy(() => details.copyPasswordLarge().click());
+      return { password, copiedAt: Date.now() };
+    }
+
+    /** Waits until the clipboard is empty, at the latest `ms` after `since`. */
+    async function expectClearedBy(since: number, ms: number): Promise<void> {
+      await browser.waitUntil(async () => (await readClipboard()) === '', {
+        timeout: Math.max(since + ms - Date.now(), 1000),
+        interval: 1000,
+        timeoutMsg: `Still on the clipboard ${ms / 1000} s after the copy`,
+      });
+    }
+
+    it('US-09 AC5: in the foreground the copied password is cleared at 30 s @slow', async () => {
+      const { password, copiedAt } = await copyPassword();
+
+      await pauseUntil(copiedAt, 25_000);
+      expect(await readClipboard()).toBe(password);
+      await expectClearedBy(copiedAt, 34_000);
+    });
+
+    it('US-09 AC5: in the foreground something copied after FevLock\'s copy is kept @slow', async () => {
+      const { copiedAt } = await copyPassword();
+      // Past the 2 s in which a new clip still counts as an echo of FevLock's own copy
+      // (docs/technical-decisions.md, spike S2).
+      await browser.pause(2500);
+      await writeClipboard('autoqa-copied-later');
+
+      await pauseUntil(copiedAt, 34_000);
+      expect(await readClipboard()).toBe('autoqa-copied-later');
+    });
+
+    // The clipboard is read from outside while FevLock stays in the background: the clear
+    // comes from the timer running there (US-03 AC 7), not from the return to the app.
+    it('US-09 AC5, AC6, US-03 AC7: in the background the copied password is cleared at 30 s @slow', async () => {
+      const { password, copiedAt } = await copyPassword();
+      await pressHome();
+
+      await pauseUntil(copiedAt, 25_000);
+      expect(await readClipboard()).toBe(password);
+      await expectClearedBy(copiedAt, 34_000);
+      expect(await appInForeground()).toBe(false);
+    });
   });
 });

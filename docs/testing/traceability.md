@@ -56,13 +56,13 @@ Last updated: 2026-12-14.
 | AC | What is checked on Android | Suite | Status | Test |
 |---|---|---|---|---|
 | 1 | Lock in the app bar → unlock screen | smoke | automated | `specs/us-03-lock-vault.e2e.ts` |
-| 2 | Idle lock (short time in the e2e APK) | plat | planned | — |
-| 3 | 20 s in the background: still open; 35 s: locked | plat | planned | — |
-| 4 | Unsaved form input is gone after a lock | plat | planned | — |
-| 5 | Clipboard cleared on lock | plat | planned | — |
+| 2 | Idle lock (60 s in the e2e APK); a touch starts the time again | plat | automated | `specs/us-03-lock-vault.e2e.ts` |
+| 3 | 20 s in the background: still open; 35 s: locked | plat | automated | `specs/us-03-lock-vault.e2e.ts` |
+| 4 | Unsaved form input is gone after a lock | plat | automated | `specs/us-03-lock-vault.e2e.ts` |
+| 5 | Clipboard cleared on lock; something copied later is kept | plat | automated | `specs/us-03-lock-vault.e2e.ts` |
 | 6 | FLAG_SECURE on the window (release APK) | gate | planned | — |
 | 6 | Recents card is blank | — | manual | — |
-| 7 | Timers work in the background (through AC 3 and US-09 AC 6) | plat | planned | — |
+| 7 | Timers work in the background: the clipboard is cleared while the app is still in the background (US-09 AC 6) | plat | automated | `specs/us-09-copy-to-clipboard.e2e.ts` |
 | 8 | Unsaved changes follow US-17 AC 3–4 | save | planned | — |
 
 ## US-04 Browse entries
@@ -135,8 +135,8 @@ Last updated: 2026-12-14.
 | 2 | Ctrl+B / Ctrl+C (desktop) | — | n/a | — |
 | 3 | "Password copied — clears in 30s" toast; its bar shrinks at about 1/30 of its width per second | reg | automated | `specs/us-09-copy-to-clipboard.e2e.ts` |
 | 4 | Each copy button, small and large, shows the checkmark for 0.8–1.5 s (timed in the page) | reg | automated | `specs/us-09-copy-to-clipboard.e2e.ts` |
-| 5 | Foreground: cleared at 30 s; later user copy kept. Background: cleared | plat | planned | — |
-| 6 | The 30 s timer works with the app in the background | plat | planned | — |
+| 5 | Foreground: cleared at 30 s; later user copy kept. Background: cleared | plat | automated | `specs/us-09-copy-to-clipboard.e2e.ts`, `specs/us-03-lock-vault.e2e.ts` (on lock) |
+| 6 | The 30 s timer works with the app in the background | plat | automated | `specs/us-09-copy-to-clipboard.e2e.ts` |
 | 7 | Sensitive flag (dots in the keyboard's clipboard preview) | — | manual | — |
 
 ## US-10 Generate a password

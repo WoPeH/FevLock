@@ -1,5 +1,6 @@
 // Touch gestures on WebView elements, sent as native gestures at the element's screen position.
 // W3C touch actions inside the WebView don't trigger the long-press menu (plan, spike SP4).
+import { adb } from './adb.ts';
 import { inNative } from './contexts.ts';
 
 type Rect = { left: number; top: number; width: number; height: number };
@@ -43,16 +44,28 @@ async function reachesPage(el: WebdriverIO.Element, gesture: () => Promise<unkno
   return driver.execute(() => (window as unknown as { autoqaTouched?: boolean }).autoqaTouched === true);
 }
 
-/** A finger held on the element. On the API 28 emulator the first touch after the Groups tab
- *  opens sometimes never reaches the page (no event at all; adb input loses it too). Only in
- *  that case the press is sent once more, with a warning: a press the page saw is never repeated. */
+/** Sends a native gesture on the element and returns the time (`Date.now()`) it was sent.
+ *  A touch the page never saw went to something on top of the element: another window (such
+ *  as the Play Store window `autoqa:emulator` closes) or another element. The test stops there
+ *  and names the focused window, rather than failing later for a reason that is hard to see. */
+async function sendReaching(el: WebdriverIO.Element, what: string, gesture: (r: Rect) => Promise<unknown>): Promise<number> {
+  const r = await screenRect(el);
+  const at = Date.now();
+  if (await reachesPage(el, () => gesture(r))) return at;
+  const focus = adb.shell('dumpsys window').match(/mCurrentFocus=(.*)/)?.[1] ?? 'unknown';
+  throw new Error(`The ${what} never reached the element. Window in focus: ${focus}`);
+}
+
+/** A finger held on the element. */
 export async function longPress(el: WebdriverIO.Element, ms = 800): Promise<void> {
-  for (let attempt = 1; ; attempt++) {
-    const r = await screenRect(el);
-    const press = () => inNative(() => driver.execute('mobile: longClickGesture', { x: r.left + r.width / 2, y: r.top + r.height / 2, duration: ms }));
-    if ((await reachesPage(el, press)) || attempt === 2) return;
-    console.warn('AutoQA: the long-press never reached the page; sending it again');
-  }
+  await sendReaching(el, 'long-press', (r) => inNative(() =>
+    driver.execute('mobile: longClickGesture', { x: r.left + r.width / 2, y: r.top + r.height / 2, duration: ms })));
+}
+
+/** A native tap on the element's centre, like a finger; returns when it was sent. */
+export async function tap(el: WebdriverIO.Element): Promise<number> {
+  return sendReaching(el, 'tap', (r) => inNative(() =>
+    driver.execute('mobile: clickGesture', { x: r.left + r.width / 2, y: r.top + r.height / 2 })));
 }
 
 export type ScreenPoint = { x: number; y: number };

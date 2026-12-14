@@ -57,3 +57,16 @@ while (!adb.isBooted()) {
   await new Promise((r) => setTimeout(r, 3000));
 }
 console.log(`${adb.serial} booted in ${Math.round((Date.now() - started) / 1000)} s (API ${adb.getprop('ro.build.version.sdk')}).`);
+
+// After boot the Google app of a Play image asks for a Google Play services update and opens a
+// Play Store window. The window stays on top of FevLock, blank or unseen, and takes every touch.
+// The tests need neither app: the Google app is turned off and the Play Store closed.
+const GOOGLE_APP = 'com.google.android.googlequicksearchbox';
+const listed = (flags: string) => adb.shell(`pm list packages ${flags} ${GOOGLE_APP}`).split('\n').includes(`package:${GOOGLE_APP}`);
+if (listed('') && !listed('-d')) {
+  adb.shell(`pm disable-user --user 0 ${GOOGLE_APP}`);
+  // Android saves the setting about 10 s later; an emulator stopped sooner forgets it.
+  await new Promise((r) => setTimeout(r, 15_000));
+  console.log(`Turned off ${GOOGLE_APP}.`);
+}
+adb.shell('am force-stop com.android.vending');

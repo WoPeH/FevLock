@@ -110,7 +110,7 @@ phases 4–6; US-11 AC 8 (query not stored) to phase 6.
   - `groups` screen object (`shown()`, `openMenu()`, `enterName()`), `entryList.heart()`, `entryForm.chooseGroup()`: taps the Group field and picks the name in the list Android shows for it (a native dialog with `CheckedTextView` items), as a finger does.
   - The name field opens empty or with the old name selected; `enterName()` types over it. `setValue()` clears first, and WebDriver's clear moves focus out of the field afterwards, which closes it before anything is typed.
   - D-01 fixed: after a search and back, a tap on a row's heart opened the keyboard. The new test failed on the emulator before the fix, which confirmed the cause: the heart cancelled `pointerdown` for every pointer, so the search field kept focus, and Android's WebView shows the keyboard after a tap while a text field has focus. The heart now cancels it for the mouse only (focus stays in the list for its keys); a finger tap moves focus as on any button. Vitest test for the pointer types; regression test in `us-13-favorites.e2e.ts`.
-  - Finding (API 28 emulator only): the first touch after the Groups tab opens sometimes never reaches the page (no pointer event; `adb shell input swipe` loses it too); touches a moment later arrive. `longPress()` checks that the page saw the finger go down and, only when it did not, sends the press once more with a warning in the run output. Seen once in each API 28 run of US-12; never on API 37.
+  - Seen on API 28 only: a long-press on the Groups tab sometimes never reached the page (no pointer event; `adb shell input swipe` lost it too), and `longPress()` sent it once more. The cause, a Play Store window over the app after boot, was found in 4a.
   - The Definition of Done row "every change saved at once" is now covered: the oracle is checked after add, edit, delete, undo, favorite and group changes.
   - 91 tests. US-12 and US-13 pass on API 37 and API 28 (at least twice each); the specs the shared changes reach pass (US-04, 07, 08, 09, 16 on API 28; US-07, 08 on API 37).
 - [x] Traceability updated (`planned` → `automated`, with the spec) as tests are added.
@@ -123,13 +123,24 @@ and scrolling and search are smooth: treated as an emulator effect.
 
 ### Phase 4 — Android platform
 
-- [ ] Lifecycle: 20 s in the background does not lock, 35 s locks (US-03 AC 3); system back on the list does not lock (US-16 AC 15); idle lock with the short e2e duration (US-03 AC 2); unsaved form input discarded on lock (US-03 AC 4).
-- [ ] Clipboard: cleared at 30 s in the foreground; later user content kept; cleared in the background; cleared on lock (US-09 AC 5–6, US-03 AC 5).
-- [ ] Gestures: swipe right copies, swipe left deletes, long-press menus on rows and groups (US-16 AC 5–6, US-12 AC 4).
-- [ ] Pickers: open an existing vault, remembered after an app restart, saves written to it; Save a copy (US-16 AC 11–12, US-02 AC 9).
-- [ ] Layout: 48 dp targets and safe-area insets from element bounds; display-cutout overlay (US-16 AC 7, US-13 AC 6).
-- [ ] Remove animations honoured after a restart (US-16 AC 16, US-15 AC 4).
-- [ ] Website URL opens a browser (US-06 AC 5).
+The `plat` rows of [traceability.md](traceability.md), in three parts. Timers run for their
+real durations: the 30 s background lock and clipboard clear, and the e2e APK's 60 s idle
+lock. These tests are tagged `@slow`; `npm run autoqa:quick` leaves them out. System back on
+the list (US-16 AC 15) was covered in 3d.
+
+- [ ] **4a — lifecycle, clipboard:** US-03 AC 2–5 and 7; US-09 AC 5–6. Android tests sit in a nested `describe('on Android @android-platform')` in the story's spec.
+  - `support/app.ts`: `pressHome()` (returns when Home was pressed), `returnToApp()` (`mobile: activateApp`), `appInForeground()` (`mobile: queryAppState`), `pauseUntil(since, ms)`. `support/gestures.ts`: `tap()`, a native tap that returns when it was sent.
+  - Idle lock (AC 2): a touch at 40 s; the vault is still open 55 s after the touch and locked by 67 s after it.
+  - Background lock (AC 3): 20 s in the background, back in the app: still open; 35 s: unlock screen. Unsaved form input is gone after the lock (AC 4).
+  - Clipboard: at 25 s it still holds the password, by 34 s it is empty: in the foreground, and with the app still in the background when it is read (US-09 AC 6, US-03 AC 7). A lock clears it at once. Something copied after FevLock's copy is kept, by the timer and by a lock. The app treats a copy within 2 s of its own as an echo of it, so the test copies 2.5 s later; a control run with the copy 0.3 s later failed, so the test can fail.
+  - Finding (API 28 Google Play image): after boot the Google app reports Google Play services out of date and starts a Play Store window. The window stays on top of FevLock, blank or not drawn, holds focus and takes every touch (`dumpsys input`: focus on `com.android.vending/…UnauthenticatedMainActivity`, with a "Splash Screen com.android.vending" window over the app). In a probe started right after boot every tap in 36 s was lost. This was also the cause of the lost touches in 3e. `autoqa:emulator` now turns the Google app off after boot (`pm disable-user`; Android saves the setting about 10 s later, so the script waits 15 s the first time) and closes the Play Store. `tap()` and `longPress()` check that the page saw the finger go down; when it did not, the test fails and names the focused window, instead of sending the touch again. The API 37 image has the Google app too; the script turns it off there as well.
+  - 99 tests. US-03 and US-09 pass on API 28 right after two fresh boots and on API 37 twice (about 6 min for the two specs on either AVD); US-08 and US-12 (long-press menus) pass on both. `autoqa:quick` runs 6 of the 12 tests in these two specs in about 1 min.
+- [ ] **4b — gestures, layout, motion, links:**
+  - Gestures: swipe right copies, swipe left deletes, long-press menus on rows and groups (US-16 AC 5–6, US-12 AC 4).
+  - Layout: 48 dp targets and safe-area insets from element bounds; display-cutout overlay (US-16 AC 7, US-13 AC 6).
+  - Remove animations honoured after a restart (US-16 AC 16, US-15 AC 4).
+  - Website URL opens a browser (US-06 AC 5).
+- [ ] **4c — pickers:** open an existing vault, remembered after an app restart, saves written to it; Save a copy (US-16 AC 11–12, US-02 AC 9).
 
 ### Phase 5 — Save problems (US-17)
 

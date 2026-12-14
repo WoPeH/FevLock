@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { adb } from './adb.ts';
 import { config } from './config.ts';
-import { NATIVE, toWebview } from './contexts.ts';
+import { inNative, NATIVE, toWebview } from './contexts.ts';
 import { markTestStart } from './evidence.ts';
 import { checkVault, TEST_PASSWORD, testVault, type TestKdf, vaultIdOf } from './vault.ts';
 import { unlock } from './screens/unlock.ts';
@@ -88,6 +88,40 @@ export async function startWithVault(
   await toWebview();
   if (unlocked) await unlock.unlockWith(TEST_PASSWORD);
   return source;
+}
+
+/** `mobile: queryAppState`: 4 is "running in the foreground". */
+const FOREGROUND = 4;
+const appState = async () => Number(await inNative(() => driver.execute('mobile: queryAppState', { appId: config.appId })));
+
+/** Whether the app is the one in front. */
+export async function appInForeground(): Promise<boolean> {
+  return (await appState()) === FOREGROUND;
+}
+
+/** Home, as the user presses it: the app goes to the background (Android's onPause).
+ *  Returns when it has left the foreground, with the time (`Date.now()`) Home was pressed. */
+export async function pressHome(): Promise<number> {
+  return inNative(async () => {
+    const at = Date.now();
+    await driver.pressKeyCode(3);
+    await driver.waitUntil(async () => (await appState()) !== FOREGROUND, { timeoutMsg: 'The app stayed in the foreground' });
+    return at;
+  });
+}
+
+/** Back to the app, as a tap on its icon does; waits until it is in front again. */
+export async function returnToApp(): Promise<void> {
+  await inNative(async () => {
+    await driver.execute('mobile: activateApp', { appId: config.appId });
+    await driver.waitUntil(async () => (await appState()) === FOREGROUND, { timeoutMsg: 'The app did not come to the front' });
+  });
+}
+
+/** Waits until `ms` have passed since `since` (a `Date.now()` time). */
+export async function pauseUntil(since: number, ms: number): Promise<void> {
+  const left = since + ms - Date.now();
+  if (left > 0) await browser.pause(left);
 }
 
 /** Path of the remembered vault, from config.json. */
