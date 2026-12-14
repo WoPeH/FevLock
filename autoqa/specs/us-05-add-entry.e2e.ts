@@ -18,11 +18,11 @@ describe('US-05 Add an entry @editing', () => {
     await expect(byTestId('panel')).toHaveAttribute('data-mode', 'add');
     await expect(entryForm.root()).toBeDisplayed();
     await expect(entryForm.title()).toBeFocused();
-    const fills = await browser.execute(() => {
+    // The sheet slides up for 260 ms; it fills the screen once it is up.
+    await browser.waitUntil(() => browser.execute(() => {
       const r = document.querySelector('[data-testid="panel"]')!.getBoundingClientRect();
       return r.left <= 0 && r.top <= 0 && r.right >= window.innerWidth && r.bottom >= window.innerHeight;
-    });
-    expect(fills).toBe(true);
+    }), { timeout: 3000, timeoutMsg: 'The add form does not fill the screen' });
   });
 
   it('US-05 AC4: Save shows the details, puts the row at its sorted place and saves the vault @smoke', async () => {

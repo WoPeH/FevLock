@@ -101,19 +101,32 @@ export const entryList = {
     await byTestId('entry-detail').waitForDisplayed();
   },
 
+  /** The row with this title, scrolled to the middle of the list (as far as the list scrolls), for
+   *  a gesture. A person touches a row in view, not one half under the bottom bar; and after a
+   *  copy Android shows its clipboard preview over the bottom left corner for a few seconds. */
+  async inView(title: string): Promise<WebdriverIO.Element> {
+    await this.scrollTo(title);
+    await browser.execute(async (row: HTMLElement) => {
+      row.scrollIntoView({ block: 'center' });
+      await new Promise(requestAnimationFrame);
+      await new Promise(requestAnimationFrame);
+    }, (await this.row(title)) as unknown as HTMLElement);
+    return this.row(title);
+  },
+
   /** Swipe left: delete with Undo (US-16 AC 5). */
   async swipeToDelete(title: string): Promise<void> {
-    await swipe(await this.row(title), 'left');
+    await swipe(await this.inView(title), 'left');
   },
 
-  /** Swipe right: copy the password (US-16 AC 6). */
+  /** Swipe right: copy the password (US-16 AC 5). */
   async swipeToCopy(title: string): Promise<void> {
-    await swipe(await this.row(title), 'right');
+    await swipe(await this.inView(title), 'right');
   },
 
-  /** Long-press: the row's menu as a bottom sheet (US-16 AC 7). */
+  /** Long-press: the row's menu as a bottom sheet (US-16 AC 6). */
   async openMenu(title: string): Promise<void> {
-    await longPress(await this.row(title));
+    await longPress(await this.inView(title));
     await byTestId('context-menu').waitForDisplayed();
   },
 };

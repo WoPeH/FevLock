@@ -96,7 +96,7 @@ Last updated: 2026-12-14.
 | 2 | All fields shown (compared with `check_vault --entries`); empty ones not rendered | reg | automated | `specs/us-06-view-entry.e2e.ts` |
 | 3 | Same 8 dots for a 3- and a 64-character password | reg | automated | `specs/us-06-view-entry.e2e.ts` |
 | 4 | Reveal shows the password; hidden again after back (the only way to another entry on the phone) and after a lock | reg | automated | `specs/us-06-view-entry.e2e.ts` |
-| 5 | A website URL opens a browser | plat | planned | — |
+| 5 | A website opens in the browser: Android starts a VIEW intent from FevLock for the stored address (logcat), another app takes it and FevLock leaves the front; the details stay open | plat | automated | `specs/us-06-view-entry.e2e.ts` |
 | 6 | Copy (small and large), Edit and Delete are there | reg | automated | `specs/us-06-view-entry.e2e.ts` |
 | 7 | × / Esc (desktop); system back is US-16 AC 3 | — | n/a | — |
 
@@ -189,7 +189,7 @@ Last updated: 2026-12-14.
 | 3 | Favorites tab lists only favorites | reg | automated | `specs/us-13-favorites.e2e.ts` |
 | 4 | Saved at once; still a favorite after lock and unlock | reg | automated | `specs/us-13-favorites.e2e.ts` |
 | 5 | Removed favorite leaves the Favorites list | reg | automated | `specs/us-13-favorites.e2e.ts` |
-| 6 | Heart touch target at least 48 × 48 dp | plat | planned | — |
+| 6 | Heart touch target at least 48 × 48 dp, in the list and on the detail screen | plat | automated | `specs/us-16-android-layout.e2e.ts` |
 
 ## US-14 Look and layout (desktop)
 
@@ -206,7 +206,7 @@ Last updated: 2026-12-14.
 | 1 | 60 fps | perf | manual | — |
 | 2 | Input never blocked by an animation | — | manual | — |
 | 3 | Feedback within 100 ms | — | manual | — |
-| 4 | Remove animations is followed (US-16 AC 16) | plat | planned | — |
+| 4 | Remove animations is followed (US-16 AC 16) | plat | automated | `specs/us-16-android-layout.e2e.ts` |
 | 5 | Cold start within 2 s | gate, perf | manual | — |
 | 6 | UI responsive while the key is derived | — | manual | — |
 
@@ -218,9 +218,9 @@ Last updated: 2026-12-14.
 | 2 | Groups tab → tap a group → its entries | reg | automated | `specs/us-12-groups.e2e.ts` |
 | 3 | Detail screen; system back returns at the same scroll position. Back closes one layer at a time (generator, edit form, details; "Discard changes?" keeps editing) | smoke, plat | automated | `specs/us-06-view-entry.e2e.ts`, `specs/us-16-android-layout.e2e.ts` |
 | 4 | FAB → full-screen add sheet | smoke | automated | `specs/us-05-add-entry.e2e.ts` |
-| 5 | Swipe left deletes with Undo; swipe right copies the password | plat | planned | — |
-| 6 | Long-press menu: Copy username, Copy password, Edit, Delete | plat | planned | — |
-| 7 | 48 dp targets, content clear of system bars and cutouts, 360 dp | plat | planned | — |
+| 5 | Swipe left deletes with Undo; swipe right copies the password and keeps the entry | smoke, plat | automated | `specs/us-08-delete-entry.e2e.ts`, `specs/us-16-android-layout.e2e.ts` |
+| 6 | Long-press menu: Copy username, Copy password, Edit, Delete, in that order; each does its action | plat | automated | `specs/us-16-android-layout.e2e.ts`, `specs/us-08-delete-entry.e2e.ts` (Delete) |
+| 7 | Touch targets at least 48 × 48 dp on each screen (hit-tested); nothing wider than 360 dp; content clear of the status bar, navigation bar and a simulated cutout; the app's colour behind the bars | plat | automated | `specs/us-16-android-layout.e2e.ts` |
 | 7 | With the keyboard open the edit form scrolls; every field keeps its size | plat | automated | `specs/us-16-android-layout.e2e.ts` |
 | 8 | Lock in the top app bar | smoke | automated | `specs/us-03-lock-vault.e2e.ts` |
 | 9 | FLAG_SECURE (release APK) | gate | planned | — |
@@ -232,7 +232,7 @@ Last updated: 2026-12-14.
 | 14 | Backup rules in the manifest | gate | planned | — |
 | 14 | Device-to-device transfer | — | manual | — |
 | 15 | Back on the list leaves the app without locking | plat | automated | `specs/us-16-android-layout.e2e.ts` |
-| 16 | Remove animations → reduced motion after a restart | plat | planned | — |
+| 16 | Remove animations → reduced motion after a restart: no heart pop, no + button transition | plat | automated | `specs/us-16-android-layout.e2e.ts` |
 | UI notes | "Follow Android habits": back with the keyboard open closes only the keyboard | plat | automated | `specs/us-16-android-layout.e2e.ts` |
 
 ## US-17 Save problems

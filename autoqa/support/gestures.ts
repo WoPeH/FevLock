@@ -5,21 +5,26 @@ import { inNative } from './contexts.ts';
 
 type Rect = { left: number; top: number; width: number; height: number };
 
+/** Where the app's WebView is on the screen, in physical pixels. The native tree can hold two
+ *  WebView nodes; the app's is the largest. */
+export async function webViewBounds(): Promise<{ x: number; y: number; width: number; height: number }> {
+  return inNative(async () => {
+    let best = { x: 0, y: 0, width: 0, height: 0 };
+    for (const wv of await $$('//android.webkit.WebView')) {
+      const [loc, size] = [await wv.getLocation(), await wv.getSize()];
+      if (size.width * size.height > best.width * best.height) best = { ...loc, ...size };
+    }
+    return best;
+  });
+}
+
 /** Screen rectangle (physical pixels) of a WebView element. Call in the WebView context. */
 async function screenRect(el: WebdriverIO.Element): Promise<Rect> {
   const css = await driver.execute((e: HTMLElement) => {
     const b = e.getBoundingClientRect();
     return { x: b.x, y: b.y, w: b.width, h: b.height, dpr: window.devicePixelRatio };
   }, el as unknown as HTMLElement);
-  // The native tree holds two WebView nodes; the app's is the largest.
-  const origin = await inNative(async () => {
-    let best = { x: 0, y: 0, area: -1 };
-    for (const wv of await $$('//android.webkit.WebView')) {
-      const [loc, size] = [await wv.getLocation(), await wv.getSize()];
-      if (size.width * size.height > best.area) best = { ...loc, area: size.width * size.height };
-    }
-    return best;
-  });
+  const origin = await webViewBounds();
   return {
     left: Math.round(origin.x + css.x * css.dpr),
     top: Math.round(origin.y + css.y * css.dpr),
@@ -28,9 +33,19 @@ async function screenRect(el: WebdriverIO.Element): Promise<Rect> {
   };
 }
 
-export async function swipe(el: WebdriverIO.Element, direction: 'left' | 'right'): Promise<void> {
-  const rect = await screenRect(el);
-  await inNative(() => driver.execute('mobile: swipeGesture', { ...rect, direction, percent: 0.75, speed: 2500 }));
+/** A finger swipe across the element; up and down scroll it. It starts inside the element, 15 %
+ *  in from its side, as a finger does: with gesture navigation a swipe from the screen's edge is
+ *  Android's back or home gesture, and UiAutomator2 would start at the very edge of the area.
+ *  The swipe covers about half the element. */
+export async function swipe(el: WebdriverIO.Element, direction: 'left' | 'right' | 'up' | 'down'): Promise<void> {
+  await sendReaching(el, 'swipe', (rect) => {
+    const across = direction === 'left' || direction === 'right';
+    const inset = Math.round((across ? rect.width : rect.height) * 0.15);
+    const area = across
+      ? { ...rect, left: rect.left + inset, width: rect.width - 2 * inset }
+      : { ...rect, top: rect.top + inset, height: rect.height - 2 * inset };
+    return inNative(() => driver.execute('mobile: swipeGesture', { ...area, direction, percent: 0.75, speed: 2500 }));
+  });
 }
 
 /** Runs a native gesture and tells whether the page saw a finger go down on the element. */
@@ -44,11 +59,45 @@ async function reachesPage(el: WebdriverIO.Element, gesture: () => Promise<unkno
   return driver.execute(() => (window as unknown as { autoqaTouched?: boolean }).autoqaTouched === true);
 }
 
+/** Whether the screen has settled around the element, as a person waits for it to: the element
+ *  did not move over one frame and, when its centre is on screen, nothing covers it there (such
+ *  as a screen still sliding away after Back). Call in the WebView context. */
+export async function isSettled(el: WebdriverIO.Element): Promise<boolean> {
+  return driver.execute(async (e: HTMLElement) => {
+    const a = e.getBoundingClientRect();
+    await new Promise(requestAnimationFrame);
+    const b = e.getBoundingClientRect();
+    if (a.x !== b.x || a.y !== b.y) return false;
+    const [x, y] = [b.x + b.width / 2, b.y + b.height / 2];
+    if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) return true;
+    const hit = document.elementFromPoint(x, y);
+    return hit !== null && e.contains(hit);
+  }, el as unknown as HTMLElement);
+}
+
+/** Waits until a finger at the element's centre would land on it (see `isSettled`). */
+async function untilTouchable(el: WebdriverIO.Element, what: string): Promise<void> {
+  await browser.waitUntil(async () => (await isOnScreen(el)) && isSettled(el), {
+    timeout: 5000,
+    timeoutMsg: `The ${what} target stays covered or keeps moving`,
+  });
+}
+
+async function isOnScreen(el: WebdriverIO.Element): Promise<boolean> {
+  return driver.execute((e: HTMLElement) => {
+    const r = e.getBoundingClientRect();
+    const [x, y] = [r.x + r.width / 2, r.y + r.height / 2];
+    return x >= 0 && y >= 0 && x < innerWidth && y < innerHeight;
+  }, el as unknown as HTMLElement);
+}
+
 /** Sends a native gesture on the element and returns the time (`Date.now()`) it was sent.
  *  A touch the page never saw went to something on top of the element: another window (such
- *  as the Play Store window `autoqa:emulator` closes) or another element. The test stops there
- *  and names the focused window, rather than failing later for a reason that is hard to see. */
+ *  as the Play Store window `autoqa:emulator` closes), a system overlay (such as the clipboard
+ *  preview) or another element. The test stops there and names the focused window, rather than
+ *  failing later for a reason that is hard to see. */
 async function sendReaching(el: WebdriverIO.Element, what: string, gesture: (r: Rect) => Promise<unknown>): Promise<number> {
+  await untilTouchable(el, what);
   const r = await screenRect(el);
   const at = Date.now();
   if (await reachesPage(el, () => gesture(r))) return at;

@@ -1,4 +1,6 @@
-import { startWithVault } from '../support/app.ts';
+import { adb } from '../support/adb.ts';
+import { appInForeground, returnToApp, startWithVault } from '../support/app.ts';
+import { config } from '../support/config.ts';
 import { systemBack } from '../support/contexts.ts';
 import { details, DOTS, entryForm, entryList, main, unlock } from '../support/screens/index.ts';
 import { fullTime } from '../support/times.ts';
@@ -108,5 +110,38 @@ describe('US-06 View entry details @details', () => {
     await unlock.unlockWith(TEST_PASSWORD);
     await entryList.open(title);
     await expect(details.password()).toHaveText(DOTS);
+  });
+  describe('on Android @android-platform', () => {
+    it('US-06 AC5: a tap on the website opens it in the browser; FevLock stays on the details', async () => {
+      const source = await startWithVault();
+      const entry = vaultEntries(source).find((e) => e.url)!;
+      await entryList.open(entry.title);
+      const uid = adb.shell(`pm list packages -U ${config.appId}`).match(/uid:(\d+)/)![1];
+      const mark = adb.logcatMark();
+
+      await details.url().click();
+
+      await browser.waitUntil(async () => !(await appInForeground()), { timeoutMsg: 'FevLock stayed in front' });
+      // What Android started for FevLock. Logcat shows the address up to the host.
+      let started = '';
+      await browser.waitUntil(() => {
+        started = adb.logcatSince(mark).split('\n').find((l) => l.includes('START u0') && l.includes(`from uid ${uid}`)) ?? '';
+        return started !== '';
+      }, { timeoutMsg: 'Android started nothing for FevLock' });
+      expect(started).toContain('act=android.intent.action.VIEW');
+      expect(started).toContain(`dat=${new URL(entry.url).origin}/`);
+      // Which app opens web addresses is the device's choice: Chrome on the test AVDs, except
+      // for a while after boot on API 28, where the Setup Wizard's web dialog takes them.
+      // FevLock's part is to hand the address to another app.
+      const handler = started.match(/cmp=([^/\s]+)\//)?.[1];
+      expect(handler).toBeDefined();
+      expect(handler).not.toBe(config.appId);
+
+      adb.shell(`am force-stop ${handler}`);
+      await returnToApp();
+      // The page itself never left FevLock.
+      await expect(details.root()).toBeDisplayed();
+      await expect(details.title()).toHaveText(entry.title);
+    });
   });
 });

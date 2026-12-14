@@ -3,8 +3,10 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { SevereServiceError } from 'webdriverio';
 import { adb } from './support/adb.ts';
+import { installCommandFixes } from './support/commands.ts';
 import { config as run, RUN_DIR } from './support/config.ts';
 import { assertSafeDevice, ensureApkInstalled } from './support/device.ts';
+import { resetDisplay } from './support/display.ts';
 import { saveEvidence } from './support/evidence.ts';
 import { testTotals } from './support/summary.ts';
 import { buildVaultTools } from './support/vault.ts';
@@ -64,11 +66,12 @@ export const config: WebdriverIO.Config = {
     ['junit', { outputDir: join(RUN_DIR, 'junit'), outputFileFormat: ({ cid }) => `results-${cid}.xml` }],
   ],
 
-  onPrepare() {
+  async onPrepare() {
     mkdirSync(RUN_DIR, { recursive: true });
     try {
       const target = assertSafeDevice(adb);
       const apk = ensureApkInstalled(adb);
+      await resetDisplay(adb);
       buildVaultTools();
       console.log(`AutoQA: device ${target}; APK ${apk}; evidence in ${RUN_DIR}`);
     } catch (e) {
@@ -77,8 +80,17 @@ export const config: WebdriverIO.Config = {
     }
   },
 
+  before() {
+    installCommandFixes();
+  },
+
   async afterTest(test, _context, { passed }) {
     await saveEvidence(`${test.parent} ${test.title}`, passed);
+  },
+
+  // A failed beforeEach fails its test without an afterTest call: keep that evidence too.
+  async afterHook(test, _context, { passed }) {
+    if (!passed) await saveEvidence(`${test.parent} ${test.title}`, false);
   },
 
   onComplete() {

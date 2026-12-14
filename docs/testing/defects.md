@@ -7,4 +7,4 @@ test are committed; fixed defects are recorded in the phase notes of
 | ID | Story | Found | Platform |
 |---|---|---|---|
 
-None open. Fixed: D-01 (part 3e).
+None open. Fixed: D-01 (part 3e); D-02 to D-06 (part 4b).
