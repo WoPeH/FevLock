@@ -54,6 +54,11 @@ export const entryList = {
     throw new Error(`No row titled "${title}" in the list`);
   },
 
+  /** The heart of the row with this title (US-13): `data-favorite` is `true` or `false`. */
+  async heart(title: string): Promise<WebdriverIO.Element> {
+    return (await this.row(title)).$('[data-testid="entry-favorite"]');
+  },
+
   /** Brings the row with this title into the DOM: if it isn't there, scrolls the windowed list
    *  from the top until it is, then to the middle of the view. A row already in the DOM leaves
    *  the scroll position alone. */

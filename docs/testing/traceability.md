@@ -17,7 +17,7 @@ once it exists. The rules behind it are in [test-strategy.md](test-strategy.md).
 gate (release gate), perf (phase 8). Tests are named after the criterion, for example
 `US-08 AC3: …`, so a search for `US-08 AC3` finds them.
 
-Last updated: 2026-12-13.
+Last updated: 2026-12-14.
 
 ---
 
@@ -170,25 +170,25 @@ Last updated: 2026-12-13.
 
 | AC | What is checked on Android | Suite | Status | Test |
 |---|---|---|---|---|
-| 1 | A new vault has General | reg | planned | — |
-| 2 | Groups tab: counts, default first, others A–Z | reg | planned | — |
-| 3 | New group: saved, trimmed, duplicate (ignoring case) rejected | reg | planned | — |
-| 4 | Rename and delete through the long-press menu | reg | planned | — |
-| 5 | Deleting a group asks, then moves its entries to the default group | reg | planned | — |
-| 6 | The default group can't be deleted | reg | planned | — |
-| 7 | Opening a group lists only its entries | reg | planned | — |
-| 8 | The Group field moves an entry | reg | planned | — |
+| 1 | A new vault has General | reg | automated | `specs/us-12-groups.e2e.ts` |
+| 2 | Groups tab: counts, default first, others A–Z | reg | automated | `specs/us-12-groups.e2e.ts` |
+| 3 | New group: saved, trimmed, duplicate (ignoring case) rejected | reg | automated | `specs/us-12-groups.e2e.ts` |
+| 4 | Rename and delete through the long-press menu | reg | automated | `specs/us-12-groups.e2e.ts` |
+| 5 | Deleting a group asks, then moves its entries to the default group | reg | automated | `specs/us-12-groups.e2e.ts` |
+| 6 | The default group can't be deleted | reg | automated | `specs/us-12-groups.e2e.ts` |
+| 7 | Opening a group lists only its entries | reg | automated | `specs/us-12-groups.e2e.ts` |
+| 8 | The Group field moves an entry | reg | automated | `specs/us-12-groups.e2e.ts` |
 | 9 | Drag a row onto a group (desktop) | — | n/a | — |
 
 ## US-13 Favorites
 
 | AC | What is checked on Android | Suite | Status | Test |
 |---|---|---|---|---|
-| 1 | Heart toggles in the row and on the detail screen | reg | planned | — |
+| 1 | Heart toggles in the row and on the detail screen | reg | automated | `specs/us-13-favorites.e2e.ts` |
 | 2 | Pop animation | — | manual | — |
-| 3 | Favorites tab lists only favorites | reg | planned | — |
-| 4 | Saved at once; still a favorite after lock and unlock | reg | planned | — |
-| 5 | Removed favorite leaves the Favorites list | reg | planned | — |
+| 3 | Favorites tab lists only favorites | reg | automated | `specs/us-13-favorites.e2e.ts` |
+| 4 | Saved at once; still a favorite after lock and unlock | reg | automated | `specs/us-13-favorites.e2e.ts` |
+| 5 | Removed favorite leaves the Favorites list | reg | automated | `specs/us-13-favorites.e2e.ts` |
 | 6 | Heart touch target at least 48 × 48 dp | plat | planned | — |
 
 ## US-14 Look and layout (desktop)
@@ -215,7 +215,7 @@ Last updated: 2026-12-13.
 | AC | What is checked on Android | Suite | Status | Test |
 |---|---|---|---|---|
 | 1 | List is home; search on top; bottom nav All / Favorites / Groups | smoke | automated | `specs/us-16-android-layout.e2e.ts` |
-| 2 | Groups tab → tap a group → its entries | reg | planned | — |
+| 2 | Groups tab → tap a group → its entries | reg | automated | `specs/us-12-groups.e2e.ts` |
 | 3 | Detail screen; system back returns at the same scroll position. Back closes one layer at a time (generator, edit form, details; "Discard changes?" keeps editing) | smoke, plat | automated | `specs/us-06-view-entry.e2e.ts`, `specs/us-16-android-layout.e2e.ts` |
 | 4 | FAB → full-screen add sheet | smoke | automated | `specs/us-05-add-entry.e2e.ts` |
 | 5 | Swipe left deletes with Undo; swipe right copies the password | plat | planned | — |
@@ -254,5 +254,5 @@ Last updated: 2026-12-13.
 | Rule | What is checked on Android | Suite | Status | Test |
 |---|---|---|---|---|
 | No secrets in logs or files | Canary passwords not in logcat or app files after a run | all | planned | — |
-| Every change saved at once | The oracle after add, edit, delete, undo, favorite and group changes | reg | planned | — |
+| Every change saved at once | The oracle after add, edit, delete, undo, favorite and group changes | reg | automated | `specs/us-05-add-entry.e2e.ts`, `specs/us-07-edit-entry.e2e.ts`, `specs/us-08-delete-entry.e2e.ts`, `specs/us-12-groups.e2e.ts`, `specs/us-13-favorites.e2e.ts` |
 | Security boundary (TD-03) | The entry password is not in the page source before Reveal | reg | planned | — |

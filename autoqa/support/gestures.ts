@@ -32,9 +32,27 @@ export async function swipe(el: WebdriverIO.Element, direction: 'left' | 'right'
   await inNative(() => driver.execute('mobile: swipeGesture', { ...rect, direction, percent: 0.75, speed: 2500 }));
 }
 
+/** Runs a native gesture and tells whether the page saw a finger go down on the element. */
+async function reachesPage(el: WebdriverIO.Element, gesture: () => Promise<unknown>): Promise<boolean> {
+  await driver.execute((e: HTMLElement) => {
+    const w = window as unknown as { autoqaTouched?: boolean };
+    w.autoqaTouched = false;
+    e.addEventListener('pointerdown', () => { w.autoqaTouched = true; }, { capture: true, once: true });
+  }, el as unknown as HTMLElement);
+  await gesture();
+  return driver.execute(() => (window as unknown as { autoqaTouched?: boolean }).autoqaTouched === true);
+}
+
+/** A finger held on the element. On the API 28 emulator the first touch after the Groups tab
+ *  opens sometimes never reaches the page (no event at all; adb input loses it too). Only in
+ *  that case the press is sent once more, with a warning: a press the page saw is never repeated. */
 export async function longPress(el: WebdriverIO.Element, ms = 800): Promise<void> {
-  const r = await screenRect(el);
-  await inNative(() => driver.execute('mobile: longClickGesture', { x: r.left + r.width / 2, y: r.top + r.height / 2, duration: ms }));
+  for (let attempt = 1; ; attempt++) {
+    const r = await screenRect(el);
+    const press = () => inNative(() => driver.execute('mobile: longClickGesture', { x: r.left + r.width / 2, y: r.top + r.height / 2, duration: ms }));
+    if ((await reachesPage(el, press)) || attempt === 2) return;
+    console.warn('AutoQA: the long-press never reached the page; sending it again');
+  }
 }
 
 export type ScreenPoint = { x: number; y: number };

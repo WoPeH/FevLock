@@ -12,11 +12,12 @@
 //!
 //! With `--entries` it adds `entryList`, sorted by id: `id`, `title`, `username`, `url`,
 //! `group` (its name), `favorite`, `hasPassword`, `notes`, `created`, `modified`. The password
-//! itself is never printed.
+//! itself is never printed. It also adds `groupList`, sorted by id: `id`, `name`, `isDefault`,
+//! `entries` (how many entries the group holds).
 //!
 //! Failure (exit 1): `{"ok":false,"error":"<kind>","message":"<the app's text>"}`, `kind`
 //! being `NotFound`, `Io`, `NotAVault`, `NewerVersion`, `UnsupportedSettings` or
-//! `WrongPassword`. Passwords and notes are never printed.
+//! `WrongPassword`. Passwords are never printed.
 
 use std::process::ExitCode;
 
@@ -82,11 +83,30 @@ fn check(
     });
     if with_entries {
         report["entryList"] = entry_list(payload);
+        report["groupList"] = group_list(payload);
     }
     Ok(report)
 }
 
-/// The fields a UI test compares with the screen. Passwords and notes only as "present".
+/// Every group, empty ones too, as stored: no sorting by name, so a UI test checks the
+/// app's order (US-12 AC 2) against its own rule.
+fn group_list(payload: &Payload) -> serde_json::Value {
+    let mut groups: Vec<_> = payload.groups.iter().collect();
+    groups.sort_by_key(|g| g.id);
+    groups
+        .iter()
+        .map(|g| {
+            json!({
+                "id": g.id,
+                "name": g.name,
+                "isDefault": g.id == payload.default_group_id,
+                "entries": payload.entries.iter().filter(|e| e.group_id == g.id).count(),
+            })
+        })
+        .collect()
+}
+
+/// The fields a UI test compares with the screen. The password only as "present".
 fn entry_list(payload: &Payload) -> serde_json::Value {
     let mut entries: Vec<_> = payload.entries.iter().collect();
     entries.sort_by_key(|e| e.id);

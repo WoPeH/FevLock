@@ -33,8 +33,9 @@ Opens a vault outside the app and prints one JSON line: vault id, name, entry, f
 group counts, sorted titles and a content hash (the same after a save that changed nothing),
 or the open error (`NotFound`, `Io`, `NotAVault`, `NewerVersion`, `UnsupportedSettings`,
 `WrongPassword`; exit code 1). `--entries` adds each entry's id, title, username, URL, group
-name, favorite flag, created and modified times, and whether it has a password and notes.
-Passwords and notes are never printed.
+name, favorite flag, notes, created and modified times, and whether it has a password; and
+each group's id, name, whether it is the default group and how many entries it holds (empty
+groups too). Passwords are never printed.
 
 ## Screens
 

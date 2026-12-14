@@ -44,10 +44,21 @@ export type VaultEntry = {
   hasPassword: boolean; notes: string; created: string; modified: string;
 };
 
+/** One group as `check_vault --entries` reports it, with how many entries it holds. */
+export type VaultGroup = { id: string; name: string; isDefault: boolean; entries: number };
+
+function readContents(file: string, password: string): { entryList: VaultEntry[]; groupList: VaultGroup[] } {
+  return JSON.parse(execFileSync(exe('check_vault'), [file, password, '--entries'], { encoding: 'utf8' }));
+}
+
 /** The entries of a vault file, read outside the app (sorted by id). */
 export function vaultEntries(file: string, password = TEST_PASSWORD): VaultEntry[] {
-  const report = JSON.parse(execFileSync(exe('check_vault'), [file, password, '--entries'], { encoding: 'utf8' }));
-  return report.entryList;
+  return readContents(file, password).entryList;
+}
+
+/** The groups of a vault file, empty ones too, read outside the app (sorted by id, not by name). */
+export function vaultGroups(file: string, password = TEST_PASSWORD): VaultGroup[] {
+  return readContents(file, password).groupList;
 }
 
 /** Opens a vault file outside the app and reports what it holds, or why it can't be opened. */

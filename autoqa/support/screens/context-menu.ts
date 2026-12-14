@@ -11,4 +11,6 @@ export const contextMenu = {
   delete: () => byTestId('menu-delete'),
   renameGroup: () => byTestId('menu-rename-group'),
   deleteGroup: () => byTestId('menu-delete-group'),
+  /** Why Delete is disabled on the default group (US-12 AC 6): the item's description. */
+  deleteGroupHint: () => $('#menu-delete-group-hint'),
 };

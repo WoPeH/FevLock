@@ -9,3 +9,4 @@ export { CHARSETS, generator, type CharSet } from './generator.ts';
 export { entryForm, type EntryFields } from './entry-form.ts';
 export { toast, type ToastKind } from './toast.ts';
 export { contextMenu } from './context-menu.ts';
+export { groups, type ShownGroup } from './groups.ts';
