@@ -865,13 +865,20 @@
     }
   }
 
-  /* US-13 AC 6: a 48 × 48 touch target without changing the row's layout. */
+  /* US-13 AC 6: a 48 × 48 touch target without changing the row's layout. Always in the
+     Android app (D-02). */
   @media (pointer: coarse) {
     .heart::after {
       content: '';
       position: absolute;
       inset: -12px;
     }
+  }
+
+  :global(html.android) .heart::after {
+    content: '';
+    position: absolute;
+    inset: -12px;
   }
 
   @media (prefers-reduced-motion: reduce) {

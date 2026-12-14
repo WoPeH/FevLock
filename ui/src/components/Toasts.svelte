@@ -65,6 +65,13 @@
 </div>
 
 <style>
+  /* A dialog or bottom sheet is modal: toasts step back until it closes, so they never cover
+     it (D-03). Toasts last up to 30 s, and the form's sheets and dialogs sit inside the
+     details-and-form screen's own stacking order, so z-index can't put toasts under them. */
+  :global(body:has([data-modal-backdrop])) .toasts {
+    visibility: hidden;
+  }
+
   .toasts {
     position: fixed;
     left: 50%;
@@ -111,14 +118,15 @@
   }
 
   .action {
+    min-height: var(--touch-target);
     padding: var(--space-1) var(--space-3);
     color: var(--accent);
     font-weight: 600;
   }
 
   .close {
-    width: 28px;
-    height: 28px;
+    width: max(28px, var(--touch-target));
+    height: max(28px, var(--touch-target));
     color: var(--text-muted);
     font-size: var(--text-lg);
     line-height: 1;

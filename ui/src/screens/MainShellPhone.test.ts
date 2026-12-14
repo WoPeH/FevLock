@@ -44,6 +44,7 @@ function setup(options: { storedOnlyHere?: boolean; backup?: 'saved' | 'cancelle
       entry_detail: ({ id }) => detailOf(entries.find((e) => e.id === id)!),
       copy_password: () => null,
       copy_username: () => null,
+      generate_password: () => 'Gen-erated-Pass-42',
       save_backup_copy: () => {
         if (options.backup === 'error') throw { code: 'SaveFailed', message: 'Could not save the copy: no space left' };
         return options.backup === 'cancelled' ? null : { ...overview, storedOnlyHere: false };

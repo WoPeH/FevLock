@@ -62,7 +62,7 @@
   }
 
   .link {
-    min-height: 0;
+    min-height: var(--touch-target);
     padding: var(--space-1) var(--space-2);
     background: transparent;
     color: var(--accent);

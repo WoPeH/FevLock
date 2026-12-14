@@ -65,7 +65,7 @@
   }
 </script>
 
-<div class="backdrop" transition:fade={{ duration: 120 }}>
+<div class="backdrop" data-modal-backdrop transition:fade={{ duration: 120 }}>
   <div
     class="dialog"
     role="alertdialog"

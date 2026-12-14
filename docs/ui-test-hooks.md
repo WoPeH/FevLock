@@ -162,6 +162,12 @@ no sidebar and no status bar. Rows, search, details and the form keep their test
 its password (the row slides back). A mostly vertical move scrolls instead. The tap that
 ends a swipe or a long-press doesn't open the entry.
 
+**Touch sizes** (AC 7): the Android app has `class="android"` on `<html>` and gets the touch
+sizes whatever pointer the WebView reports (as `pointer: coarse` does on other platforms):
+48 dp controls, and at least 48 × 48 dp touch areas (`--touch-target`) for smaller controls
+such as the hearts, link buttons, the password eye and Generate, the length slider and the
+toast buttons. Scrollbars are the system's overlay scrollbars.
+
 **System back** (AC 3, AC 15) closes the top layer, in this order: a menu, the form
 (the generator first if it is open; it asks "Discard changes?" if something changed, and
 back on that dialog keeps editing), the details screen, the search, a group opened from
@@ -213,7 +219,8 @@ sort order after renaming an entry (US-07 AC 9).
   entry, and its heart brings the row back.
 - Quick clicks are sent one after another, so the last click is what is saved.
 - A favorite is not an edit: the entry's modified time does not change.
-- On touch screens (`pointer: coarse`) each heart has a 48 × 48 hit area.
+- On touch screens (`pointer: coarse`) and always in the Android app (`html.android`), each
+  heart has a 48 × 48 hit area.
 
 **Worth a UI test:** the favorite survives lock and unlock (AC 4); the row leaves *Favorites*
 with the animation (AC 5).
@@ -368,7 +375,10 @@ fields (AC 5); a drag onto each group, and a cancelled drag (AC 9).
 
 One toast per kind: a new copy replaces the old copy toast, and a second delete replaces the
 first "Undo" (that deletion is then final). The copy toast also goes away when Rust clears the
-clipboard.
+clipboard. While a dialog or bottom sheet is open (an element with `data-modal-backdrop` is in
+the page), toasts are hidden (`visibility: hidden`) and come back when it closes. On Android,
+toasts on the details sit at the bottom of the screen; elsewhere they sit above the height of
+the bottom bar and the + button.
 
 **Worth a UI test:** Undo after 4 s works, after 6 s it doesn't (US-08 AC 2–4); the
 clipboard is empty 30 s after copying, but text copied by the user afterwards is kept

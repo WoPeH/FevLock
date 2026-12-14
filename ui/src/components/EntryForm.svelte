@@ -79,6 +79,23 @@
 
   onMount(() => titleInput.focus());
 
+  // D-06: with the keyboard open and the form scrolled, older Android WebViews (105 on the API 28
+  // emulator) scroll the form back up the moment the field being typed in loses focus. A tap on
+  // Save, Cancel or another control takes that focus (after the finger lifts, before the click),
+  // so the click then landed on whatever had moved under the finger and the tap did nothing.
+  // During a press the form keeps the scroll it had when the finger went down.
+  let press: { top: number; at: number } | null = null;
+  function rememberScroll(event: PointerEvent) {
+    press = { top: (event.currentTarget as HTMLElement).scrollTop, at: performance.now() };
+  }
+  function keepScroll(event: FocusEvent) {
+    const form = event.currentTarget as HTMLElement;
+    if (press && performance.now() - press.at < 1000 && form.scrollTop !== press.top) form.scrollTop = press.top;
+  }
+  function pressEnded() {
+    press = null;
+  }
+
   /** Esc, Cancel or back: asks only when something changed (US-05 AC 5, US-07 AC 10).
    *  Back while "Discard changes?" is up closes the dialog: keep editing. */
   export function requestCancel() {
@@ -142,7 +159,17 @@
   }
 </script>
 
-<form class="form" onsubmit={submit} novalidate data-testid="entry-form" data-mode={mode}>
+<form
+  class="form"
+  onsubmit={submit}
+  novalidate
+  data-testid="entry-form"
+  data-mode={mode}
+  onpointerdowncapture={rememberScroll}
+  onfocusout={keepScroll}
+  onclickcapture={pressEnded}
+  onpointercancelcapture={pressEnded}
+>
   <header>
     <h2>{mode === 'add' ? 'New entry' : 'Edit entry'}</h2>
   </header>
@@ -396,7 +423,7 @@
     align-items: center;
     justify-content: center;
     gap: var(--space-1);
-    height: 28px;
+    height: max(28px, var(--touch-target));
     border: none;
     border-radius: var(--radius-sm);
     background: transparent;
@@ -408,7 +435,7 @@
   }
 
   .icon-btn {
-    width: 28px;
+    width: max(28px, var(--touch-target));
   }
 
   .generate {

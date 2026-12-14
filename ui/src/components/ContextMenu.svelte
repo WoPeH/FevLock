@@ -123,6 +123,7 @@
     class="backdrop"
     aria-hidden="true"
     data-testid="context-menu-backdrop"
+    data-modal-backdrop
     onclick={(event) => {
       event.preventDefault();
       event.stopPropagation();

@@ -91,6 +91,12 @@
 
   /** The phone layout (US-16). Read once: the platform doesn't change. */
   const mobile = isAndroid;
+  /** Phone: toasts sit above what is at the bottom of the screen: the bottom bar and the
+   *  + button on the list, Cancel and Save on a form. The details have nothing there, so their
+   *  toasts sit at the bottom, clear of the large copy buttons on a short screen (D-05). */
+  const toastBottom = $derived(
+    panel === 'detail' ? 'var(--space-4)' : 'calc(var(--bottom-nav-height) + var(--fab-size) + 2 * var(--space-4))',
+  );
   /** Phone: the Groups tab shows the list of groups (AC 2) until one is opened. */
   let showGroups = $state(false);
 
@@ -1187,7 +1193,7 @@
 </div>
 {/if}
 
-<Toasts bottom={mobile ? 'calc(var(--bottom-nav-height) + var(--fab-size) + 2 * var(--space-4))' : undefined} />
+<Toasts bottom={mobile ? toastBottom : undefined} />
 
 {#if menu}
   {@const menuId = menu.id}

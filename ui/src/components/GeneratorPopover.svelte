@@ -103,6 +103,7 @@
     class="backdrop"
     aria-hidden="true"
     data-testid="generator-backdrop"
+    data-modal-backdrop
     bind:this={backdrop}
     onclick={(event) => {
       event.preventDefault();
@@ -246,6 +247,7 @@
   }
 
   input[type='range'] {
+    min-height: var(--touch-target);
     accent-color: var(--accent);
   }
 

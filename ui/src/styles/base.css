@@ -63,30 +63,30 @@ p {
 }
 
 /* Thin dark scrollbars that match the theme, for mouse users. Styled scrollbars take room
-   in the layout; touch screens (Android) keep the system's overlay scrollbars, which take
-   none. Where a scroll area can start and stop scrolling, it keeps the room with
-   `scrollbar-gutter: stable` (the entry form, US-16 AC 7). */
+   in the layout; touch screens, and the Android app whatever pointer it reports (D-02), keep
+   the system's overlay scrollbars, which take none. Where a scroll area can start and stop
+   scrolling, it keeps the room with `scrollbar-gutter: stable` (the entry form, US-16 AC 7). */
 @media (pointer: fine) {
-  ::-webkit-scrollbar {
+  :root:not(.android) ::-webkit-scrollbar {
     width: 10px;
     height: 10px;
   }
 
-  ::-webkit-scrollbar-track {
+  :root:not(.android) ::-webkit-scrollbar-track {
     background: transparent;
   }
 
-  ::-webkit-scrollbar-thumb {
+  :root:not(.android) ::-webkit-scrollbar-thumb {
     border: 3px solid transparent;
     border-radius: 999px;
     background: var(--bg-hover) padding-box;
   }
 
-  ::-webkit-scrollbar-thumb:hover {
+  :root:not(.android) ::-webkit-scrollbar-thumb:hover {
     background: var(--text-muted) padding-box;
   }
 
-  ::-webkit-scrollbar-button {
+  :root:not(.android) ::-webkit-scrollbar-button {
     display: none;
   }
 }

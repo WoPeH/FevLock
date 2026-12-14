@@ -325,6 +325,7 @@
   .link {
     display: inline-flex;
     align-items: center;
+    min-height: var(--touch-target);
     border: none;
     border-radius: var(--radius-sm);
     background: transparent;
@@ -383,7 +384,8 @@
     color: var(--text);
   }
 
-  /* US-13 AC 6: a 48 × 48 touch target without changing the layout. */
+  /* US-13 AC 6: a 48 × 48 touch target without changing the layout. Always in the Android
+     app (D-02). */
   @media (pointer: coarse) {
     .heart {
       position: relative;
@@ -394,6 +396,16 @@
       position: absolute;
       inset: -8px;
     }
+  }
+
+  :global(html.android) .heart {
+    position: relative;
+  }
+
+  :global(html.android) .heart::after {
+    content: '';
+    position: absolute;
+    inset: -8px;
   }
 
   .link {

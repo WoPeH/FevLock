@@ -83,6 +83,10 @@
   --search-height: 32px;
   --small-control: 30px;
 
+  /* Smallest touch area of a control that is smaller to the eye (US-16 AC 7): none with a
+     mouse, 48 dp on touch screens and in the Android app (below). */
+  --touch-target: 0px;
+
   /* Phone layout (US-16) */
   --appbar-height: 56px;
   --bottom-nav-height: 64px;
@@ -96,5 +100,16 @@
     --icon-button: 48px;
     --search-height: 48px;
     --small-control: 48px;
+    --touch-target: 48px;
   }
+}
+
+/* The Android app always gets the touch sizes (US-16 AC 7, D-02; see main.ts). */
+:root.android {
+  --control-height: 48px;
+  --button-height: 48px;
+  --icon-button: 48px;
+  --search-height: 48px;
+  --small-control: 48px;
+  --touch-target: 48px;
 }
