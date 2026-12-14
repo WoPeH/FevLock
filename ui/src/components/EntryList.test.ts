@@ -267,6 +267,14 @@ describe('EntryList favorites (US-13)', () => {
     expect(props.onselect).not.toHaveBeenCalled();
     expect(props.onopen).not.toHaveBeenCalled();
   });
+
+  it('a mouse press on the heart keeps focus where it is; a finger press does not (D-01)', async () => {
+    setup([summary(1)]);
+    const heart = within(rows()[0]).getByTestId('entry-favorite');
+    // fireEvent returns false when the handler cancelled the event's default (moving focus).
+    expect(await fireEvent.pointerDown(heart, { pointerType: 'mouse', isPrimary: true })).toBe(false);
+    expect(await fireEvent.pointerDown(heart, { pointerType: 'touch', isPrimary: true })).toBe(true);
+  });
 });
 
 describe('EntryList dragging onto a group (US-12 AC 9)', () => {

@@ -184,7 +184,7 @@ list stays in place under the details screen, so back returns to the same scroll
 | `selection-highlight` | The selected row's background, one element behind the rows (US-15). It glides in 150 ms to a row less than a screen away (attribute `data-glide="true"`) and appears without gliding for Home/End, longer jumps, another view or a new search. It never changes while scrolling |
 | `entry-avatar` | The letter avatar: the title's first letter in upper case; its inline `background` is `var(--avatar-1)` … `var(--avatar-8)`, picked from the title |
 | `entry-title` / `entry-username` / `entry-domain` / `entry-modified` | Row parts. `entry-domain` is hidden on phones (no website column below 600 px). `entry-username` is absent when empty. In search results the matched text is wrapped in `<mark>`, so match on `textContent`, not on a single text node |
-| `entry-favorite` | Heart button (US-13): "Add to favorites" / "Remove from favorites", `aria-pressed`, attribute `data-favorite` = `true` \| `false`. Clicking it does not select or open the row, and it never takes focus from the list |
+| `entry-favorite` | Heart button (US-13): "Add to favorites" / "Remove from favorites", `aria-pressed`, attribute `data-favorite` = `true` \| `false`. Clicking it does not select or open the row. A mouse click never takes focus from the list; a finger tap moves focus to the heart, as on any button, so a search field that kept focus after back closed the keyboard lets go of it (otherwise Android's WebView opens the keyboard again after the tap) |
 | `list-empty` | "No entries yet" empty state |
 | `list-add-entry` | **Add entry** in the empty state |
 

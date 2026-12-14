@@ -592,7 +592,12 @@
         title={entry.favorite ? 'Remove from favorites' : 'Add to favorites'}
         data-testid="entry-favorite"
         data-favorite={entry.favorite}
-        onpointerdown={(event) => event.preventDefault()}
+        onpointerdown={(event) => {
+          // A mouse click keeps focus in the list, for its keys. A finger tap must move
+          // focus like any other button: a search field that kept it would bring the
+          // keyboard back after back had closed it (D-01).
+          if (event.pointerType !== 'touch') event.preventDefault();
+        }}
         onclick={(event) => {
           // Only the heart: the row is not selected or opened.
           event.stopPropagation();
