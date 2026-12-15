@@ -128,6 +128,7 @@ impl Clipboard for AndroidClipboard {
 #[derive(Serialize)]
 struct CreateDocumentArgs<'a> {
     name: &'a str,
+    keep: bool,
 }
 
 #[derive(serde::Deserialize)]
@@ -163,7 +164,10 @@ struct BackLayersArgs {
 }
 
 /// Turns MainActivity's back handling for the page's layers on or off (US-16 AC 3).
-pub fn set_back_layers<R: Runtime>(app: &tauri::AppHandle<R>, open: bool) -> Result<(), CommandError> {
+pub fn set_back_layers<R: Runtime>(
+    app: &tauri::AppHandle<R>,
+    open: bool,
+) -> Result<(), CommandError> {
     app.state::<Bridge<R>>()
         .0
         .run_mobile_plugin::<serde_json::Value>("setBackLayers", BackLayersArgs { open })
@@ -197,12 +201,15 @@ pub fn open_document<R: Runtime>(
     run_picker(app, "openDocument", ())
 }
 
-/// The system "create file" picker. `Ok(None)`: cancelled.
+/// The system "create file" picker. `Ok(None)`: cancelled. With `keep`, FevLock goes on
+/// with the new file and takes a lasting permission for it, as for an opened file; a
+/// backup copy is written once and needs none.
 pub fn create_document<R: Runtime>(
     app: &tauri::AppHandle<R>,
     name: &str,
+    keep: bool,
 ) -> Result<Option<Location>, CommandError> {
-    run_picker(app, "createDocument", CreateDocumentArgs { name })
+    run_picker(app, "createDocument", CreateDocumentArgs { name, keep })
 }
 
 /// Writes bytes to a picker file ("Save a copy…", US-16 AC 12).

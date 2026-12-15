@@ -30,6 +30,8 @@ class ClipboardTextArgs {
 @InvokeArg
 class CreateDocumentArgs {
   lateinit var name: String
+  /** FevLock goes on with the new file, so it keeps a lasting read/write permission. */
+  var keep: Boolean = false
 }
 
 @InvokeArg
@@ -157,7 +159,12 @@ class FevLockPlugin(private val activity: Activity) : Plugin(activity) {
 
   // ----- Files (US-16 AC 11, 12; TD-02 B) ---------------------------------------------
 
-  /** The system "create file" picker. Resolves `{ uri }`, or `{ uri: null }` if cancelled. */
+  /**
+   * The system "create file" picker. Resolves `{ uri }`, or `{ uri: null }` if cancelled.
+   * With `keep`, the file becomes the vault FevLock works on (US-17 "Save a copy as…"), so
+   * it keeps a lasting permission as for "Open existing vault"; a backup copy (US-16 AC 12)
+   * does not.
+   */
   @Command
   fun createDocument(invoke: Invoke) {
     val args = invoke.parseArgs(CreateDocumentArgs::class.java)
@@ -173,8 +180,22 @@ class FevLockPlugin(private val activity: Activity) : Plugin(activity) {
   @ActivityCallback
   fun pickedDocument(invoke: Invoke, result: ActivityResult) {
     val uri = if (result.resultCode == Activity.RESULT_OK) result.data?.data else null
+    if (uri != null && invoke.parseArgs(CreateDocumentArgs::class.java).keep && !keepAccess(invoke, uri)) return
     invoke.resolve(JSObject().put("uri", uri?.toString()).put("name", uri?.let { displayName(it) }))
   }
+
+  /** Takes the lasting read/write permission for a picked file; rejects `invoke` if Android refuses it. */
+  private fun keepAccess(invoke: Invoke, uri: Uri): Boolean =
+    try {
+      activity.contentResolver.takePersistableUriPermission(
+        uri,
+        Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+      )
+      true
+    } catch (e: SecurityException) {
+      invoke.reject("FevLock can't keep access to this file, so it couldn't save your changes there. Pick a file in another place.")
+      false
+    }
 
   /**
    * "Open existing vault" (US-16 AC 11): the system "open file" picker. FevLock keeps a
@@ -201,15 +222,7 @@ class FevLockPlugin(private val activity: Activity) : Plugin(activity) {
       invoke.resolve(JSObject().put("uri", null))
       return
     }
-    try {
-      activity.contentResolver.takePersistableUriPermission(
-        uri,
-        Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-      )
-    } catch (e: SecurityException) {
-      invoke.reject("FevLock can't keep access to this file, so it couldn't save your changes there. Pick a file in another place.")
-      return
-    }
+    if (!keepAccess(invoke, uri)) return
     invoke.resolve(JSObject().put("uri", uri.toString()).put("name", displayName(uri)))
   }
 

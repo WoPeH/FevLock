@@ -482,7 +482,10 @@ pub async fn dismiss_stored_only_here<R: Runtime>(
 /// MainActivity hands the back gesture to the page (the `fevlock-back` event); with none,
 /// it moves the app to the background. Desktop: nothing to do.
 #[tauri::command]
-pub async fn set_back_layers<R: Runtime>(app: AppHandle<R>, open: bool) -> Result<(), CommandError> {
+pub async fn set_back_layers<R: Runtime>(
+    app: AppHandle<R>,
+    open: bool,
+) -> Result<(), CommandError> {
     #[cfg(target_os = "android")]
     {
         crate::android::set_back_layers(&app, open)
@@ -631,7 +634,7 @@ async fn pick_copy_path<R: Runtime>(
 }
 
 /// Where a copy the app continues with goes: a file path, or on Android a new picker
-/// file (the system "create file" picker).
+/// file (the system "create file" picker), with a lasting permission like an opened one.
 #[cfg(not(target_os = "android"))]
 async fn pick_copy_location<R: Runtime>(
     app: AppHandle<R>,
@@ -645,7 +648,7 @@ async fn pick_copy_location<R: Runtime>(
     app: AppHandle<R>,
     _title: &'static str,
 ) -> Result<Option<Location>, CommandError> {
-    blocking(move || crate::android::create_document(&app, "Copy.fevlock")).await?
+    blocking(move || crate::android::create_document(&app, "Copy.fevlock", true)).await?
 }
 
 /// Writes a backup copy to a file the user picks. `Ok(false)`: cancelled.
@@ -656,7 +659,7 @@ async fn write_backup<R: Runtime>(
     name: String,
 ) -> Result<bool, CommandError> {
     blocking(move || {
-        let Some(location) = crate::android::create_document(&app, &name)? else {
+        let Some(location) = crate::android::create_document(&app, &name, false)? else {
             return Ok(false);
         };
         crate::android::write_document(&app, &location, &bytes)?;

@@ -91,7 +91,8 @@ thread, because a Kotlin call made from Android's main thread would never return
   truncate, read back and compared. A failed write leaves the latest data in the recovery
   copy, and the next unlock offers it. A file deleted in its provider, or a lost
   permission, shows "moved or deleted" or a save error (US-17). **Save a copy as…** in the
-  save-error flows uses the "create file" picker and continues with that file.
+  save-error flows uses the "create file" picker and continues with that file, so FevLock
+  keeps a lasting permission for it too (a backup copy from the ⋮ menu gets none).
   Kotlin calls can't be waited for on the main thread, so the startup check and the
   lock on resume run on other threads.
 - **Remove animations (AC 16):** the WebView turns it into
