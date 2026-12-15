@@ -48,9 +48,12 @@
     onlock: () => void;
     /** Every action returns the new overview (counts, save state); App keeps it. */
     onoverview: (overview: VaultOverview) => void;
+    /** Goes up when the vault's data was replaced outside this screen (a recovery choice
+     *  right after unlock, US-02 AC 11): the entries load again. */
+    reloads?: number;
   }
 
-  let { overview, onlock, onoverview }: Props = $props();
+  let { overview, onlock, onoverview, reloads = 0 }: Props = $props();
 
   type PanelMode = 'closed' | 'detail' | 'add' | 'edit';
 
@@ -142,8 +145,9 @@
     }
   }
 
-  // A new view (sidebar) loads its entries.
+  // A new view (sidebar) loads its entries, and so does data replaced from outside.
   $effect(() => {
+    void reloads;
     void api.listEntries(view).then(
       (list) => {
         entries = list;

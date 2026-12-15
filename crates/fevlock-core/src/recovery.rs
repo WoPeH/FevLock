@@ -92,8 +92,8 @@ pub fn find_recovery(
     }
 }
 
-/// Deletes the recovery copy after Restore or Discard (not for Android picker files,
-/// where it stays as the safety net).
+/// Deletes the recovery copy after Restore or Discard (not after a Restore of an Android
+/// picker file: that save wrote the copy again as the safety net).
 pub fn delete_recovery(app_data_dir: &Path, vault_id: Uuid) -> io::Result<()> {
     match fs::remove_file(recovery_path(app_data_dir, vault_id)) {
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),

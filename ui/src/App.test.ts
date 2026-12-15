@@ -3,7 +3,7 @@ import { render, screen, waitFor } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { emit } from '@tauri-apps/api/event';
 import App from './App.svelte';
-import { fakeBackend, fail, OVERVIEW, type Handler } from './test/ipc';
+import { fakeBackend, fail, OVERVIEW, summary, type Handler } from './test/ipc';
 import type { StartupState, UnlockResult } from './lib/api';
 
 const UNLOCK: StartupState = { kind: 'unlock', displayName: 'Personal', fileName: 'Personal.fevlock' };
@@ -122,19 +122,28 @@ describe('Main view and locking (US-03)', () => {
   });
 
   it('asks about a recovery copy after unlock and restores it (US-02 AC 11)', async () => {
-    const restored = { ...OVERVIEW, entryCount: 3 };
+    const restored = { ...OVERVIEW, entryCount: 1 };
+    let resolved = false;
     const { calls, user } = setup(UNLOCK, {
       unlock_vault: () => ({ overview: OVERVIEW, recovery: { kind: 'newer', savedAt: '2026-12-08T14:32:00Z' } }),
-      resolve_recovery: () => restored,
+      resolve_recovery: () => {
+        resolved = true;
+        return restored;
+      },
+      list_entries: () => (resolved ? [summary(1, { title: 'Restored' })] : []),
     });
     await unlockWith(user);
     const dialog = await screen.findByTestId('recovery-dialog');
     expect(dialog).toHaveTextContent('Restore unsaved changes from');
     expect(screen.queryByTestId('recovery-save-copy')).not.toBeInTheDocument();
+    expect(await screen.findByTestId('list-empty')).toBeInTheDocument();
     await user.click(screen.getByTestId('recovery-restore'));
     await waitFor(() => expect(screen.queryByTestId('recovery-dialog')).not.toBeInTheDocument());
     expect(calls.find((c) => c.cmd === 'resolve_recovery')?.args).toEqual({ choice: 'restore' });
-    expect(screen.getByTestId('statusbar-count')).toHaveTextContent('3 entries');
+    expect(screen.getByTestId('statusbar-count')).toHaveTextContent('1 entry');
+    // The list loads again: it shows the restored data, not the file's version.
+    const rows = await screen.findAllByTestId('entry-title');
+    expect(rows.map((r) => r.textContent)).toEqual(['Restored']);
   });
 
   it('offers three choices when the vault changed since the recovery copy', async () => {

@@ -140,7 +140,7 @@ A recovery copy is a normal `.fevlock` file (same key) at `<app data>/recovery/<
 | Recovery **parent nonce** = vault nonce | The recovery copy is the **next** version of this file, so it is newer | "Restore unsaved changes from *saved_at*?" → **Restore** / **Discard** |
 | Anything else | The vault file was also changed after the recovery copy was made | "Unsaved changes from *saved_at* were found, but the vault was changed since." → **Restore anyway** (overwrites the other changes) / **Save as a copy** / **Discard** |
 
-**Restore** saves the recovery data to the vault as a normal save. After Restore or Discard, the recovery copy is deleted, except for Android picker files, where it stays as the safety net.
+**Restore** saves the recovery data to the vault as a normal save. After Restore or Discard, the recovery copy is deleted, except after a Restore of an Android picker file: that save has just written the copy again (B, step 2), and it stays as the safety net.
 If the vault file is missing but its recovery copy exists (found through the vault id in the app config), the unlock screen also offers **Save recovery copy as…** (US-02).
 
 ### Copies

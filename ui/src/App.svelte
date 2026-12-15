@@ -32,6 +32,8 @@
   let screen = $state<Screen>({ name: 'loading' });
   /** An error from an action on the current card screen, such as "Open another vault". */
   let notice = $state<string | null>(null);
+  /** Goes up when a recovery choice replaced the open vault's data: the list loads it. */
+  let reloads = $state(0);
   /** "Your changes aren't saved" before a lock or close (US-17 AC 3). */
   let unsaved = $state<{ for: 'lock' | 'close'; busy: boolean; error: string | null } | null>(null);
 
@@ -173,6 +175,7 @@
       <div class="layer" in:viewIn out:viewOut>
         <MainShell
           overview={screen.overview}
+          {reloads}
           onlock={() => void lock()}
           onoverview={(overview) => (current.overview = overview)}
         />
@@ -218,6 +221,7 @@
     onresolved={(overview) => {
       current.overview = overview;
       current.recovery = null;
+      reloads += 1;
     }}
   />
 {/if}

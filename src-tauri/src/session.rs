@@ -525,8 +525,10 @@ impl Session {
                 open.location = copy;
             }
         }
-        // A picker file keeps its recovery copy: it is the safety net for its saves.
-        if !was_picked || matches!(choice, RecoveryChoice::SaveAsCopy) {
+        // The copy has served, except after a Restore of a picker file: that save wrote the
+        // copy again as the safety net for the file (TD-02 B). A discarded copy kept would be
+        // offered again at every unlock.
+        if !(was_picked && matches!(choice, RecoveryChoice::Restore)) {
             recovery::delete_recovery(&self.paths.app_data_dir, original_id)?;
         }
         let (location, vault) = {
@@ -1931,6 +1933,30 @@ mod tests {
         );
         // A picker file keeps its recovery copy as the safety net.
         assert!(recovery_bytes(&s).is_some());
+    }
+
+    #[test]
+    fn a_discarded_picker_recovery_copy_is_not_offered_again() {
+        let dir = TempDir::new().unwrap();
+        let (mut s, files) = picked_session(&dir);
+        unlock(&mut s).unwrap();
+        let on_disk = files.get(URI).unwrap();
+        *files.fail_writes.lock().unwrap() = Some(std::io::ErrorKind::PermissionDenied);
+        s.add_entry(input("GitHub", set("x"))).unwrap();
+        s.request_lock(true).unwrap();
+        *files.fail_writes.lock().unwrap() = None;
+        assert!(unlock(&mut s).unwrap().recovery.is_some());
+
+        s.resolve_recovery(RecoveryChoice::Discard, None).unwrap();
+
+        assert!(s.list_entries(View::All).unwrap().is_empty());
+        assert_eq!(files.get(URI).unwrap(), on_disk, "Discard writes nothing");
+        assert!(
+            recovery_bytes(&s).is_none(),
+            "the discarded copy is deleted"
+        );
+        s.lock();
+        assert!(unlock(&mut s).unwrap().recovery.is_none());
     }
 
     #[test]
