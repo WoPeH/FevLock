@@ -17,7 +17,7 @@ once it exists. The rules behind it are in [test-strategy.md](test-strategy.md).
 gate (release gate), perf (phase 8). Tests are named after the criterion, for example
 `US-08 AC3: …`, so a search for `US-08 AC3` finds them.
 
-Last updated: 2026-12-14.
+Last updated: 2026-12-15.
 
 ---
 
@@ -239,9 +239,10 @@ Last updated: 2026-12-14.
 
 | AC | What is checked on Android | Suite | Status | Test |
 |---|---|---|---|---|
-| 1 | Write error → Not saved banner with Retry and Save a copy as… (method from SP5) | save | planned | — |
-| 2 | Another change retries the save | save | planned | — |
-| 3 | Not saved + Lock → "Your changes aren't saved" dialog | save | planned | — |
+| 1 | Write error (read-only `vaults/`, SP5): the change stays, Not saved banner with the reason, Retry and Save a copy as…; the file is the old version. Retry saves; Save a copy as… writes a copy (new vault id) that FevLock goes on with, with a lasting permission | save | automated | `specs/us-17-save-problems.e2e.ts` |
+| 1 | Write error on a picker file (a refused write, a lost permission) | — | lower-level | — |
+| 2 | Another change retries the save, and saves the whole vault | save | automated | `specs/us-17-save-problems.e2e.ts` |
+| 3 | Not saved + Lock → "Your changes aren't saved": Cancel, Lock anyway (no recovery copy, change gone), Save a copy as… then lock (the copy is remembered after a restart) | save | automated | `specs/us-17-save-problems.e2e.ts` |
 | 4 | Not saved + background lock → recovery copy → restore on unlock | save | planned | — |
 | 5 | Deleted picker file → "moved or deleted" banner and its actions | save | planned | — |
 | 6 | File changed outside → dialog; Cancel leaves the file byte-identical | save | planned | — |

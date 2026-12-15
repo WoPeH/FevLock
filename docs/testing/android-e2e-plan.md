@@ -3,7 +3,7 @@
 Work items, order and status of the Android E2E suite. Approach: [test-strategy.md](test-strategy.md).
 Coverage: [traceability.md](traceability.md).
 
-**Status (2026-12-13):** phases 0–2 complete; phase 3 in progress (3a–3d done).
+**Status (2026-12-15):** phases 0–4 complete; phase 5 in progress (5a done).
 
 Each phase is reviewed before it is committed.
 
@@ -31,8 +31,8 @@ Each phase is reviewed before it is committed.
 | 1 | AutoQA skeleton: one passing test, failure evidence | done |
 | 2 | Testability tasks T1–T4, seeding helpers, screen objects, `@smoke` | done |
 | 3 | Regression for US-01…US-13 | done |
-| 4 | `@android-platform` | — |
-| 5 | `@save-problems` (US-17) | — |
+| 4 | `@android-platform` | done |
+| 5 | `@save-problems` (US-17) | 5a done |
 | 6 | Release gate, secret scans, traceability complete | — |
 | 7 | CI on GitHub Actions | — |
 | 8 (optional) | Performance trends | — |
@@ -161,13 +161,23 @@ the list (US-16 AC 15) was covered in 3d.
 
 ### Phase 5 — Save problems (US-17)
 
-- [ ] Missing file: picker file deleted through adb, then an entry changed → `missing` banner → Save it here again / Save a copy as… (AC 5).
-- [ ] Conflict: older copy pushed over the picker file, then an entry changed → dialog with all three options; Cancel leaves the file byte-identical (AC 6).
-- [ ] External change without unsaved changes: file changed, app backgrounded and resumed → Reload (AC 7).
-- [ ] Not saved + Lock → "Your changes aren't saved" dialog (AC 3).
-- [ ] Not saved + background lock → recovery copy → restore offered on the next unlock, all three US-02 AC 11 cases (AC 4).
-- [ ] Write error (`io`) with Retry and a follow-up change (AC 1–2), using the SP5 method.
-- [ ] After each test in this suite, the oracle confirms a complete vault file (AC 9).
+The `save` rows of [traceability.md](traceability.md), with US-02 AC 4 and 11 and US-03 AC 8, in
+three parts. US-17 tests are in `specs/us-17-save-problems.e2e.ts`, the US-02 ones in its spec.
+Faults are caused from outside the app (`support/faults.ts`): the `vaults/` folder in app storage
+made read-only (SP5) for write errors; a picker file in Downloads removed (`rm`) or rewritten in
+place (`cat` into the same file, SP7) for missing files and outside changes. Each test ends by
+checking with `check_vault` which complete version every vault file it touched holds (AC 9).
+
+- [x] **5a — write errors, Lock:** US-17 AC 1–3; spike SP7; defect D-07.
+  - `support/faults.ts`: `vaultFolderReadOnly()`, `vaultFolderFiles()`, `recoveryCopies()`. `saveProblems` screen object: the save banner, the conflict dialog, the outside-change banner and "Your changes aren't saved".
+  - Write error: the added entry stays in the list and the banner shows "The vault could not be saved: <reason>" with Retry and Save a copy as…; the file in app storage is the seeded version, and nothing is left beside it. Retry once the folder is writable saves. A second change while the save still fails keeps the problem and the old file; the first change after the cause is gone saves the whole vault (the added entry and both favorites).
+  - Save a copy as…: leaving the picker makes no file and the problem stays. The copy opens with `check_vault`, holds the change, has a new vault id, is the remembered vault with a lasting read/write permission, and takes the next change; the file in app storage stays the seeded version.
+  - Lock with unsaved changes: the question with its three buttons. Cancel keeps the vault open; Lock anyway locks, writes no recovery copy, and the change is gone after the next unlock; Save a copy as… (the question stays when the picker is left) saves the copy and locks, and after an app restart the copy is the vault on the unlock screen, with the change.
+  - A write error on a picker file cannot be caused from adb on API 37 without removing the file (SP7); it is covered by the Rust test with a refused write.
+  - D-07 fixed: the "create file" picker gave FevLock only a passing permission for the new file. After Save a copy as… (and "Save my version as a copy", "Save recovery copy as…") FevLock worked on the copy, but after the next lock or app restart it showed "Vault file not found" for it (found by the AC 1 and AC 3 tests: persisted permission 0, then the "Vault file not found" screen instead of the unlock screen). These three now take a lasting permission (`createDocument` with `keep`), as Open existing vault does; a backup copy (US-16 AC 12) takes none.
+  - 123 tests. US-17 passes on API 37 and API 28 (twice each after the fix); US-02 and the US-16 picker tests (AC 11–13), which use the changed Kotlin code, pass on both.
+- [ ] **5b — file deleted or changed outside FevLock:** US-17 AC 5–7; US-02 AC 4; defects D-08 to D-10.
+- [ ] **5c — recovery copies:** US-17 AC 4 (`@slow`, the real background lock); US-02 AC 11, all three cases.
 
 ### Phase 6 — Release gate, secrets, traceability
 
@@ -200,6 +210,7 @@ the list (US-16 AC 15) was covered in 3d.
 | SP4 | Swipe and long-press on a row | W3C pointer actions in the WebView context; native gestures over the row's screen bounds | **Native gestures work on API 37 and API 28.** Screen bounds = the row's CSS rect × `devicePixelRatio` + the offset of the largest `android.webkit.WebView` node (the native tree has two). `mobile: swipeGesture` left deletes (Undo restores the count), right copies; `mobile: longClickGesture` (800 ms) opens `context-menu`. W3C touch actions in the WebView context perform both swipes but do not open the long-press menu. The final touch of a gesture does not open the entry |
 | SP5 | Write failure (`io`) on a vault file | Read-only `vaults/` folder; picker file replaced by a directory; full data partition; on API 37 and API 28 | **Two methods produce `io` on API 37 and API 28.** App-storage vault: `run-as io.github.wopeh.fevlock chmod 500 vaults`, then a change → `save-banner` with `data-kind="io"`; `chmod 700` and Retry → saved, banner removed. Picker file replaced by a directory of the same name, then a change → `io`. The message differs by API level (API 37: "no permission to write there", API 28: "an input/output error happened"), so tests assert `data-kind`. A full data partition (60 kB free) does not make the save fail |
 | SP6 | Seeding app storage | `pm clear`; `adb push` to `/data/local/tmp`, then `run-as io.github.wopeh.fevlock cp`; `config.json` with `version`, `vault.path`, `vault.vaultId`, `vault.displayName` | **Works on API 37 and API 28.** Files are copied with `umask 077` into `vaults/<name>.fevlock` and `config.json`; `vault.path` is `/data/user/0/io.github.wopeh.fevlock/vaults/<name>.fevlock`, `vault.vaultId` comes from header bytes 10–26. The app opens on `screen-unlock` with the display name and unlocks to the seeded entries; seeding takes under 1 s. `adb exec-in` writes nothing on API 28, and piping through `adb shell` alters binary data |
+| SP7 | Picker file removed, written over or replaced from adb; page events when the app returns to the foreground | Vault picked from Downloads; `rm` (with and without a media scan), `adb push` over it, `cat` into it, a directory in its place; then a change. Home and back with listeners for `focus`, `blur` and `visibilitychange`; on API 37 and API 28 | **API 37:** the picked address is a media-store id (`…/document/msf%3A137`). Removing the file also removes FevLock's lasting permission (`persisted` 3 → 0); the next save reports `io`, "no permission to write there" (D-09). The address stays dead when a file is put back at the same path. `cat` into the file → `conflict`; `adb push` over it → `io`; a directory → `io`. Started after the file was removed: "Vault file not found" with Save recovery copy as…. **API 28:** the address is the path (`…/document/raw%3A%2Fstorage%2Femulated%2F0%2FDownload%2F…`); the permission stays after a removal; the next save reports `missing`, and Save it here again writes the file again (it opens with `check_vault`). `cat` and `adb push` → `conflict`; a directory → `io`. Started after the file was removed: the unlock screen, and Unlock says "Vault file not found" (D-10). **Both:** Home and back fire only `visibilitychange`, no window `focus` or `blur`, so the outside-change check never runs (D-08). A directory in place of a picker file fails the change check's read, before the recovery copy is written. Tests rewrite a picker file with `cat`, as a sync app writes it in place, and remove it with `rm` |
 
 ## 4. Testability tasks in the app
 

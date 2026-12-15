@@ -90,6 +90,7 @@ Each run writes to `autoqa/.artifacts/<date>_<time>/`: `wdio-appium.log`, JUnit 
 | `support/vault.ts` | Test vaults (`make_test_vault`), the `check_vault` oracle, files read back from the device |
 | `support/picker.ts` | The system file picker: open from Downloads, save as |
 | `support/gestures.ts` | Swipe and long-press as native gestures |
+| `support/faults.ts` | Save problems caused from outside the app (US-17): read-only `vaults/` folder, recovery copies |
 | `support/screens/` | Screen objects: each screen's elements and actions (`unlock.unlockWith(password)`) |
 | `scripts/` | `emulator.ts` (start/stop AVDs), `setup.ts` (Appium driver install) |
 
