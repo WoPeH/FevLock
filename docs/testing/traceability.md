@@ -162,7 +162,7 @@ Last updated: 2026-12-15.
 | 5 | "No entries match" message | reg | automated | `specs/us-11-search.e2e.ts` |
 | 6 | × or system back clears and restores the view | reg | automated | `specs/us-11-search.e2e.ts` |
 | 7 | Under 50 ms with 1,000 entries | perf | manual | — |
-| 8 | The query is not in the app's files (`grep` over its folder) or logcat | reg | automated | `specs/us-11-search.e2e.ts` |
+| 8 | The query is not in `config.json`, the app's folder, Downloads or logcat (searched on the computer, as UTF-8 and UTF-16LE) | reg | automated | `specs/us-11-search.e2e.ts` |
 | 9 | ↓ to the first result (keyboard) | — | n/a | — |
 | 10 | Older results never replace newer ones | — | lower-level | — |
 
@@ -269,6 +269,6 @@ release gate on the x86_64 release build.
 
 | Rule | What is checked on Android | Suite | Status | Test |
 |---|---|---|---|---|
-| No secrets in logs or files | Canary passwords not in logcat or app files after a run | all | planned | — |
+| No secrets in logs or files | After every test: no `CANARY-` (every test secret has it) in logcat since the test started, the app's folder with its WebView storage, or Downloads, as UTF-8 or UTF-16LE; a finding fails the run | all | automated | `support/secrets.ts` (every spec) |
 | Every change saved at once | The oracle after add, edit, delete, undo, favorite and group changes | reg | automated | `specs/us-05-add-entry.e2e.ts`, `specs/us-07-edit-entry.e2e.ts`, `specs/us-08-delete-entry.e2e.ts`, `specs/us-12-groups.e2e.ts`, `specs/us-13-favorites.e2e.ts` |
-| Security boundary (TD-03) | The entry password is not in the page source before Reveal | reg | planned | — |
+| Security boundary (TD-03) | No stored password in the page (HTML and field values) or in any reply or event from the Rust side on the list, search results, details and edit form; after Reveal exactly that one password, in one reply; gone from the page after the details close | reg | automated | `specs/td-03-security-boundary.e2e.ts` |

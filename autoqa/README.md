@@ -58,7 +58,7 @@ npm run autoqa -- --spec specs/us-05-add-entry.e2e.ts # one file
 ```
 
 Area tags (`@access`, `@browse`, `@editing`, `@details`, `@groups`, `@android-platform`,
-`@save-problems`) and suite tags (`@smoke`, `@slow`) are listed in
+`@save-problems`, `@security`) and suite tags (`@smoke`, `@slow`) are listed in
 [the strategy, §8](../docs/testing/test-strategy.md#8-suites).
 
 ### Release gate
@@ -86,7 +86,17 @@ data: it runs on `fevlock-e2e*` emulators only, never on a physical device.
 ## Evidence
 
 The run ends with WebdriverIO's `Spec Files:` line, which counts spec files (a file passes
-when all its tests pass), and AutoQA's `Tests:` line with the test totals from the JUnit files.
+when all its tests pass), AutoQA's `Tests:` line with the test totals from the JUnit files,
+and the `Secret scan:` line.
+
+### Secret scan
+
+After every test, AutoQA pulls logcat (since the test started), the app's folder with its
+WebView storage, and `/sdcard/Download` to the computer and searches them for `CANARY-`, as
+UTF-8 and UTF-16LE (`support/secrets.ts`). Every secret a test uses contains it (`TEST_PASSWORD`,
+the generated vaults' entry passwords). A finding is listed under `Secret scan:` with the test,
+the place and the text around it; it fails the run (exit code 1) and `junit/secret-scan.xml`.
+The scans take about 0.2 s a test. The release gate has no secret scan.
 
 Each run writes to `autoqa/.artifacts/<date>_<time>/`: `wdio-appium.log`, JUnit XML in
 `junit/`, and for each failed test a folder with `screenshot.png`, `webview.html` (the DOM),
@@ -112,6 +122,8 @@ Each run writes to `autoqa/.artifacts/<date>_<time>/`: `wdio-appium.log`, JUnit 
 | `support/picker.ts` | The system file picker: open from Downloads, save as |
 | `support/gestures.ts` | Swipe and long-press as native gestures |
 | `support/gate.ts` | Release gate: the APK read with `aapt2`, the installed release build seen through `dumpsys`, `/proc` and the accessibility tree |
+| `support/secrets.ts` | The secret scan after every test |
+| `support/boundary.ts` | TD-03: the page's text and field values, and the Rust side's replies to the page, recorded |
 | `support/faults.ts` | Save problems caused from outside the app (US-17): read-only `vaults/` folder, recovery copies |
 | `support/screens/` | Screen objects: each screen's elements and actions (`unlock.unlockWith(password)`) |
 | `scripts/` | `emulator.ts` (start/stop AVDs), `setup.ts` (Appium driver install) |
@@ -133,6 +145,9 @@ Each run writes to `autoqa/.artifacts/<date>_<time>/`: `wdio-appium.log`, JUnit 
   clock (`toast.watch()`, `toast.age()`) and tap natively (`tapPoint()` before the wait,
   `tapAt()` after it): a WebDriver click can take over a second to land.
 - Check saved data with `checkVault(pullAppFile('vaults/E2E.fevlock'))`, not only with the UI.
+- Make every secret a test types contain `CANARY-` (`CANARY-entry-5c1d`), so the secret scan
+  looks for it. Never send it to the device in an adb shell command: adbd logs the command,
+  and the scan reports it.
 - Find elements with `byTestId()`; switch to the native context (`inNative()`) only for system
   UI such as the file picker.
 - Assert with `expect(...)` from WebdriverIO: it retries until the condition holds or

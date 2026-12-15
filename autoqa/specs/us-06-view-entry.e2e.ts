@@ -94,8 +94,8 @@ describe('US-06 View entry details @details', () => {
     const { title } = vaultEntries(source).find((e) => e.hasPassword)!;
 
     await entryList.open(title);
-    // make_test_vault passwords look like Test-1a2b3c4d-7: the real one, not the dots.
-    expect(await details.revealPassword()).toMatch(/^Test-[0-9a-f]{8}-\d+$/);
+    // make_test_vault passwords look like CANARY-1a2b3c4d-7: the real one, not the dots.
+    expect(await details.revealPassword()).toMatch(/^CANARY-[0-9a-f]{8}-\d+$/);
 
     // On the phone, another entry is only reached through back, so this covers both.
     await systemBack();

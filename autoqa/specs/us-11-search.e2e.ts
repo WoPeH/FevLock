@@ -1,8 +1,8 @@
 import { adb } from '../support/adb.ts';
-import { config } from '../support/config.ts';
 import { readAppConfig, startWithVault } from '../support/app.ts';
 import { closeKeyboard, systemBack } from '../support/contexts.ts';
 import { entryList, main } from '../support/screens/index.ts';
+import { scanForCanaries } from '../support/secrets.ts';
 import { vaultEntries, type VaultEntry } from '../support/vault.ts';
 
 const FIELDS = ['title', 'username', 'url', 'notes'] as const;
@@ -143,7 +143,7 @@ describe('US-11 Search @browse', () => {
     await expectShown(shopping);
   });
 
-  it('US-11 AC8: the query is not stored in the app\'s files or written to logcat', async () => {
+  it('US-11 AC8: the query is not stored in the app\'s files or Downloads, or written to logcat', async () => {
     const mark = adb.logcatMark();
     const query = 'CANARY-query-5e2b';
 
@@ -151,10 +151,9 @@ describe('US-11 Search @browse', () => {
     await expect(main.searchEmpty()).toBeDisplayed();
     await main.lockVault();
 
-    expect(adb.logcatSince(mark)).not.toContain(query);
     expect(JSON.stringify(readAppConfig())).not.toContain(query);
-    // adbd logs every shell command: spell the pattern so the command itself doesn't hold the query.
-    const pattern = `${query.slice(0, -1)}[${query.slice(-1)}]`;
-    expect(adb.runAs(config.appId, `grep -rl '${pattern}' . 2>/dev/null || true`).trim()).toBe('');
+    // Searched on the computer (logcat, the app's folder, Downloads): adbd logs every shell
+    // command, so a search on the device would put the query in logcat itself.
+    expect(scanForCanaries(mark).filter((leak) => leak.excerpt.includes(query))).toEqual([]);
   });
 });

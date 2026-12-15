@@ -8,6 +8,7 @@ import { config as run, RUN_DIR } from './support/config.ts';
 import { assertSafeDevice, ensureApkInstalled } from './support/device.ts';
 import { resetDisplay } from './support/display.ts';
 import { saveEvidence } from './support/evidence.ts';
+import { scanAfterTest, secretScanSummary } from './support/secrets.ts';
 import { testTotals } from './support/summary.ts';
 import { buildVaultTools } from './support/vault.ts';
 
@@ -72,6 +73,8 @@ export const config: WebdriverIO.Config = {
       const target = assertSafeDevice(adb);
       const apk = ensureApkInstalled(adb);
       await resetDisplay(adb);
+      // Room for a whole test's log, for the secret scan and failure evidence (default 2 MiB).
+      adb.run(['logcat', '-G', '8M']);
       buildVaultTools();
       console.log(`AutoQA: device ${target}; APK ${apk}; evidence in ${RUN_DIR}`);
     } catch (e) {
@@ -86,14 +89,23 @@ export const config: WebdriverIO.Config = {
 
   async afterTest(test, _context, { passed }) {
     await saveEvidence(`${test.parent} ${test.title}`, passed);
+    scanAfterTest(`${test.parent} ${test.title}`);
   },
 
-  // A failed beforeEach fails its test without an afterTest call: keep that evidence too.
+  // A failed beforeEach fails its test without an afterTest call: keep that evidence and scan too.
   async afterHook(test, _context, { passed }) {
-    if (!passed) await saveEvidence(`${test.parent} ${test.title}`, false);
+    if (passed) return;
+    await saveEvidence(`${test.parent} ${test.title}`, false);
+    scanAfterTest(`${test.parent} ${test.title}`);
   },
 
+  // A canary found by the secret scan fails the run: WebdriverIO turns an error thrown here into
+  // exit code 1.
   onComplete() {
-    console.log(testTotals(join(RUN_DIR, 'junit')));
+    const junit = join(RUN_DIR, 'junit');
+    console.log(testTotals(junit));
+    const scan = secretScanSummary(junit);
+    console.log(scan.line);
+    if (scan.failed) throw new Error('Secret scan: a canary was found (see above)');
   },
 };

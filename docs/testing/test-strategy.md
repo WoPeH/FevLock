@@ -117,9 +117,13 @@ their real values, since they are the requirements under test.
   counts, sorted titles and a content hash, or the open error; with `--entries`, each
   entry's fields except the password (only whether it is set). Tests assert on it instead
   of trusting the app's own display.
-- **Canary secrets:** master and entry passwords use distinctive values (for example
-  `CANARY-master-7f3a`). After each run, logcat and the app's files are scanned for them; a
-  match fails the run.
+- **Canary secrets:** every secret a test uses contains `CANARY-`: the master password
+  (`CANARY-master-7f3a`), the entry passwords of generated vaults (`CANARY-1a2b3c4d-7`) and the
+  passwords and queries tests type. After every test, logcat since the test started, the app's
+  folder (with its WebView storage) and Downloads are pulled to the computer and searched for
+  `CANARY-` as UTF-8 and as UTF-16LE. No command sent to the device contains the canary, since
+  adbd logs every shell command. A finding fails the run. Passwords the app's generator makes
+  are random and not covered.
 - **Seeding:** tests that do not cover vault creation or opening start with a vault and
   `config.json` placed in app storage through `adb` and `run-as`.
 
@@ -165,6 +169,7 @@ session. Every title also starts with its criterion, so `US-07` selects one stor
 | `@groups` | US-12 |
 | `@android-platform` | US-14–16, and the Android-only criteria of other stories (a nested `describe` in the story's spec, for example the lifecycle and clipboard tests of US-03 and US-09) |
 | `@save-problems` | US-17 |
+| `@security` | TD-03 security boundary |
 
 **Suites:**
 
@@ -182,7 +187,10 @@ session. Every title also starts with its criterion, so `US-07` selects one stor
 - On failure, AutoQA stores a screenshot (`adb exec-out screencap -p`), the WebView page
   source and the test's logcat lines in `autoqa/.artifacts/<run>/<test>/`.
   `AUTOQA_SCREENSHOTS=all` keeps screenshots of passing tests as well.
-- Reporters: spec (console) and JUnit XML (CI).
+- Reporters: spec (console) and JUnit XML (CI). The secret scan adds its own result,
+  `junit/secret-scan.xml`, and a `Secret scan:` line at the end of the run.
+- AutoQA sets the device's logcat buffer to 8 MiB, so one test's log fits for the scan and
+  the evidence.
 - `autoqa/.artifacts/` is not committed.
 
 ## 10. Flaky tests

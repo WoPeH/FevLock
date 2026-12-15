@@ -3,7 +3,7 @@
 Work items, order and status of the Android E2E suite. Approach: [test-strategy.md](test-strategy.md).
 Coverage: [traceability.md](traceability.md).
 
-**Status (2026-12-15):** phases 0–5 complete; in phase 6, 6a (release gate) is done.
+**Status (2026-12-15):** phases 0–6 complete.
 
 Each phase is reviewed before it is committed.
 
@@ -33,7 +33,7 @@ Each phase is reviewed before it is committed.
 | 3 | Regression for US-01…US-13 | done |
 | 4 | `@android-platform` | done |
 | 5 | `@save-problems` (US-17) | done |
-| 6 | Release gate, secret scans, traceability complete | 6a done |
+| 6 | Release gate, secret scans, traceability complete | done |
 | 7 | CI on GitHub Actions | — |
 | 8 (optional) | Performance trends | — |
 
@@ -207,11 +207,13 @@ In two parts: 6a checks the release build, 6b adds checks on the e2e APK.
   - Cold start, median of 3, in `cold-start-<serial>.json` and the console: API 37 first frame 308–591 ms, welcome screen 1.9–2.5 s; API 28 343–364 ms, 1.8–1.9 s (two runs each). The welcome time is measured on the computer and includes adb and polling.
   - Checked against the debug build: its APK requests INTERNET and ACCESS_LOCAL_NETWORK and is debuggable; its window has no `SECURE` flag; its process has a DevTools socket.
   - 6 gate tests (145 tests in all); they pass on API 37 and API 28, twice each, in 21 s a run.
-- [ ] **6b — secrets and the security boundary:**
-  - [ ] Secret scan after every run: canaries in logcat, `config.json` and other app files (DoD).
-  - [ ] The entry password is absent from the page source before Reveal (TD-03).
-  - [ ] The search query is not stored (US-11 AC 8).
-  - [ ] No `planned` rows remain in [traceability.md](traceability.md).
+- [x] **6b — secrets and the security boundary:** the Definition of Done rows "No secrets in logs or files" and "Security boundary (TD-03)". US-11 AC 8 (the search query is not stored) was automated in phase 3.
+  - Secret scan (`support/secrets.ts`), run by `wdio.conf.ts` after every test, including one whose `beforeEach` failed: logcat since the test's start mark, the app's folder (`run-as … tar`) and `/sdcard/Download` (`tar`) are pulled to the computer and searched for `CANARY-` as UTF-8 and UTF-16LE. Findings are reported once each, with the first test that shows them, under `Secret scan:` and in `junit/secret-scan.xml`; `onComplete` then throws, so the run exits with 1. The logcat buffer is set to 8 MiB. `make_test_vault` entry passwords are now canaries (`CANARY-1a2b3c4d-7`).
+  - Checked against planted canaries (a log line, an app file, a UTF-16LE file under a path over 100 characters, a file in Downloads): all reported, run failed.
+  - TD-03 (`specs/td-03-security-boundary.e2e.ts`, `@security`; `support/boundary.ts`): Tauri's `invoke` is read-only, but every reply and event reaches the page through the Map `__TAURI_INTERNALS__.callbacks`; wrapping its `get` records them from the unlock on. On the list, search results, details and edit form, no canary is in the page's HTML, its field values or any reply. After Reveal the password is in the page and in exactly one reply; after the details close it is gone from the page.
+  - The first full run found one canary on API 37: the US-11 AC 8 test's own `grep` on the device, which adbd logs (API 28 does not log shell commands). That test now searches with the scan, on the computer.
+  - 141 e2e tests (147 with the release gate). Full runs: API 37 140 passed and 1 skipped (the API 28-only test) in 35:51; API 28 141 of 141 in 32:32. The scans took 42 s per full run (0.3 s a test on average, median 0.23–0.26 s). After the US-11 change, US-11 passes on both with no finding.
+- [x] No `planned` rows remain in [traceability.md](traceability.md).
 
 ### Phase 7 — CI
 

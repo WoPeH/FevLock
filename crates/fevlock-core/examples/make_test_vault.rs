@@ -11,6 +11,8 @@
 //!   about a second on an emulator, long enough to watch the progress (US-02 AC 10).
 //! - A few titles start with a lower-case letter, so a case-sensitive sort shows (US-04 AC 3).
 //! - The same seed always gives the same entries (titles, groups, times); ids differ.
+//! - Entry passwords look like `CANARY-1a2b3c4d-7`: AutoQA scans logs and files for
+//!   `CANARY-` after every test (docs/testing/test-strategy.md, "Canary secrets").
 //! - Overwrites `<file>` if it exists.
 
 use std::path::PathBuf;
@@ -191,7 +193,7 @@ fn write_vault(
         let password = if rng.chance(5) {
             String::new()
         } else {
-            format!("Test-{:08x}-{}", rng.next() as u32, i)
+            format!("CANARY-{:08x}-{}", rng.next() as u32, i)
         };
         let url = if domain.is_empty() || rng.chance(10) {
             String::new()
