@@ -49,7 +49,7 @@ Last updated: 2026-12-15.
 | 9 | Open another vault with the picker → the unlock screen shows the file's name, then (after an unlock) the vault's name; `config.json` holds its `content://` address and vault id; the vault opened before is unchanged | plat | automated | `specs/us-02-unlock-vault.e2e.ts` |
 | 10 | Progress shown during unlock; the page keeps drawing frames (slow-KDF vault, about 1 s) | reg | automated | `specs/us-02-unlock-vault.e2e.ts` |
 | 10 | About 1 s on a mid-range phone | — | manual | — |
-| 11 | Recovery copy: same / newer / both changed | save | planned | — |
+| 11 | Recovery copy of a picked file (its older version written back while locked): same version → nothing asked. Newer → "Restore unsaved changes from <date, time>?" (today's date, phone's format); Restore saves it to the file; Discard leaves the file and deletes the copy; neither is asked again. Changed since → Restore anyway saves it over the file; Save as a copy writes a new file (new vault id) that becomes the remembered vault, the picked file unchanged | save | automated | `specs/us-02-unlock-vault.e2e.ts` |
 
 ## US-03 Lock the vault
 
@@ -63,7 +63,7 @@ Last updated: 2026-12-15.
 | 6 | FLAG_SECURE on the window (release APK) | gate | planned | — |
 | 6 | Recents card is blank | — | manual | — |
 | 7 | Timers work in the background: the clipboard is cleared while the app is still in the background (US-09 AC 6) | plat | automated | `specs/us-09-copy-to-clipboard.e2e.ts` |
-| 8 | Unsaved changes follow US-17 AC 3–4 | save | planned | — |
+| 8 | Unsaved changes follow US-17 AC 3–4 | save | automated | `specs/us-17-save-problems.e2e.ts` |
 
 ## US-04 Browse entries
 
@@ -243,13 +243,15 @@ Last updated: 2026-12-15.
 | 1 | Write error on a picker file (a refused write, a lost permission) | — | lower-level | — |
 | 2 | Another change retries the save, and saves the whole vault | save | automated | `specs/us-17-save-problems.e2e.ts` |
 | 3 | Not saved + Lock → "Your changes aren't saved": Cancel, Lock anyway (no recovery copy, change gone), Save a copy as… then lock (the copy is remembered after a restart) | save | automated | `specs/us-17-save-problems.e2e.ts` |
-| 4 | Not saved + background lock → recovery copy → restore on unlock | save | planned | — |
+| 4 | Not saved + 35 s in the background: the cause gone meanwhile → saved before the lock, no recovery copy. Still failing → recovery copy with the change, the file the old version (checked while still in the background); the next unlock asks, and Restore saves it and deletes the copy | save | automated | `specs/us-17-save-problems.e2e.ts` |
+| 4 | The idle auto-lock takes the same path | — | lower-level | — |
 | 5 | Picked file deleted → "The vault file was moved or deleted" with Save it here again and Save a copy as…; no file is made; Save a copy as… keeps the changes in a new file | save | automated | `specs/us-17-save-problems.e2e.ts` |
 | 5 | Save it here again writes the file again where it was (Android 9; on Android 10+ improvement I-02) | save | automated | `specs/us-17-save-problems.e2e.ts` |
 | 6 | Picked file changed outside (written in place), then a change → the dialog opens by itself. Cancel: file byte-identical, banner with Resolve…; Overwrite with my version; Save my version as a copy (new vault id, remembered; the changed file untouched) | save | automated | `specs/us-17-save-problems.e2e.ts` |
 | 7 | Outside change, nothing unsaved, Home and back → "Vault changed outside FevLock"; Reload shows that version and writes nothing; a file the key can't open → Reload locks and explains | save | automated | `specs/us-17-save-problems.e2e.ts` |
 | 8 | Change check by header nonce | — | lower-level | — |
-| 9 | The file is always a complete vault (oracle after each save test) | save | planned | — |
+| 9 | Each US-17 test ends by checking with `check_vault` which complete version every file it touched holds | save | automated | `specs/us-17-save-problems.e2e.ts` |
+| 9 | A save interrupted midway (leftover `.tmp`, `.bak`) | — | lower-level | — |
 
 ## Definition of Done (shared)
 

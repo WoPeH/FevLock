@@ -3,7 +3,7 @@
 Work items, order and status of the Android E2E suite. Approach: [test-strategy.md](test-strategy.md).
 Coverage: [traceability.md](traceability.md).
 
-**Status (2026-12-15):** phases 0–4 complete; phase 5 in progress (5a and 5b done).
+**Status (2026-12-15):** phases 0–5 complete.
 
 Each phase is reviewed before it is committed.
 
@@ -32,7 +32,7 @@ Each phase is reviewed before it is committed.
 | 2 | Testability tasks T1–T4, seeding helpers, screen objects, `@smoke` | done |
 | 3 | Regression for US-01…US-13 | done |
 | 4 | `@android-platform` | done |
-| 5 | `@save-problems` (US-17) | 5a, 5b done |
+| 5 | `@save-problems` (US-17) | done |
 | 6 | Release gate, secret scans, traceability complete | — |
 | 7 | CI on GitHub Actions | — |
 | 8 (optional) | Performance trends | — |
@@ -187,7 +187,14 @@ checking with `check_vault` which complete version every vault file it touched h
   - D-09 fixed: on Android 10 and later deleting a picked file takes FevLock's permissions for it away, so the next save's read was refused, and the banner showed a write error ("no permission to write there") with Retry instead of "moved or deleted" (the AC 5 test failed on API 37). A refused read or write while FevLock holds no permission for the file at all now counts as a missing file.
   - D-10 fixed: on Android 9 the start-up check only asked for the picked file's name, which the system gives for a path whether a file is there or not, so a deleted file got the unlock screen, and Unlock said "Vault file not found" without Save recovery copy as… (the US-02 AC 4 test failed on API 28). The check now opens the file as well.
   - 132 tests. On the build without the fixes the new tests failed exactly where the defects are (AC 7 on both AVDs, AC 5 on API 37, US-02 AC 4 on API 28); with the fixes they pass twice on each AVD. US-02, US-03, US-09, US-16 and US-17, the specs that leave the app and come back or use picked files, pass on both: API 37 60 of 61 (the API 28-only test skipped), API 28 61 of 61. UI unit tests 281 of 281.
-- [ ] **5c — recovery copies:** US-17 AC 4 (`@slow`, the real background lock); US-02 AC 11, all three cases.
+- [x] **5c — recovery copies:** US-17 AC 4 and 9; US-02 AC 11; US-03 AC 8; defects D-11 and D-12.
+  - `recoveryDialog` screen object; `recoveryCopyOf()` in `support/faults.ts`; `savedTodayPattern()` in `support/times.ts`; `BACKGROUND_LOCK_MS` moved to `support/app.ts`.
+  - Background lock with unsaved changes (AC 4, `@slow`; app storage, `vaults/` read-only, 35 s away): with the folder writable again while the app is away, the save tried before the lock works and no recovery copy is written. With the folder still read-only, the recovery copy holds the change and the vault file the old version; once the folder is writable, the next unlock asks "Restore unsaved changes?", and Restore saves the change and deletes the copy. Both are checked while the app is still in the background, so the files show what the background lock did. The idle lock takes the same path (Rust test).
+  - Recovery copies (US-02 AC 11), with a picked file, whose every save writes its recovery copy first: the same version asks nothing. The version FevLock opened, written back into the file while the vault is locked, makes the other two cases. After one saved change the copy is the file's next version, which is also the state a failed picker write leaves: "Restore unsaved changes from <date, time>?" (today's date in the phone's format). Restore writes it to the file, and the next unlock asks nothing; Discard leaves the file as it is and deletes the copy. After two saved changes the file changed since: Restore anyway writes the copy over the file; Save as a copy writes it to a new file with a new vault id, which FevLock goes on with, and the picked file stays as it is. Leaving the picker keeps the question. Discard runs the same code in both cases and is tested once.
+  - US-03 AC 8 is covered by the US-17 AC 3 and 4 tests. US-17 AC 9: every US-17 test ends by checking which complete version each file it touched holds; a save interrupted midway is covered by the Rust tests.
+  - D-11 fixed: Discard kept a picked file's recovery copy (TD-02 kept it as the safety net), so the question came back at every unlock until the next save (the Discard test failed on both AVDs). The copy is now kept only after a Restore of a picked file, whose save has just written it again. TD-02 updated; Rust test (fails without the fix).
+  - D-12 fixed: after Restore, Restore anyway or Save as a copy the list kept the entries it had loaded from the vault file before the choice, while the count showed the restored vault; it caught up only on the next change or view (the Restore and Save as a copy tests failed on both AVDs). The list now loads again after the choice, on desktop too. UI unit test (fails without the fix).
+  - 139 tests. On the build without the fixes the new tests failed exactly where the defects are (5 of 7 on both AVDs); with the fixes all 7 pass on both. US-02, US-03, US-04 and US-17 in full: API 37 43 of 44 (the API 28-only test skipped), API 28 44 of 44. UI unit tests 281 of 281.
 
 ### Phase 6 — Release gate, secrets, traceability
 

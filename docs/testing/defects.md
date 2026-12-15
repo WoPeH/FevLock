@@ -11,7 +11,7 @@ a break from them; it leaves the list when the owner decides on it.
 | I-02 | Improvement | US-17 AC 5 | 2026-12-15, spike SP7 | Android 10 and later |
 
 No defects open. Fixed: D-01 (part 3e); D-02 to D-06 (part 4b); D-07 (part 5a); D-08 to D-10
-(part 5b).
+(part 5b); D-11 and D-12 (part 5c).
 
 ## I-01 — A vault in app storage cannot be opened again after Open another vault
 

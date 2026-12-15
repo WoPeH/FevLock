@@ -2,15 +2,15 @@
 // after each, the vault file on disk is checked to be one complete version, and which one (AC 9).
 import { adb } from '../support/adb.ts';
 import {
-  clearDownloads, DOWNLOADS, downloadsVaults, persistedPermission, pressHome, pullFromDownloads, readAppConfig,
-  relaunchApp, rememberedVaultPath, returnToApp, startWithPickedVault, startWithVault,
+  BACKGROUND_LOCK_MS, clearDownloads, DOWNLOADS, downloadsVaults, pauseUntil, persistedPermission, pressHome,
+  pullFromDownloads, readAppConfig, relaunchApp, rememberedVaultPath, returnToApp, startWithPickedVault, startWithVault,
 } from '../support/app.ts';
 import { systemBack } from '../support/contexts.ts';
 import {
-  recoveryCopies, removeFromDownloads, rewriteInDownloads, vaultFolderFiles, vaultFolderReadOnly,
+  recoveryCopies, recoveryCopyOf, removeFromDownloads, rewriteInDownloads, vaultFolderFiles, vaultFolderReadOnly,
 } from '../support/faults.ts';
 import { cancelPicker, saveToDownloads } from '../support/picker.ts';
-import { entryForm, entryList, main, saveProblems, unlock } from '../support/screens/index.ts';
+import { entryForm, entryList, main, recoveryDialog, saveProblems, unlock } from '../support/screens/index.ts';
 import {
   checkVault, deviceSha256, pullAppFile, sha256File, TEST_PASSWORD, testVault, vaultEntries, type VaultEntry,
   type VaultReport,
@@ -212,7 +212,7 @@ describe('US-17 Handle save problems @save-problems', () => {
       await unlock.unlockWith(TEST_PASSWORD);
       await expect(main.count()).toHaveText('20');
       expect(await listTitles()).not.toContain(NEW_TITLE);
-      await expect($('[data-testid="recovery-dialog"]')).not.toBeExisting();
+      await expect(recoveryDialog.root()).not.toBeExisting();
       expectOldVersionOnDisk();
     });
 
@@ -246,6 +246,65 @@ describe('US-17 Handle save problems @save-problems', () => {
       await unlock.unlockWith(TEST_PASSWORD);
       await expect(main.count()).toHaveText('21');
       expect(await listTitles()).toContain(NEW_TITLE);
+    });
+
+    it('US-17 AC4: the background lock first saves once more; with the cause gone the change is saved, and no recovery copy is written @slow', async () => {
+      vaultFolderReadOnly(true);
+      await addEntry(NEW_TITLE);
+      await saveProblems.waitForProblem('io');
+
+      const away = await pressHome();
+      vaultFolderReadOnly(false);
+      await pauseUntil(away, BACKGROUND_LOCK_MS + 5000);
+
+      // Still in the background: the vault was locked, and saved before that.
+      const saved = opened(checkVault(pullAppFile(vaultPath)));
+      expect(saved).toMatchObject({ vaultId: before.vaultId, entries: 21 });
+      expect(saved.titles).toContain(NEW_TITLE);
+      expect(recoveryCopies()).toEqual([]);
+      await returnToApp();
+      await expect(unlock.root()).toBeDisplayed();
+      await unlock.unlockWith(TEST_PASSWORD);
+      await expect(recoveryDialog.root()).not.toBeExisting();
+      await expect(main.count()).toHaveText('21');
+      await expect(saveProblems.banner()).not.toBeExisting();
+    });
+
+    it('US-17 AC4, US-02 AC11: when that save fails too, the background lock writes a recovery copy, and the next unlock offers to restore it @slow', async () => {
+      vaultFolderReadOnly(true);
+      await addEntry(NEW_TITLE);
+      await saveProblems.waitForProblem('io');
+
+      const away = await pressHome();
+      await pauseUntil(away, BACKGROUND_LOCK_MS + 5000);
+
+      // Still in the background: the vault file is the old version, and the recovery copy
+      // (same vault, same key) holds the change.
+      expectOldVersionOnDisk();
+      expect(recoveryCopies()).toEqual([`${before.vaultId}.fevlock`]);
+      const copy = opened(checkVault(pullAppFile(recoveryCopyOf(before.vaultId))));
+      expect(copy).toMatchObject({ vaultId: before.vaultId, entries: 21 });
+      expect(copy.titles).toContain(NEW_TITLE);
+      await returnToApp();
+      await expect(unlock.root()).toBeDisplayed();
+
+      vaultFolderReadOnly(false);
+      await unlock.unlockWith(TEST_PASSWORD);
+
+      await expect(recoveryDialog.root()).toBeDisplayed();
+      await expect(recoveryDialog.title()).toHaveText('Restore unsaved changes?');
+      // Behind the question, the list shows the vault file.
+      await expect(main.count()).toHaveText('20');
+      await recoveryDialog.restore().click();
+
+      await expect(recoveryDialog.root()).not.toBeExisting();
+      await expect(main.count()).toHaveText('21');
+      expect(await listTitles()).toContain(NEW_TITLE);
+      const restored = opened(checkVault(pullAppFile(vaultPath)));
+      expect(restored).toMatchObject({ vaultId: before.vaultId, entries: 21 });
+      expect(restored.titles).toContain(NEW_TITLE);
+      // In app storage the recovery copy is deleted once used (TD-02).
+      expect(recoveryCopies()).toEqual([]);
     });
   });
 

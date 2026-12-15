@@ -24,3 +24,10 @@ export function fullTime(iso: string): Promise<string> {
     day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false,
   }), iso);
 }
+
+/** The recovery question's time for a copy saved today (US-02 AC 11), as a RegExp source:
+ *  today's day and short month in the phone's format ("15 Dec" or "Dec 15"), then hh:mm. */
+export async function savedTodayPattern(): Promise<string> {
+  const day = await browser.execute(() => new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short' }).format(new Date()));
+  return `${day.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}, \\d{2}:\\d{2}`;
+}

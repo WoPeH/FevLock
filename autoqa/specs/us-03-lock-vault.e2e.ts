@@ -1,4 +1,6 @@
-import { appInForeground, pauseUntil, pressHome, rememberedVaultPath, returnToApp, startWithVault } from '../support/app.ts';
+import {
+  appInForeground, BACKGROUND_LOCK_MS, pauseUntil, pressHome, rememberedVaultPath, returnToApp, startWithVault,
+} from '../support/app.ts';
 import { copiedBy, readClipboard, writeClipboard } from '../support/clipboard.ts';
 import { systemBack } from '../support/contexts.ts';
 import { tap } from '../support/gestures.ts';
@@ -7,8 +9,6 @@ import { checkVault, pullAppFile, TEST_PASSWORD, vaultEntries, type VaultEntry }
 
 /** The e2e build locks after 60 s without input (the app: 5 minutes; plan T2). */
 const IDLE_MS = 60_000;
-/** Time in the background that locks the vault on Android (AC 3). */
-const BACKGROUND_LOCK_MS = 30_000;
 
 describe('US-03 Lock the vault @access', () => {
   let entries: VaultEntry[];

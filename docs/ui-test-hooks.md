@@ -114,6 +114,9 @@ After a wrong password, the field's wrapper has the class `shake` for 300 ms, an
 | `recovery-save-copy` | **Save as a copy** (only when the vault changed since) |
 | `recovery-dialog-error` | Error from the chosen action |
 
+The message names the recovery copy's `saved_at` in the device's format: day and short month,
+then the time as hh:mm ("8 Dec, 14:32").
+
 **Worth a UI test:** make a save fail (read-only file), wait for auto-lock (`FEVLOCK_IDLE_SECS`),
 unlock again and check the dialog appears and restores the change (US-17 AC 4).
 

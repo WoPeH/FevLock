@@ -24,6 +24,9 @@ export function recoveryCopies(): string[] {
   return appFolder('recovery');
 }
 
+/** A vault's recovery copy, as a path relative to the app's folder (for `pullAppFile`). */
+export const recoveryCopyOf = (vaultId: string) => `recovery/${vaultId}.fevlock`;
+
 /** Removes a file from the app's storage (a path relative to its folder). */
 export function removeAppFile(relPath: string): void {
   adb.runAs(config.appId, `rm '${relPath}'`);

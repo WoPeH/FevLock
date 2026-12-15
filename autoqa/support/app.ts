@@ -140,6 +140,9 @@ export async function appInForeground(): Promise<boolean> {
   return (await appState()) === FOREGROUND;
 }
 
+/** Time in the background that locks the vault on Android (US-03 AC 3). */
+export const BACKGROUND_LOCK_MS = 30_000;
+
 /** Home, as the user presses it: the app goes to the background (Android's onPause).
  *  Returns when it has left the foreground, with the time (`Date.now()`) Home was pressed. */
 export async function pressHome(): Promise<number> {
