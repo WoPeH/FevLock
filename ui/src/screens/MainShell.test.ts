@@ -282,6 +282,24 @@ describe('MainShell', () => {
     await waitFor(() => expect(screen.queryByTestId('external-change-banner')).not.toBeInTheDocument());
     expect(calls.some((c) => c.cmd === 'reload_vault')).toBe(true);
   });
+
+  it('checks for an outside change when the page is shown again: Android fires no focus (US-17 AC 7)', async () => {
+    const { calls } = setup({ handlers: { check_external_change: () => true } });
+    await screen.findAllByTestId('entry-row');
+    const visibility = vi.spyOn(document, 'visibilityState', 'get');
+    try {
+      visibility.mockReturnValue('hidden');
+      document.dispatchEvent(new Event('visibilitychange'));
+      expect(calls.some((c) => c.cmd === 'check_external_change')).toBe(false);
+
+      visibility.mockReturnValue('visible');
+      document.dispatchEvent(new Event('visibilitychange'));
+      expect(await screen.findByTestId('external-change-banner')).toBeInTheDocument();
+      expect(calls.filter((c) => c.cmd === 'check_external_change')).toHaveLength(1);
+    } finally {
+      visibility.mockRestore();
+    }
+  });
 });
 
 describe('MainShell keyboard (US-14 AC 5)', () => {

@@ -397,7 +397,7 @@ clipboard is empty 30 s after copying, but text copied by the user afterwards is
 | `save-banner-error` | Error from one of the actions |
 | `conflict-dialog` | "This vault was changed outside FevLock" (opens by itself on a conflict) |
 | `conflict-overwrite` / `conflict-save-copy` / `conflict-cancel` | **Overwrite with my version** / **Save my version as a copy** / **Cancel** |
-| `external-change-banner` | "Vault changed outside FevLock" (checked when the window gets focus, only with nothing unsaved) |
+| `external-change-banner` | "Vault changed outside FevLock" (checked when the window gets focus or the page is shown again, as on Android when the app comes back to the foreground; only with nothing unsaved) |
 | `external-change-reload` / `external-change-dismiss` | **Reload** / × |
 | `unsaved-dialog` | "Your changes aren't saved" before lock or close |
 | `unsaved-save-copy` / `unsaved-anyway` / `unsaved-cancel` | **Save a copy as…** / **Lock anyway** or **Close anyway** / **Cancel** |

@@ -89,8 +89,13 @@ thread, because a Kotlin call made from Android's main thread would never return
   `content://` URI and the file's name in the config. Each save: the change check, then
   the recovery copy in app storage (the safety net), then the file written with
   truncate, read back and compared. A failed write leaves the latest data in the recovery
-  copy, and the next unlock offers it. A file deleted in its provider, or a lost
-  permission, shows "moved or deleted" or a save error (US-17). **Save a copy as…** in the
+  copy, and the next unlock offers it. A file deleted in its provider shows "moved or
+  deleted" (US-17 AC 5): on Android 10 and later deleting a picked file also takes
+  FevLock's permission for it away, so a refused read or write with no permission left
+  counts as a missing file. The start-up check opens the file too, because Android 9
+  gives a picked path's name whether a file is there or not. Changes made outside
+  FevLock are looked for when the app comes back to the foreground (the page's
+  `visibilitychange`; the WebView fires no window `focus`). **Save a copy as…** in the
   save-error flows uses the "create file" picker and continues with that file, so FevLock
   keeps a lasting permission for it too (a backup copy from the ⋮ menu gets none).
   Kotlin calls can't be waited for on the main thread, so the startup check and the

@@ -631,8 +631,10 @@
     if (done) conflictOpen = false;
   }
 
-  // US-17 AC 7: check for outside changes when the window gets focus.
-  async function onWindowFocus() {
+  // US-17 AC 7: check for outside changes when the window gets focus, or the page is shown
+  // again: Android's WebView fires only `visibilitychange` when the app comes back to the
+  // foreground, never `focus`.
+  async function checkOutsideChange() {
     if (overview.saveState !== 'saved') return;
     try {
       externalChange = await api.checkExternalChange();
@@ -878,7 +880,12 @@
   }
 </script>
 
-<svelte:window onkeydown={onWindowKeydown} onfocus={() => void onWindowFocus()} />
+<svelte:window onkeydown={onWindowKeydown} onfocus={() => void checkOutsideChange()} />
+<svelte:document
+  onvisibilitychange={() => {
+    if (document.visibilityState === 'visible') void checkOutsideChange();
+  }}
+/>
 
 {#snippet banner()}
   <SaveBanner

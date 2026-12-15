@@ -5,9 +5,11 @@ import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.PersistableBundle
+import android.os.Process
 import android.provider.OpenableColumns
 import android.util.Base64
 import androidx.activity.result.ActivityResult
@@ -232,7 +234,7 @@ class FevLockPlugin(private val activity: Activity) : Plugin(activity) {
     val args = invoke.parseArgs(UriArgs::class.java)
     inBackground(invoke) {
       val uri = Uri.parse(args.uri)
-      val bytes = activity.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+      val bytes = unlessGone(uri) { activity.contentResolver.openInputStream(uri)?.use { it.readBytes() } }
         ?: throw FileNotFoundException("the file could not be opened")
       invoke.resolve(JSObject().put("data", Base64.encodeToString(bytes, Base64.NO_WRAP)))
     }
@@ -240,16 +242,18 @@ class FevLockPlugin(private val activity: Activity) : Plugin(activity) {
 
   /**
    * The file's name, if it is still there and FevLock still holds its lasting permission
-   * (lost when the file was deleted, or the provider was removed).
+   * (lost when the file was deleted, or the provider was removed). The file is opened as
+   * well: Android 9 gives the name of a picked path whether a file is there or not (SP7).
    */
   @Command
   fun documentName(invoke: Invoke) {
     val args = invoke.parseArgs(UriArgs::class.java)
     inBackground(invoke) {
       val uri = Uri.parse(args.uri)
-      val held = activity.contentResolver.persistedUriPermissions.any { it.uri == uri && it.isWritePermission }
-      if (!held) throw SecurityException("FevLock no longer has access to this file")
+      if (!holds(uri)) throw SecurityException("FevLock no longer has access to this file")
       val name = displayName(uri) ?: throw FileNotFoundException("the file is gone")
+      activity.contentResolver.openFileDescriptor(uri, "r")?.close()
+        ?: throw FileNotFoundException("the file is gone")
       invoke.resolve(JSObject().put("name", name))
     }
   }
@@ -268,6 +272,27 @@ class FevLockPlugin(private val activity: Activity) : Plugin(activity) {
     }
     invoke.resolve()
   }
+
+  /** FevLock holds its lasting write permission for the file. */
+  private fun holds(uri: Uri): Boolean =
+    activity.contentResolver.persistedUriPermissions.any { it.uri == uri && it.isWritePermission }
+
+  /**
+   * File work on a picked file. Android 10 and later take every permission for a file away
+   * when it is deleted (its media-store address ends with it, SP7), so a refusal while
+   * FevLock holds no permission for the file at all means the file is gone (US-17 AC 5),
+   * not a write error.
+   */
+  private fun <T> unlessGone(uri: Uri, work: () -> T): T =
+    try {
+      work()
+    } catch (e: SecurityException) {
+      val granted = activity.checkUriPermission(
+        uri, Process.myPid(), Process.myUid(), Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+      ) == PackageManager.PERMISSION_GRANTED
+      if (holds(uri) || granted) throw e
+      throw FileNotFoundException("the file is gone")
+    }
 
   private fun displayName(uri: Uri): String? =
     activity.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
@@ -301,9 +326,10 @@ class FevLockPlugin(private val activity: Activity) : Plugin(activity) {
       val uri = Uri.parse(args.uri)
       val bytes = Base64.decode(args.data, Base64.NO_WRAP)
       val resolver = activity.contentResolver
-      val out = resolver.openOutputStream(uri, "wt") ?: throw IllegalStateException("the file could not be opened")
+      val out = unlessGone(uri) { resolver.openOutputStream(uri, "wt") }
+        ?: throw IllegalStateException("the file could not be opened")
       out.use { it.write(bytes); it.flush() }
-      val back = resolver.openInputStream(uri)?.use { it.readBytes() }
+      val back = unlessGone(uri) { resolver.openInputStream(uri)?.use { it.readBytes() } }
         ?: throw IllegalStateException("the file could not be read back")
       if (!MessageDigest.isEqual(sha256(back), sha256(bytes))) {
         throw IllegalStateException("the file did not read back the same (${back.size} of ${bytes.size} bytes)")
