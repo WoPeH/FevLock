@@ -6,11 +6,13 @@ TypeScript. Strategy and plan: [docs/testing](../docs/testing/).
 ## Prerequisites
 
 - Node.js 22.23.4+, 24.22.1+ or 26.12.1+ (the WebdriverIO 10 requirement), and the repository's npm dependencies (`npm install` in the root).
-- Android SDK with `platform-tools` and `emulator`; `ANDROID_HOME` points to it.
+- Android SDK with `platform-tools`, `emulator` and, for the release gate, `build-tools`
+  (`aapt2`); `ANDROID_HOME` points to it.
 - The AVDs `fevlock-e2e` (API 37) and `fevlock-e2e-api28` (API 28, Android System WebView
   105), set up as described in [the plan](../docs/testing/android-e2e-plan.md#phase-0--setup-and-spikes).
 - The e2e APK: `npm run android:e2e` (a debug x86_64 build installed as the separate app
   `io.github.wopeh.fevlock.e2e`, "FevLock E2E"; see [docs/android.md](../docs/android.md)).
+- For the release gate only: the x86_64 release APK, `npm run android:gate`.
 - The Appium driver, installed once into `autoqa/.appium/`:
 
   ```
@@ -41,6 +43,8 @@ matching Chromedriver into `autoqa/.appium/`.
 | `AUTOQA_ALLOWED_SERIALS` | (empty) | Comma-separated serials of physical devices allowed as targets |
 | `AUTOQA_APPIUM_PORT` | `4723` | Port of the Appium server |
 
+| `AUTOQA_RELEASE_APK` | `src-tauri/gen/android/app/build/outputs/apk/gate/fevlock-release-x86_64.apk` | Release APK for the release gate |
+
 Example: `AUTOQA_DEVICE=emulator-5562 npm run autoqa` runs the tests on API 28.
 
 ### Running a part
@@ -57,11 +61,27 @@ Area tags (`@access`, `@browse`, `@editing`, `@details`, `@groups`, `@android-pl
 `@save-problems`) and suite tags (`@smoke`, `@slow`) are listed in
 [the strategy, §8](../docs/testing/test-strategy.md#8-suites).
 
+### Release gate
+
+```
+npm run android:gate     # release build for x86_64 (the phone APK, npm run android:apk, is ARM only)
+npm run autoqa:gate      # the gate specs (specs/*.gate.ts) on emulator-5560
+```
+
+The gate checks the release APK file with `aapt2` (permissions, debuggable flag, backup rules)
+and the installed release build from outside the app: `dumpsys window` (FLAG_SECURE),
+`/proc/net/unix` (no WebView debugging socket) and the accessibility tree (the welcome
+screen). Cold start times go to `cold-start-<serial>.json` in the run's folder and to the
+console; they are recorded, not judged. Screenshots of the release build are black
+(FLAG_SECURE).
+
 ## Data safety
 
 Every test wipes the app's data. AutoQA stops before the first test unless the target is an
 emulator whose AVD name starts with `fevlock-e2e`, or a physical device listed in
-`AUTOQA_ALLOWED_SERIALS`.
+`AUTOQA_ALLOWED_SERIALS`. The release gate installs the release build, which has the
+application id of FevLock installed for real use (`io.github.wopeh.fevlock`), and wipes its
+data: it runs on `fevlock-e2e*` emulators only, never on a physical device.
 
 ## Evidence
 
@@ -78,7 +98,8 @@ Each run writes to `autoqa/.artifacts/<date>_<time>/`: `wdio-appium.log`, JUnit 
 | Path | Content |
 |---|---|
 | `wdio.conf.ts` | WebdriverIO configuration: capabilities, Appium service, reporters, hooks |
-| `specs/` | Tests, one file per user story: `us-NN-<name>.e2e.ts`; test titles start with `US-NN ACn:`, so a search for `US-01 AC1` finds the test |
+| `wdio.gate.conf.ts` | The release gate's configuration: `specs/*.gate.ts` on the release APK |
+| `specs/` | Tests, one file per user story: `us-NN-<name>.e2e.ts`; test titles start with `US-NN ACn:`, so a search for `US-01 AC1` finds the test. `release-gate.gate.ts`: the release gate |
 | `support/config.ts` | Settings from the environment |
 | `support/adb.ts` | adb commands: shell, install, push into app storage, screenshots, logcat |
 | `support/device.ts` | Data-safety check and APK install, run once before the tests |
@@ -90,6 +111,7 @@ Each run writes to `autoqa/.artifacts/<date>_<time>/`: `wdio-appium.log`, JUnit 
 | `support/vault.ts` | Test vaults (`make_test_vault`), the `check_vault` oracle, files read back from the device |
 | `support/picker.ts` | The system file picker: open from Downloads, save as |
 | `support/gestures.ts` | Swipe and long-press as native gestures |
+| `support/gate.ts` | Release gate: the APK read with `aapt2`, the installed release build seen through `dumpsys`, `/proc` and the accessibility tree |
 | `support/faults.ts` | Save problems caused from outside the app (US-17): read-only `vaults/` folder, recovery copies |
 | `support/screens/` | Screen objects: each screen's elements and actions (`unlock.unlockWith(password)`) |
 | `scripts/` | `emulator.ts` (start/stop AVDs), `setup.ts` (Appium driver install) |

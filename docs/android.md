@@ -19,6 +19,7 @@ Set `ANDROID_HOME`, `NDK_HOME` (the NDK version folder) and `JAVA_HOME`
 | `npm run android:apk` | A release APK for phones (ARM64): `src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk` |
 | `npm run android:speed-test` | The same APK with the spike S1 speed test (see below) |
 | `npm run android:e2e` | The APK for the AutoQA tests ([docs/testing](testing/)): a debug x86_64 build for the emulator, installed as a separate app `io.github.wopeh.fevlock.e2e` ("FevLock E2E") that locks after 60 s without input: `src-tauri/gen/android/app/build/outputs/apk/e2e/fevlock-e2e.apk`. It also replaces the debug APK in `universal/debug/` |
+| `npm run android:gate` | The release build for x86_64, for the AutoQA release gate on the emulator: `src-tauri/gen/android/app/build/outputs/apk/gate/fevlock-release-x86_64.apk`. Built per ABI, so the phone APK in `universal/release/` stays as it is |
 
 **Signing.** Without `src-tauri/gen/android/keystore.properties` (gitignored, keys
 `storeFile`, `storePassword`, `keyAlias`, `keyPassword`), release APKs are signed with

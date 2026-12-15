@@ -60,7 +60,7 @@ Last updated: 2026-12-15.
 | 3 | 20 s in the background: still open; 35 s: locked | plat | automated | `specs/us-03-lock-vault.e2e.ts` |
 | 4 | Unsaved form input is gone after a lock | plat | automated | `specs/us-03-lock-vault.e2e.ts` |
 | 5 | Clipboard cleared on lock; something copied later is kept | plat | automated | `specs/us-03-lock-vault.e2e.ts` |
-| 6 | FLAG_SECURE on the window (release APK) | gate | planned | — |
+| 6 | FLAG_SECURE on the window of the release build (`dumpsys window`) | gate | automated | `specs/release-gate.gate.ts` |
 | 6 | Recents card is blank | — | manual | — |
 | 7 | Timers work in the background: the clipboard is cleared while the app is still in the background (US-09 AC 6) | plat | automated | `specs/us-09-copy-to-clipboard.e2e.ts` |
 | 8 | Unsaved changes follow US-17 AC 3–4 | save | automated | `specs/us-17-save-problems.e2e.ts` |
@@ -207,7 +207,8 @@ Last updated: 2026-12-15.
 | 2 | Input never blocked by an animation | — | manual | — |
 | 3 | Feedback within 100 ms | — | manual | — |
 | 4 | Remove animations is followed (US-16 AC 16) | plat | automated | `specs/us-16-android-layout.e2e.ts` |
-| 5 | Cold start within 2 s | gate, perf | manual | — |
+| 5 | Cold start within 2 s on a phone | perf | manual | — |
+| 5 | The release build starts cold to the welcome screen within 10 s on the emulator; first-frame time (`am start -W`) and time to the welcome screen recorded, median of 3 (not judged) | gate | automated | `specs/release-gate.gate.ts` |
 | 6 | UI responsive while the key is derived | — | manual | — |
 
 ## US-16 Android layout
@@ -223,13 +224,13 @@ Last updated: 2026-12-15.
 | 7 | Touch targets at least 48 × 48 dp on each screen (hit-tested); nothing wider than 360 dp; content clear of the status bar, navigation bar and a simulated cutout; the app's colour behind the bars | plat | automated | `specs/us-16-android-layout.e2e.ts` |
 | 7 | With the keyboard open the edit form scrolls; every field keeps its size | plat | automated | `specs/us-16-android-layout.e2e.ts` |
 | 8 | Lock in the top app bar | smoke | automated | `specs/us-03-lock-vault.e2e.ts` |
-| 9 | FLAG_SECURE (release APK) | gate | planned | — |
+| 9 | FLAG_SECURE on the window of the release build (`dumpsys window`) | gate | automated | `specs/release-gate.gate.ts` |
 | 10 | A created vault is in app storage | reg | automated | `specs/us-01-create-vault.e2e.ts` |
 | 11 | Picker open: `config.json` holds the `content://` address; a lasting read/write permission (`dumpsys activity permissions`); no copy in app storage. A delete is saved into the picked file (`check_vault`), which gets shorter | plat | automated | `specs/us-16-android-layout.e2e.ts` |
 | 11 | Remembered after a phone restart | — | manual | — |
 | 12 | Save a copy writes a copy with the same contents and a new vault id (`check_vault`); FevLock stays on its vault and later changes leave the copy unchanged; leaving the picker makes no file | plat | automated | `specs/us-16-android-layout.e2e.ts` |
 | 13 | One-time "stored only on this phone" banner: shown after creating, Dismiss, still gone after a restart. **Save a copy** in it saves a copy (`check_vault`) and the banner goes | smoke, plat | automated | `specs/us-16-android-layout.e2e.ts` |
-| 14 | Backup rules in the manifest | gate | planned | — |
+| 14 | Release APK (`aapt2`): no ADB backup or cloud backup before Android 12 (`allowBackup`, `fullBackupContent` false); data extraction rules: cloud backup excludes every domain, device transfer takes only `vaults/` and `config.json` | gate | automated | `specs/release-gate.gate.ts` |
 | 14 | Device-to-device transfer | — | manual | — |
 | 15 | Back on the list leaves the app without locking | plat | automated | `specs/us-16-android-layout.e2e.ts` |
 | 16 | Remove animations → reduced motion after a restart: no heart pop, no + button transition | plat | automated | `specs/us-16-android-layout.e2e.ts` |
@@ -252,6 +253,17 @@ Last updated: 2026-12-15.
 | 8 | Change check by header nonce | — | lower-level | — |
 | 9 | Each US-17 test ends by checking with `check_vault` which complete version every file it touched holds | save | automated | `specs/us-17-save-problems.e2e.ts` |
 | 9 | A save interrupted midway (leftover `.tmp`, `.bak`) | — | lower-level | — |
+
+## Release build
+
+Rules for the APK that goes to phones ([docs/android.md](../android.md), TD-03), checked by the
+release gate on the x86_64 release build.
+
+| Rule | What is checked | Suite | Status | Test |
+|---|---|---|---|---|
+| No network access | The APK requests no INTERNET permission; its permissions are exactly the allowed list | gate | automated | `specs/release-gate.gate.ts` |
+| Not debuggable | The APK's manifest has no `debuggable` flag (debuggable builds turn FLAG_SECURE off) | gate | automated | `specs/release-gate.gate.ts` |
+| No WebView debugging | No `webview_devtools_remote_<pid>` socket while the release build shows its page | gate | automated | `specs/release-gate.gate.ts` |
 
 ## Definition of Done (shared)
 

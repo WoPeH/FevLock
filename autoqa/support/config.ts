@@ -24,6 +24,10 @@ export const config = {
   allowedSerials: env('AUTOQA_ALLOWED_SERIALS', '').split(',').map((s) => s.trim()).filter(Boolean),
   apk: resolve(env('AUTOQA_APK', join(REPO_DIR, 'src-tauri/gen/android/app/build/outputs/apk/e2e/fevlock-e2e.apk'))),
   appId: env('AUTOQA_APP_ID', 'io.github.wopeh.fevlock.e2e'),
+  /** Release gate (`npm run autoqa:gate`): the x86_64 release APK from `npm run android:gate`. */
+  releaseApk: resolve(env('AUTOQA_RELEASE_APK', join(REPO_DIR, 'src-tauri/gen/android/app/build/outputs/apk/gate/fevlock-release-x86_64.apk'))),
+  /** Application id of release builds: the same as FevLock installed for real use. */
+  releaseAppId: 'io.github.wopeh.fevlock',
   /** `all` keeps a screenshot of passing tests too; the default keeps evidence of failures only. */
   screenshots: env('AUTOQA_SCREENSHOTS', 'failures') === 'all' ? 'all' : 'failures',
   androidHome: env('ANDROID_HOME', env('ANDROID_SDK_ROOT', '')),

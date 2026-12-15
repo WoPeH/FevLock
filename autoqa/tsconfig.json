@@ -11,5 +11,5 @@
     "allowImportingTsExtensions": true,
     "types": ["node", "@wdio/globals/types", "@wdio/mocha-framework"]
   },
-  "include": ["wdio.conf.ts", "support/**/*.ts", "specs/**/*.ts", "scripts/**/*.ts"]
+  "include": ["wdio.conf.ts", "wdio.gate.conf.ts", "support/**/*.ts", "specs/**/*.ts", "scripts/**/*.ts"]
 }

@@ -3,7 +3,7 @@
 Work items, order and status of the Android E2E suite. Approach: [test-strategy.md](test-strategy.md).
 Coverage: [traceability.md](traceability.md).
 
-**Status (2026-12-15):** phases 0–5 complete.
+**Status (2026-12-15):** phases 0–5 complete; in phase 6, 6a (release gate) is done.
 
 Each phase is reviewed before it is committed.
 
@@ -33,7 +33,7 @@ Each phase is reviewed before it is committed.
 | 3 | Regression for US-01…US-13 | done |
 | 4 | `@android-platform` | done |
 | 5 | `@save-problems` (US-17) | done |
-| 6 | Release gate, secret scans, traceability complete | — |
+| 6 | Release gate, secret scans, traceability complete | 6a done |
 | 7 | CI on GitHub Actions | — |
 | 8 (optional) | Performance trends | — |
 
@@ -198,11 +198,20 @@ checking with `check_vault` which complete version every vault file it touched h
 
 ### Phase 6 — Release gate, secrets, traceability
 
-- [ ] Release gate: no INTERNET permission, `allowBackup="false"`, data-extraction rules (APK manifest); FLAG_SECURE on the window (`dumpsys window`); cold-start time recorded (`am start -W`).
-- [ ] Secret scan after every run: canaries in logcat, `config.json` and other app files (DoD).
-- [ ] The entry password is absent from the page source before Reveal (TD-03).
-- [ ] The search query is not stored (US-11 AC 8).
-- [ ] No `planned` rows remain in [traceability.md](traceability.md).
+In two parts: 6a checks the release build, 6b adds checks on the e2e APK.
+
+- [x] **6a — release gate:** US-03 AC 6, US-16 AC 9 and 14, US-15 AC 5 (recorded); the "Release build" rules in traceability.md.
+  - `npm run android:gate` builds the release build for x86_64, per ABI (`apk/gate/fevlock-release-x86_64.apk`), so the ARM phone APK stays as it is. `npm run autoqa:gate` runs `specs/*.gate.ts` with `wdio.gate.conf.ts`. The gate refuses physical devices: the release build has the application id of FevLock installed for real use.
+  - The APK file (`aapt2`, `support/gate.ts`): the requested permissions are exactly the allowed list (no INTERNET); no `debuggable`; `allowBackup` and `fullBackupContent` false; the data extraction rules as decided in TD-04. Release builds shorten resource paths (`res/4j.xml`), so the rules file is found through the resource table.
+  - The installed build: `SECURE` in the activity window's flags (`dumpsys window windows`; flag names on API 28 and 37); no `webview_devtools_remote_<pid>` socket in `/proc/net/unix` while the page shows; cold start to the welcome screen, found in the accessibility tree. UiAutomator2 keeps an accessibility connection, so the WebView exposes the page there; a one-off `uiautomator dump` shows an empty WebView.
+  - Cold start, median of 3, in `cold-start-<serial>.json` and the console: API 37 first frame 308–591 ms, welcome screen 1.9–2.5 s; API 28 343–364 ms, 1.8–1.9 s (two runs each). The welcome time is measured on the computer and includes adb and polling.
+  - Checked against the debug build: its APK requests INTERNET and ACCESS_LOCAL_NETWORK and is debuggable; its window has no `SECURE` flag; its process has a DevTools socket.
+  - 6 gate tests (145 tests in all); they pass on API 37 and API 28, twice each, in 21 s a run.
+- [ ] **6b — secrets and the security boundary:**
+  - [ ] Secret scan after every run: canaries in logcat, `config.json` and other app files (DoD).
+  - [ ] The entry password is absent from the page source before Reveal (TD-03).
+  - [ ] The search query is not stored (US-11 AC 8).
+  - [ ] No `planned` rows remain in [traceability.md](traceability.md).
 
 ### Phase 7 — CI
 

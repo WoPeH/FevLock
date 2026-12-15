@@ -28,7 +28,7 @@ to `ui/`.
 | Rust unit and property tests | `crates/fevlock-core`, `src-tauri` | Vault format, cryptography, save strategies, conflict detection, search, generator, group rules | `cargo test` |
 | Component tests | `ui/src/**/*.test.ts` (Vitest) | UI logic and states with the Rust side faked: validation, dialogs, keyboard handling | `npm test` |
 | **Android E2E** | `autoqa/` | The real app on an emulator: flows across UI, Rust, Kotlin and Android | `npm run autoqa` |
-| Release gate | `autoqa/` | Release APK checks that need no UI: permissions, backup rules, FLAG_SECURE | Before a release APK is distributed |
+| Release gate | `autoqa/` | The release APK, checked from outside the app: permissions, debuggable flag, backup rules, FLAG_SECURE, WebView debugging, cold start | `npm run autoqa:gate`, before a release APK is distributed |
 | Manual checks | §12 | Perceived smoothness, real-device timing, Recents, keyboard clipboard previews | Per release APK |
 
 Each behaviour is tested at the lowest level that can detect its failure. E2E covers one main
@@ -82,13 +82,16 @@ Tests wipe app data before each test. Therefore:
    cannot reach the data of an installed release app (plan task T1).
 3. AutoQA stops before the first test unless the target is an emulator whose AVD name starts
    with `fevlock-e2e`, or a physical device whose serial is listed in `AUTOQA_ALLOWED_SERIALS`.
+4. The release gate installs the release build, whose application id is that of FevLock
+   installed for real use (`io.github.wopeh.fevlock`), and wipes its data. It runs on the
+   `fevlock-e2e*` AVDs only, never on a physical device.
 
 ### Builds
 
 | APK | Build | Use |
 |---|---|---|
 | e2e APK | `npm run android:e2e`: debug x86_64 build, UI bundled, own application id, test hooks enabled | All UI tests. Debug builds enable WebView debugging, which Appium requires, and leave FLAG_SECURE off, so failure screenshots work |
-| Release APK | `npm run android:apk`, or its x86_64 equivalent for the emulator | Release gate only. Release builds disable WebView debugging, so these checks run from outside the WebView |
+| Release APK | `npm run android:apk` for phones (ARM); `npm run android:gate` builds the same release build for x86_64 | Release gate only, on the x86_64 build. Release builds disable WebView debugging, so these checks run from outside the WebView: `aapt2` on the APK file, `dumpsys`, `/proc/net/unix` and the accessibility tree on the device |
 
 ### Test hooks in the app
 
@@ -172,7 +175,7 @@ session. Every title also starts with its criterion, so `US-07` selects one stor
 | `@android-platform` | Lifecycle, clipboard, gestures, system back, pickers, layout | in regression | as regression | as regression |
 | `@save-problems` | US-17 fault injection, recovery copies | in regression | as regression | as regression |
 | `@slow` | Tests waiting on real timers (30 s background lock and clipboard clear, 60 s idle lock in the e2e APK) | — | in regression | excluded from push runs |
-| release gate | Release APK checks | < 5 min | Before distributing an APK | Release builds |
+| release gate | Release APK checks (`*.gate.ts`, `npm run autoqa:gate`) | < 5 min | Before distributing an APK | Release builds |
 
 ## 9. Evidence and reporting
 

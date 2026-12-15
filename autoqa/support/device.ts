@@ -3,9 +3,10 @@ import { Adb, connectedSerials, fileStamp } from './adb.ts';
 import { AVD_PREFIX, config } from './config.ts';
 import { existsSync } from 'node:fs';
 
-/** Throws unless the target is an emulator with a FevLock test AVD, or an allow-listed device.
- *  Tests wipe app data, so this runs before any session starts. */
-export function assertSafeDevice(adb: Adb): string {
+/** Throws unless the target is an emulator with a FevLock test AVD, or an allow-listed device
+ *  (with `physical: false`, never a physical device). Tests wipe app data, so this runs before
+ *  any session starts. */
+export function assertSafeDevice(adb: Adb, { physical = true } = {}): string {
   if (!connectedSerials().includes(adb.serial)) {
     throw new Error(`AutoQA: device ${adb.serial} is not connected. Start one with "npm run autoqa:emulator -- api37" or set AUTOQA_DEVICE.`);
   }
@@ -16,23 +17,38 @@ export function assertSafeDevice(adb: Adb): string {
     }
     return `${adb.serial} (AVD ${avd}, API ${adb.getprop('ro.build.version.sdk')})`;
   }
+  if (!physical) {
+    throw new Error(`AutoQA: refusing to run on physical device ${adb.serial}. The release build has the application id of FevLock installed for real use, and the release gate wipes its data; it runs on AutoQA emulators only.`);
+  }
   if (!config.allowedSerials.includes(adb.serial)) {
     throw new Error(`AutoQA: refusing to run on physical device ${adb.serial}. Tests wipe app data; add its serial to AUTOQA_ALLOWED_SERIALS to allow it.`);
   }
   return `${adb.serial} (physical, API ${adb.getprop('ro.build.version.sdk')})`;
 }
 
-const STAMP_FILE = '/data/local/tmp/autoqa-apk-stamp';
+/** One stamp per application id, so e2e and release gate runs do not reinstall each other's APK. */
+const stampFile = (appId: string) => `/data/local/tmp/autoqa-apk-stamp-${appId}`;
 
-/** Installs the APK when the device has no install of this exact file (size + modification time). */
-export function ensureApkInstalled(adb: Adb): 'installed' | 'up to date' {
-  if (!existsSync(config.apk)) {
-    throw new Error(`AutoQA: APK not found: ${config.apk}. Build it, or set AUTOQA_APK.`);
+/** Installs the APK when the device has no install of this exact file (size + modification time).
+ *  With `replaceIncompatible`, an install signed with another key is uninstalled first (its data
+ *  goes with it). */
+export function ensureApkInstalled(
+  adb: Adb,
+  { apk = config.apk, appId = config.appId, hint = 'set AUTOQA_APK', replaceIncompatible = false } = {},
+): 'installed' | 'up to date' {
+  if (!existsSync(apk)) {
+    throw new Error(`AutoQA: APK not found: ${apk}. Build it, or ${hint}.`);
   }
-  const stamp = `${config.appId} ${fileStamp(config.apk)}`;
-  const installed = adb.shell(`pm path ${config.appId} 2>/dev/null || true`).includes('package:');
-  if (installed && adb.shell(`cat ${STAMP_FILE} 2>/dev/null || true`).trim() === stamp) return 'up to date';
-  adb.install(config.apk);
-  adb.shell(`echo '${stamp}' > ${STAMP_FILE}`);
+  const stamp = `${appId} ${fileStamp(apk)}`;
+  const installed = adb.shell(`pm path ${appId} 2>/dev/null || true`).includes('package:');
+  if (installed && adb.shell(`cat ${stampFile(appId)} 2>/dev/null || true`).trim() === stamp) return 'up to date';
+  try {
+    adb.install(apk);
+  } catch (e) {
+    if (!replaceIncompatible || !String(e).includes('INSTALL_FAILED_UPDATE_INCOMPATIBLE')) throw e;
+    adb.run(['uninstall', appId]);
+    adb.install(apk);
+  }
+  adb.shell(`echo '${stamp}' > ${stampFile(appId)}`);
   return 'installed';
 }
