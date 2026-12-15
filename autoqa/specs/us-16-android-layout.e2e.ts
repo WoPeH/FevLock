@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { adb } from '../support/adb.ts';
 import {
-  clearDownloads, DOWNLOADS, downloadsVaults, persistedPermission, pullFromDownloads, pushToDownloads, readAppConfig,
-  relaunchApp, rememberedVaultPath, startFresh, startWithVault,
+  clearDownloads, DOWNLOADS, downloadsVaults, persistedPermission, pullFromDownloads, readAppConfig, relaunchApp,
+  rememberedVaultPath, startFresh, startWithPickedVault, startWithVault,
 } from '../support/app.ts';
 import { copiedBy } from '../support/clipboard.ts';
 import { config } from '../support/config.ts';
@@ -10,12 +10,12 @@ import { closeKeyboard, inNative, systemBack, toNative, toWebview, waitForKeyboa
 import { cutoutTop, mainColour, setRemoveAnimations, simulateCutout, systemBars } from '../support/display.ts';
 import { swipe, tap, webViewBounds } from '../support/gestures.ts';
 import { scrollToEnd, scrollToStart, touchTargets, widerThanScreen } from '../support/layout.ts';
-import { cancelPicker, pickFromDownloads, saveToDownloads } from '../support/picker.ts';
+import { cancelPicker, saveToDownloads } from '../support/picker.ts';
 import {
   contextMenu, create, details, entryForm, entryList, generator, groups, main, toast, unlock, welcome,
 } from '../support/screens/index.ts';
 import {
-  checkVault, deviceSha256, pullAppFile, TEST_PASSWORD, testVault, vaultEntries, vaultIdOf, type VaultReport,
+  checkVault, deviceSha256, pullAppFile, TEST_PASSWORD, vaultEntries, vaultIdOf, type VaultReport,
 } from '../support/vault.ts';
 
 /** 4: in the foreground, 3: running in the background (Appium's app states). */
@@ -453,12 +453,7 @@ describe('US-16 Android layout @android-platform', () => {
     /** Opens `Picked.fevlock` (20 entries) from Downloads on the welcome screen and unlocks it.
      *  Returns the host path of the vault file. */
     async function openPicked(): Promise<string> {
-      const source = testVault(20);
-      pushToDownloads(source, 'Picked.fevlock');
-      await startFresh();
-      await toWebview();
-      await welcome.openButton().click();
-      await pickFromDownloads('Picked.fevlock');
+      const source = await startWithPickedVault({ unlocked: false });
       // Until the first unlock the app knows only the file's name.
       await expect(unlock.vaultName()).toHaveText('Picked');
       await unlock.unlockWith(TEST_PASSWORD);

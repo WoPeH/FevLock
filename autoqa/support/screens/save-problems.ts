@@ -14,6 +14,7 @@ export const saveProblems = {
   error: () => byTestId('save-banner-error'),
 
   conflictDialog: () => byTestId('conflict-dialog'),
+  conflictTitle: () => $('[data-testid="conflict-dialog"] h2'),
   conflictOverwrite: () => byTestId('conflict-overwrite'),
   conflictSaveCopy: () => byTestId('conflict-save-copy'),
   conflictCancel: () => byTestId('conflict-cancel'),

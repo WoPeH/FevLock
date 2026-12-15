@@ -1,12 +1,16 @@
 import { readFileSync } from 'node:fs';
 import {
-  clearDownloads, launchApp, pushToDownloads, readAppConfig, rememberedVaultPath, seedVault, startFresh, startWithVault,
+  clearDownloads, DOWNLOADS, downloadsVaults, launchApp, pullFromDownloads, pushToDownloads, readAppConfig, relaunchApp,
+  rememberedVaultPath, seedVault, startFresh, startWithPickedVault, startWithVault,
 } from '../support/app.ts';
 import { toWebview } from '../support/contexts.ts';
+import { removeAppFile, removeFromDownloads, vaultFolderFiles } from '../support/faults.ts';
 import { badVaults, makeBadVault, type BadVaultKind } from '../support/fixtures.ts';
-import { pickFromDownloads } from '../support/picker.ts';
-import { main, unlock, welcome } from '../support/screens/index.ts';
-import { checkVault, deviceSha256, pullAppFile, TEST_PASSWORD, testVault, vaultIdOf } from '../support/vault.ts';
+import { pickFromDownloads, saveToDownloads } from '../support/picker.ts';
+import { entryList, main, unlock, vaultMissing, welcome } from '../support/screens/index.ts';
+import {
+  checkVault, deviceSha256, pullAppFile, TEST_PASSWORD, testVault, vaultEntries, vaultIdOf,
+} from '../support/vault.ts';
 
 describe('US-02 Unlock a vault @access', () => {
   describe('with a remembered vault', () => {
@@ -140,6 +144,66 @@ describe('US-02 Unlock a vault @access', () => {
       expect(remembered.vaultId).toBe(vaultIdOf(readFileSync(second)));
       // The vault opened before is left as it was.
       expect(deviceSha256(first, true)).toBe(firstHash);
+    });
+  });
+
+  describe('vault file gone @save-problems', () => {
+    beforeEach(() => clearDownloads());
+    after(() => clearDownloads());
+
+    it('US-02 AC4: a picked vault file deleted while locked shows "Vault file not found" with Save recovery copy as…, which saves the last changes to a new file', async () => {
+      const source = await startWithPickedVault();
+      const vaultId = vaultIdOf(readFileSync(source));
+      const shown = await entryList.titles();
+      const entry = vaultEntries(source).find((e) => !e.favorite && shown.includes(e.title));
+      if (!entry) throw new Error('No non-favorite entry on screen');
+      // A saved change: a picker file's save writes its recovery copy first (TD-02 B).
+      const picked = `${DOWNLOADS}/Picked.fevlock`;
+      const was = deviceSha256(picked);
+      await (await entryList.heart(entry.title)).click();
+      await browser.waitUntil(() => deviceSha256(picked) !== was, { timeout: 5000, timeoutMsg: 'The change was not saved' });
+      await main.lockVault();
+      removeFromDownloads('Picked.fevlock');
+
+      await relaunchApp();
+
+      await expect(vaultMissing.root()).toBeDisplayed();
+      await expect(vaultMissing.title()).toHaveText('Vault file not found');
+      await expect(vaultMissing.path()).toHaveText('Picked.fevlock');
+      await expect(vaultMissing.openOther()).toBeDisplayed();
+      await expect(vaultMissing.createNew()).toBeDisplayed();
+      await expect(vaultMissing.saveRecovery()).toHaveText('Save recovery copy as…');
+      // AC 8: nothing is written in place of the missing file.
+      expect(downloadsVaults()).toEqual([]);
+
+      await vaultMissing.saveRecovery().click();
+      await saveToDownloads('Recovered.fevlock');
+
+      // The saved copy is the remembered vault, with the change.
+      await expect(unlock.root()).toBeDisplayed();
+      expect(readAppConfig()?.vault).toMatchObject({ vaultId, fileName: 'Recovered.fevlock' });
+      const file = pullFromDownloads('Recovered.fevlock');
+      expect(checkVault(file)).toMatchObject({ ok: true, vaultId, entries: 20 });
+      expect(vaultEntries(file).find((e) => e.id === entry.id)?.favorite).toBe(true);
+      await unlock.unlockWith(TEST_PASSWORD);
+      await entryList.scrollTo(entry.title);
+      await expect(await entryList.heart(entry.title)).toHaveAttribute('data-favorite', 'true');
+    });
+
+    it('US-02 AC4: a vault file in app storage that is gone shows "Vault file not found" without Save recovery copy as…', async () => {
+      await startWithVault({ unlocked: false });
+      const path = rememberedVaultPath();
+      removeAppFile(path);
+
+      await relaunchApp();
+
+      await expect(vaultMissing.root()).toBeDisplayed();
+      await expect(vaultMissing.path()).toHaveText(path);
+      await expect(vaultMissing.openOther()).toBeDisplayed();
+      await expect(vaultMissing.createNew()).toBeDisplayed();
+      await expect(vaultMissing.saveRecovery()).not.toBeExisting();
+      // AC 8: nothing is written in place of the missing file.
+      expect(vaultFolderFiles()).toEqual([]);
     });
   });
 });

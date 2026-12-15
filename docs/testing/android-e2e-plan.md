@@ -3,7 +3,7 @@
 Work items, order and status of the Android E2E suite. Approach: [test-strategy.md](test-strategy.md).
 Coverage: [traceability.md](traceability.md).
 
-**Status (2026-12-15):** phases 0–4 complete; phase 5 in progress (5a done).
+**Status (2026-12-15):** phases 0–4 complete; phase 5 in progress (5a and 5b done).
 
 Each phase is reviewed before it is committed.
 
@@ -32,7 +32,7 @@ Each phase is reviewed before it is committed.
 | 2 | Testability tasks T1–T4, seeding helpers, screen objects, `@smoke` | done |
 | 3 | Regression for US-01…US-13 | done |
 | 4 | `@android-platform` | done |
-| 5 | `@save-problems` (US-17) | 5a done |
+| 5 | `@save-problems` (US-17) | 5a, 5b done |
 | 6 | Release gate, secret scans, traceability complete | — |
 | 7 | CI on GitHub Actions | — |
 | 8 (optional) | Performance trends | — |
@@ -176,7 +176,17 @@ checking with `check_vault` which complete version every vault file it touched h
   - A write error on a picker file cannot be caused from adb on API 37 without removing the file (SP7); it is covered by the Rust test with a refused write.
   - D-07 fixed: the "create file" picker gave FevLock only a passing permission for the new file. After Save a copy as… (and "Save my version as a copy", "Save recovery copy as…") FevLock worked on the copy, but after the next lock or app restart it showed "Vault file not found" for it (found by the AC 1 and AC 3 tests: persisted permission 0, then the "Vault file not found" screen instead of the unlock screen). These three now take a lasting permission (`createDocument` with `keep`), as Open existing vault does; a backup copy (US-16 AC 12) takes none.
   - 123 tests. US-17 passes on API 37 and API 28 (twice each after the fix); US-02 and the US-16 picker tests (AC 11–13), which use the changed Kotlin code, pass on both.
-- [ ] **5b — file deleted or changed outside FevLock:** US-17 AC 5–7; US-02 AC 4; defects D-08 to D-10.
+- [x] **5b — file deleted or changed outside FevLock:** US-17 AC 5–7; US-02 AC 4 and 8; defects D-08 to D-10.
+  - `support/faults.ts`: `removeFromDownloads()` (`rm`, as a file manager deletes), `rewriteInDownloads()` (`cat` into the same file, as a sync app writes), `removeAppFile()`. `support/app.ts`: `startWithPickedVault()` (Open existing vault through the picker; the US-16 picker tests use it too). `vaultMissing` screen object.
+  - Deleted (AC 5): a change shows "The vault file was moved or deleted" with Save it here again and Save a copy as…, and no file appears in Downloads; Save a copy as… writes the vault with the change to a new file that FevLock goes on with. Save it here again writes the file again on API 28; on API 37 that test is skipped: the picked address ends with the file, and the banner stays (improvement I-02).
+  - Changed outside (AC 6): FevLock saves a change, the older version is then written into the file, and the next change opens the dialog by itself. Cancel: the file stays byte-identical to the outside version, and the banner shows the conflict with Resolve…, which asks again. Overwrite with my version: the file holds both changes, with the same vault id. Save my version as a copy: the copy holds both changes, has a new vault id and is the remembered vault; the changed file is untouched.
+  - Outside change with nothing unsaved (AC 7): Home and back show "Vault changed outside FevLock". Reload shows that version (the first change is gone) and writes nothing; the next change saves over it without a conflict. A file the vault's key cannot open (another vault, with its own salt): Reload locks, the unlock screen explains, and unlocking opens the new file.
+  - US-02 AC 4: a picked file deleted while locked, then an app restart: "Vault file not found" with the file's name, Open another vault, Create new vault and Save recovery copy as… (a picker file keeps a recovery copy). Nothing is written in Downloads (AC 8). The recovery copy saved through the picker is the remembered vault and holds the last change. A vault file in app storage that is gone: the same screen with the path, without Save recovery copy as….
+  - A lost permission without a deletion cannot be caused from adb (it would need root). On API 37 deleting the file takes the permission away, so the deletion tests go through the same "no permission left" path.
+  - D-08 fixed: the outside-change check ran only on the page's window `focus`, which Android's WebView does not fire when the app returns to the foreground (SP7), so the banner never showed (the AC 7 tests failed on both AVDs). It now also runs on `visibilitychange` when the page is shown again. Vitest test (fails without the fix).
+  - D-09 fixed: on Android 10 and later deleting a picked file takes FevLock's permissions for it away, so the next save's read was refused, and the banner showed a write error ("no permission to write there") with Retry instead of "moved or deleted" (the AC 5 test failed on API 37). A refused read or write while FevLock holds no permission for the file at all now counts as a missing file.
+  - D-10 fixed: on Android 9 the start-up check only asked for the picked file's name, which the system gives for a path whether a file is there or not, so a deleted file got the unlock screen, and Unlock said "Vault file not found" without Save recovery copy as… (the US-02 AC 4 test failed on API 28). The check now opens the file as well.
+  - 132 tests. On the build without the fixes the new tests failed exactly where the defects are (AC 7 on both AVDs, AC 5 on API 37, US-02 AC 4 on API 28); with the fixes they pass twice on each AVD. US-02, US-03, US-09, US-16 and US-17, the specs that leave the app and come back or use picked files, pass on both: API 37 60 of 61 (the API 28-only test skipped), API 28 61 of 61. UI unit tests 281 of 281.
 - [ ] **5c — recovery copies:** US-17 AC 4 (`@slow`, the real background lock); US-02 AC 11, all three cases.
 
 ### Phase 6 — Release gate, secrets, traceability

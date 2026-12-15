@@ -6,7 +6,9 @@ import { config, RUN_DIR } from './config.ts';
 import { inNative, NATIVE, toWebview } from './contexts.ts';
 import { markTestStart } from './evidence.ts';
 import { checkVault, TEST_PASSWORD, testVault, type TestKdf, vaultIdOf } from './vault.ts';
+import { pickFromDownloads } from './picker.ts';
 import { unlock } from './screens/unlock.ts';
+import { welcome } from './screens/welcome.ts';
 
 /** Stops the app and wipes its data (vaults, config, preferences, granted URI permissions). */
 export function resetAppData(): void {
@@ -109,6 +111,22 @@ export async function startWithVault(
   seedVault(source, 'E2E');
   await launchApp();
   await toWebview();
+  if (unlocked) await unlock.unlockWith(TEST_PASSWORD);
+  return source;
+}
+
+/** Starts from wiped app data with a vault of `count` generated entries in Downloads, opened
+ *  with **Open existing vault** through the system picker (US-16 AC 11), unlocked unless
+ *  `unlocked: false`. Returns the host path of the file that was put into Downloads. */
+export async function startWithPickedVault(
+  { fileName = 'Picked.fevlock', count = 20, unlocked = true }: { fileName?: string; count?: number; unlocked?: boolean } = {},
+): Promise<string> {
+  const source = testVault(count);
+  pushToDownloads(source, fileName);
+  await startFresh();
+  await toWebview();
+  await welcome.openButton().click();
+  await pickFromDownloads(fileName);
   if (unlocked) await unlock.unlockWith(TEST_PASSWORD);
   return source;
 }

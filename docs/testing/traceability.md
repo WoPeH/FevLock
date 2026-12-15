@@ -41,11 +41,11 @@ Last updated: 2026-12-15.
 | 1 | Unlock screen shows the vault name; field focused | smoke | automated | `specs/us-02-unlock-vault.e2e.ts` |
 | 2 | Right password opens the list; the vault file is unchanged (`check_vault`) | smoke | automated | `specs/us-02-unlock-vault.e2e.ts` |
 | 3 | Wrong password: message, field cleared and focused, `shake` class | smoke | automated | `specs/us-02-unlock-vault.e2e.ts` |
-| 4 | Missing file / lost permission → "Vault file not found" + actions; recovery button when a copy exists | plat, save | planned | — |
+| 4 | A picked file deleted while locked → "Vault file not found" with its name, Open another vault, Create new vault and Save recovery copy as…, which saves the last changes to a new file that becomes the remembered vault. On Android 10+ deleting the file also takes the permission away, so this is the lost-permission path too. A file in app storage gone → the same screen with the path, no recovery button | save | automated | `specs/us-02-unlock-vault.e2e.ts` |
 | 5 | Broken magic, truncated header, KDF memory over the limit → "can't be opened" (picker on the welcome screen) | reg | automated | `specs/us-02-unlock-vault.e2e.ts` |
 | 6 | Newer version → its message | reg | automated | `specs/us-02-unlock-vault.e2e.ts` |
 | 7 | Unknown KDF or cipher → its message | reg | automated | `specs/us-02-unlock-vault.e2e.ts` |
-| 8 | Files from 4–7 unchanged (sha256 before and after). Automated for 5–7; 4 follows with its tests | reg | automated | `specs/us-02-unlock-vault.e2e.ts` |
+| 8 | Files from 5–7 unchanged (sha256 before and after); for 4, nothing is written in place of the missing file | reg, save | automated | `specs/us-02-unlock-vault.e2e.ts` |
 | 9 | Open another vault with the picker → the unlock screen shows the file's name, then (after an unlock) the vault's name; `config.json` holds its `content://` address and vault id; the vault opened before is unchanged | plat | automated | `specs/us-02-unlock-vault.e2e.ts` |
 | 10 | Progress shown during unlock; the page keeps drawing frames (slow-KDF vault, about 1 s) | reg | automated | `specs/us-02-unlock-vault.e2e.ts` |
 | 10 | About 1 s on a mid-range phone | — | manual | — |
@@ -244,9 +244,10 @@ Last updated: 2026-12-15.
 | 2 | Another change retries the save, and saves the whole vault | save | automated | `specs/us-17-save-problems.e2e.ts` |
 | 3 | Not saved + Lock → "Your changes aren't saved": Cancel, Lock anyway (no recovery copy, change gone), Save a copy as… then lock (the copy is remembered after a restart) | save | automated | `specs/us-17-save-problems.e2e.ts` |
 | 4 | Not saved + background lock → recovery copy → restore on unlock | save | planned | — |
-| 5 | Deleted picker file → "moved or deleted" banner and its actions | save | planned | — |
-| 6 | File changed outside → dialog; Cancel leaves the file byte-identical | save | planned | — |
-| 7 | Outside change, nothing unsaved, back to the foreground → Reload | save | planned | — |
+| 5 | Picked file deleted → "The vault file was moved or deleted" with Save it here again and Save a copy as…; no file is made; Save a copy as… keeps the changes in a new file | save | automated | `specs/us-17-save-problems.e2e.ts` |
+| 5 | Save it here again writes the file again where it was (Android 9; on Android 10+ improvement I-02) | save | automated | `specs/us-17-save-problems.e2e.ts` |
+| 6 | Picked file changed outside (written in place), then a change → the dialog opens by itself. Cancel: file byte-identical, banner with Resolve…; Overwrite with my version; Save my version as a copy (new vault id, remembered; the changed file untouched) | save | automated | `specs/us-17-save-problems.e2e.ts` |
+| 7 | Outside change, nothing unsaved, Home and back → "Vault changed outside FevLock"; Reload shows that version and writes nothing; a file the key can't open → Reload locks and explains | save | automated | `specs/us-17-save-problems.e2e.ts` |
 | 8 | Change check by header nonce | — | lower-level | — |
 | 9 | The file is always a complete vault (oracle after each save test) | save | planned | — |
 
