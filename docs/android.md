@@ -17,7 +17,7 @@ Set `ANDROID_HOME`, `NDK_HOME` (the NDK version folder) and `JAVA_HOME`
 |---|---|
 | `npm run android:dev` | Starts the emulator app with live reload. Start the emulator in Android Studio's Device Manager first, and stop a desktop `npm run dev` (both use port 1420). Windows may ask once to let Node.js through the firewall: the emulator loads the UI from the PC's network address |
 | `npm run android:apk` | A release APK for phones (ARM64): `src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk` |
-| `npm run android:speed-test` | The same APK with the spike S1 speed test (see below) |
+| `npm run android:speed-test` | The same APK with the unlock speed test of spike S1 (see below) |
 | `npm run android:e2e` | The APK for the AutoQA tests ([docs/testing](testing/)): a debug x86_64 build for the emulator, installed as a separate app `io.github.wopeh.fevlock.e2e` ("FevLock E2E") that locks after 60 s without input: `src-tauri/gen/android/app/build/outputs/apk/e2e/fevlock-e2e.apk`. It also replaces the debug APK in `universal/debug/` |
 | `npm run android:gate` | The release build for x86_64, for the AutoQA release gate on the emulator: `src-tauri/gen/android/app/build/outputs/apk/gate/fevlock-release-x86_64.apk`. Built per ABI, so the phone APK in `universal/release/` stays as it is |
 
@@ -48,7 +48,10 @@ takes `vaults/` and `config.json` only.
 Release builds have **no INTERNET permission**; debug builds add it for the dev server
 (`app/src/debug/AndroidManifest.xml`).
 
-## Spike S1: unlock speed
+## Unlock speed test (spike S1)
+
+Spike S1 was a short experiment on a real phone: how long does unlocking take with different
+Argon2 settings? Its result chose the settings new vaults use.
 
 `npm run android:speed-test` builds an APK that
 
@@ -85,22 +88,25 @@ thread, because a Kotlin call made from Android's main thread would never return
   the vault is written there encrypted as a copy (new vault id), then read back and
   compared. FevLock keeps working on the phone's vault; the copy is a backup. While a
   picker FevLock opened is on screen, the 30 s background lock waits.
-- **Picker files (AC 11, TD-02 B):** **Open existing vault** opens the system "open
-  file" picker, and FevLock keeps a lasting read/write permission, remembering the
-  `content://` URI and the file's name in the config. Each save: the change check, then
-  the recovery copy in app storage (the safety net), then the file written with
-  truncate, read back and compared. A failed write leaves the latest data in the recovery
-  copy, and the next unlock offers it. A file deleted in its provider shows "moved or
-  deleted" (US-17 AC 5): on Android 10 and later deleting a picked file also takes
-  FevLock's permission for it away, so a refused read or write with no permission left
-  counts as a missing file. The start-up check opens the file too, because Android 9
-  gives a picked path's name whether a file is there or not. Changes made outside
-  FevLock are looked for when the app comes back to the foreground (the page's
-  `visibilitychange`; the WebView fires no window `focus`). **Save a copy as…** in the
-  save-error flows uses the "create file" picker and continues with that file, so FevLock
-  keeps a lasting permission for it too (a backup copy from the ⋮ menu gets none).
-  Kotlin calls can't be waited for on the main thread, so the startup check and the
-  lock on resume run on other threads.
+- **Picker files (AC 11, TD-02 B):**
+  - **Open existing vault** opens the system "open file" picker. FevLock keeps a lasting
+    read/write permission for the file, and remembers its `content://` URI and name in
+    the config.
+  - Each save runs the change check, writes the recovery copy in app storage (the safety
+    net), then writes the file with truncate, reads it back and compares. A failed write
+    leaves the latest data in the recovery copy, and the next unlock offers it.
+  - A file deleted in its provider shows "moved or deleted" (US-17 AC 5). On Android 10
+    and later, deleting a picked file also takes FevLock's permission for it away, so a
+    refused read or write with no permission left counts as a missing file. The start-up
+    check opens the file too, because Android 9 reports a picked path's name whether the
+    file is there or not.
+  - Changes made outside FevLock are looked for when the app comes back to the foreground
+    (the page's `visibilitychange`; the WebView fires no window `focus`).
+  - **Save a copy as…** in the save-error flows uses the "create file" picker and carries
+    on with that file, so FevLock keeps a lasting permission for it too (a backup copy
+    from the ⋮ menu gets none).
+  - Kotlin calls can't be waited for on Android's main thread, so the start-up check and
+    the lock on resume run on other threads.
 - **Remove animations (AC 16):** the WebView turns it into
   `prefers-reduced-motion: reduce` by itself. It is read when the app starts, so a
   change takes effect after FevLock is restarted.

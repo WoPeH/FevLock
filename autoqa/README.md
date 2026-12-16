@@ -1,22 +1,34 @@
 # AutoQA
 
-Android end-to-end tests for FevLock: Appium (UiAutomator2) + WebdriverIO + Mocha, in
-TypeScript. Strategy and plan: [docs/testing](../docs/testing/).
+AutoQA is FevLock's Android end-to-end test suite. It installs the app on an Android
+emulator and uses it as a person would: it taps, types, swipes, presses Back and Home, and
+picks files in Android's file picker. Then it checks both what the screen shows and what was
+saved in the vault file.
+
+It is written in TypeScript with WebdriverIO and Mocha, and drives the emulator through
+Appium and its UiAutomator2 driver.
+
+- What is tested, at which level and why: [test strategy](../docs/testing/test-strategy.md).
+- The work in phases, with what each phase found: [plan](../docs/testing/android-e2e-plan.md).
+- Terms: [glossary](../docs/glossary.md).
 
 ## Prerequisites
 
-- Node.js 22.23.4+, 24.22.1+ or 26.12.1+ (the WebdriverIO 10 requirement), and the repository's npm dependencies (`npm install` in the root).
-- Android SDK with `platform-tools`, `emulator` and `build-tools` (`aapt2` for the release
-  gate, `apksigner` for the WebView install); `ANDROID_HOME` points to it.
-- The AVDs `fevlock-e2e` (API 37) and `fevlock-e2e-api28` (API 28, Android System WebView
-  105), set up as described in [the plan](../docs/testing/android-e2e-plan.md#phase-0--setup-and-spikes).
-  `npm run autoqa:avd -- api37` (or `api28`) creates one with the expected hardware once its
-  system image is installed (`EMULATORS` in `support/config.ts`). WebView 105 on API 28:
-  `npm run autoqa:webview -- api28 <APK>` with the emulator running. The APK is Google's and
-  stays outside the repository; the script checks its package, version and signing
-  certificate before installing it. A run on an older WebView stops before the first test.
-- The e2e APK: `npm run android:e2e` (a debug x86_64 build installed as the separate app
-  `io.github.wopeh.fevlock.e2e`, "FevLock E2E"; see [docs/android.md](../docs/android.md)).
+- Node.js 22.23.4+, 24.22.1+ or 26.12.1+ (required by WebdriverIO 10), and the repository's
+  npm dependencies (`npm install` in the root).
+- The Android SDK with `platform-tools`, `emulator` and `build-tools`, and `ANDROID_HOME`
+  pointing to it. From `build-tools`, the release gate uses `aapt2` and the WebView install
+  uses `apksigner`.
+- Two emulators (AVDs): `fevlock-e2e` (API 37) and `fevlock-e2e-api28` (API 28). Once the
+  system image is installed, `npm run autoqa:avd -- api37` (or `api28`) creates the AVD with
+  the expected hardware (`EMULATORS` in `support/config.ts`). The manual steps are in
+  [the plan](../docs/testing/android-e2e-plan.md#phase-0--setup-and-spikes).
+- On the API 28 emulator, Android System WebView 105: start the emulator, then run
+  `npm run autoqa:webview -- api28 <APK>`. The APK is Google's, so it is not in the
+  repository; the script checks its package, version and signing certificate before it
+  installs it. A run on an older WebView stops before the first test.
+- The e2e APK: `npm run android:e2e`. It is a debug x86_64 build that installs as a separate
+  app, `io.github.wopeh.fevlock.e2e` ("FevLock E2E"); see [docs/android.md](../docs/android.md).
 - For the release gate only: the x86_64 release APK, `npm run android:gate`.
 - The Appium driver, installed once into `autoqa/.appium/`:
 
@@ -33,27 +45,28 @@ npm run autoqa                       # runs all tests on emulator-5560
 npm run autoqa:emulator -- stop api37
 ```
 
-After boot the emulator script turns off the Google app and the Play Store (`pm enable
-<package>` turns one on again). On the API 28 Google Play image the Google app opens a Play
-Store window over FevLock that takes every touch, and the Play Store updates Google's apps in
-the background, which holds up the `pm clear` before each test. On Windows the emulator runs
-without a terminal window.
+After boot, the emulator script turns off the Google app and the Play Store
+(`pm enable <package>` turns one back on). On the API 28 image the Google app opens a Play
+Store window over FevLock that swallows every touch, and the Play Store updates Google's apps
+in the background, which blocks the data wipe (`pm clear`) before each test. On Windows the
+emulator runs without a terminal window.
 
-Before each test and before each native action (`inNative()`: system back, native touches,
-keys), AutoQA taps Wait when Android shows an "isn't responding" dialog, as a person would; so
-does the release gate while it waits for the welcome screen. On a slow emulator System UI, the
-launcher or a cold-starting FevLock can take more than Android's 5 s to answer, and the dialog
-would take the touch or key; after Wait it can come back while the app stays stuck. The output
-then shows `Android shows "<app> isn't responding" (<Android's reason>); tapping Wait.` The
-check costs about 0.1 s per native action.
+On a slow emulator, System UI, the launcher, or FevLock during a cold start can take longer
+than Android's 5-second limit to respond. Android then shows an "isn't responding" dialog,
+which would catch the next touch or key press. So before each test and before each native
+action (`inNative()`: system back, native touches, keys), AutoQA taps **Wait** on such a
+dialog, as a person would. The release gate does the same while it waits for the welcome
+screen. The dialog can come back after Wait if the app is still stuck. When this happens,
+the output shows `Android shows "<app> isn't responding" (<Android's reason>); tapping Wait.`
+The check adds about 0.1 s to each native action.
 
-WebdriverIO starts and stops Appium itself. The first run on a WebView version downloads the
-matching Chromedriver into `autoqa/.appium/`.
+WebdriverIO starts and stops Appium by itself. The first run on a new WebView version
+downloads the matching Chromedriver into `autoqa/.appium/`.
 
 | Variable | Default | Meaning |
 |---|---|---|
 | `AUTOQA_DEVICE` | `emulator-5560` | adb serial of the target device |
-| `AUTOQA_APK` | `src-tauri/gen/android/app/build/outputs/apk/e2e/fevlock-e2e.apk` | APK under test; installed when the device has no install of this exact file |
+| `AUTOQA_APK` | `src-tauri/gen/android/app/build/outputs/apk/e2e/fevlock-e2e.apk` | APK under test; installed unless the device already has this exact file installed |
 | `AUTOQA_APP_ID` | `io.github.wopeh.fevlock.e2e` | Application id of that APK |
 | `AUTOQA_SCREENSHOTS` | `failures` | `all` also keeps a screenshot of each passing test |
 | `AUTOQA_ALLOWED_SERIALS` | (empty) | Comma-separated serials of physical devices allowed as targets |
@@ -86,84 +99,100 @@ npm run android:gate     # release build for x86_64 (the phone APK, npm run andr
 npm run autoqa:gate      # the gate specs (specs/*.gate.ts) on emulator-5560
 ```
 
-The gate checks the release APK file with `aapt2` (permissions, debuggable flag, backup rules)
-and the installed release build from outside the app: `dumpsys window` (FLAG_SECURE),
-`/proc/net/unix` (no WebView debugging socket) and the accessibility tree (the welcome
-screen). Cold start times go to `cold-start-<serial>.json` in the run's folder and to the
-console; they are recorded, not judged. Screenshots of the release build are black
-(FLAG_SECURE).
+The gate checks two things:
+
+- **The release APK file**, read with `aapt2`: its permissions, that it cannot be debugged,
+  and its backup rules.
+- **The installed release build**, seen from outside the app: the screenshot block
+  (FLAG_SECURE, through `dumpsys window`), no WebView debugging socket (`/proc/net/unix`),
+  and the welcome screen (through Android's accessibility tree).
+
+Cold start times are written to `cold-start-<serial>.json` in the run's folder and to the
+console; they are recorded, not judged. Screenshots of the release build come out black,
+because of FLAG_SECURE.
 
 ## Data safety
 
-Every test wipes the app's data. AutoQA stops before the first test unless the target is an
-emulator whose AVD name starts with `fevlock-e2e`, or a physical device listed in
-`AUTOQA_ALLOWED_SERIALS`. The release gate installs the release build, which has the
-application id of FevLock installed for real use (`io.github.wopeh.fevlock`), and wipes its
-data: it runs on `fevlock-e2e*` emulators only, never on a physical device.
+Every test wipes the app's data, so AutoQA refuses to start unless the target is an emulator
+whose AVD name starts with `fevlock-e2e`, or a physical device listed in
+`AUTOQA_ALLOWED_SERIALS`.
+
+The release gate is stricter. It installs the release build, which has the same application
+id as FevLock installed for real use (`io.github.wopeh.fevlock`), and wipes its data. So it
+runs only on `fevlock-e2e*` emulators, never on a physical device.
 
 ## Evidence
 
-The run ends with WebdriverIO's `Spec Files:` line, which counts spec files (a file passes
-when all its tests pass), AutoQA's `Tests:` line with the test totals from the JUnit files,
-and the `Secret scan:` line.
+A run ends with three summary lines: WebdriverIO's `Spec Files:` line, which counts spec
+files (a file passes when all its tests pass); AutoQA's `Tests:` line, with the test totals
+from the JUnit files; and the `Secret scan:` line.
+
+Each run writes to `autoqa/.artifacts/<date>_<time>/`: `wdio-appium.log`, JUnit XML in
+`junit/`, and a folder for each failed test with `screenshot.png`, `webview.html` (the
+page's HTML), `native.xml` (Android's view tree) and `logcat.txt` (the device log since the
+test started). `autoqa/.artifacts/` is not committed.
 
 ### Secret scan
 
-After every test, AutoQA pulls logcat (since the test started), the app's folder with its
-WebView storage, and `/sdcard/Download` to the computer and searches them for `CANARY-`, as
-UTF-8 and UTF-16LE (`support/secrets.ts`). Every secret a test uses contains it (`TEST_PASSWORD`,
-the generated vaults' entry passwords). A finding is listed under `Secret scan:` with the test,
-the place and the text around it; it fails the run (exit code 1) and `junit/secret-scan.xml`.
-The scans take about 0.2 s a test. The release gate has no secret scan.
+After every test, AutoQA copies three things to the computer: the device log since the test
+started (logcat), the app's folder including its WebView storage, and `/sdcard/Download`. It
+searches them for `CANARY-`, in both UTF-8 and UTF-16LE (`support/secrets.ts`). Every secret
+a test uses contains this marker: `TEST_PASSWORD` and the entry passwords of generated
+vaults.
 
-Each run writes to `autoqa/.artifacts/<date>_<time>/`: `wdio-appium.log`, JUnit XML in
-`junit/`, and for each failed test a folder with `screenshot.png`, `webview.html` (the DOM),
-`native.xml` (the native view tree) and `logcat.txt` (the device log since the test started).
-`autoqa/.artifacts/` is not committed.
+A finding is listed under `Secret scan:` with the test, the place and the text around it. It
+fails both the run (exit code 1) and `junit/secret-scan.xml`. The scan takes about 0.2 s per
+test. The release gate has no secret scan.
 
 ## CI
 
 `.github/workflows/android-e2e.yml` runs AutoQA on GitHub Actions, on Linux runners with an
-API 37 emulator and, when asked, an API 28 one:
+API 37 emulator and, when chosen, an API 28 one.
 
-- **On push** (any branch, unless only `docs/` or Markdown files changed): `@smoke` without
-  `@timing`. A newer push to the same branch cancels a push run still going.
-- **By hand:** Actions → Android E2E → Run workflow. The form picks the API levels, the suite
-  (Smoke only, Full regression, or the areas ticked below it), whether to skip `@slow` and
-  `@timing` (on by default), a title filter such as `US-05 AC3`, and whether the release gate
-  runs too. `scripts/ci-plan.ts` turns it into `AUTOQA_GREP`. API 28 needs a secret (below).
+- **On push** to any branch (unless only `docs/` or Markdown files changed): the `@smoke`
+  tests, without `@timing`. A newer push to the same branch cancels the push run still going.
+- **By hand:** Actions → Android E2E → Run workflow. The form sets the API levels; the suite
+  (Smoke only, Full regression, or the areas ticked below it); whether to skip `@slow` tests;
+  whether to skip `@timing` tests (ticked by default); an optional title filter such as
+  `US-05 AC3`; and whether the release gate runs too. `scripts/ci-plan.ts` turns the form
+  into `AUTOQA_GREP`. API 28 needs a secret (see [API 28 in CI](#api-28-in-ci)).
 
 `@timing` tests depend on the emulator's speed: they act or check within an app timer, such
-as tapping Undo within its 5 s or reading a 3 s toast, or measure frame timing. A private
-repository's runner has 2 vCPUs, and there WebDriver commands take 2–6 times as long as on
-a desktop PC, so these tests fail there; they run locally.
+as tapping Undo within its 5 s or reading a 3 s toast, or they measure frame timing. On a
+private repository the runner has 2 vCPUs, and WebDriver commands there take 2–6 times as
+long as on a desktop PC, so these tests fail there. They run locally.
 
-Jobs: **Plan** reads the form. **Build** makes the e2e APK and the vault tools once (Cargo,
-Gradle and npm caches), and with the release gate the x86_64 release APK, signed with the
-runner's debug key (the gate checks the build's settings, not its signer). **Test** runs once
-per API level: it installs the emulator and the system image with `sdkmanager`, creates the
-AVD with `npm run autoqa:avd`, boots it with `npm run autoqa:emulator` (on API 28 then
-installs WebView 105 with `npm run autoqa:webview`) and runs `npm run autoqa` with
-`AUTOQA_PREBUILT_TOOLS=1`, then `npm run autoqa:gate` when the release gate was ticked.
+The workflow has three jobs:
 
-Results: the run's page shows the totals, each failed test with its message, and the secret
-scan (`scripts/ci-summary.ts`), and the release gate's totals in a section of their own. The
-run's `autoqa/.artifacts/` folder, with JUnit XML, failure evidence and the Appium and emulator
-logs, is attached to the run as `evidence-api37` (`evidence-api28`) for 14 days.
+- **Plan** reads the form.
+- **Build** makes the e2e APK and the vault tools once, using Cargo, Gradle and npm caches.
+  With the release gate ticked, it also builds the x86_64 release APK, signed with the
+  runner's debug key (the gate checks the build's settings, not who signed it).
+- **Test** runs once per API level. It installs the emulator and the system image with
+  `sdkmanager`, creates the AVD (`npm run autoqa:avd`) and boots it
+  (`npm run autoqa:emulator`; on API 28 it then installs WebView 105 with
+  `npm run autoqa:webview`). Then it runs `npm run autoqa` with `AUTOQA_PREBUILT_TOOLS=1`,
+  followed by `npm run autoqa:gate` when the release gate was ticked.
 
-A push run takes 16–20 minutes: Build about 6 (with warm caches), installing the emulator
-and image about 1.5, boot about 1.5, the smoke tests 7–8. GitHub counts each job in whole
-minutes, so a push uses about 18 of the account's runner minutes. A full regression takes
-about 1 hour 55 minutes (the tests alone about 1:45, three times as long as on a desktop PC),
-about 115 runner minutes. Each API level ticked adds a Test job of its own. On API 28 smoke
-takes 9–12 minutes: boot 1–2, Android's post-boot app compile 1–1.5, installing WebView 105
-half a minute, the tests 4–6. The release gate adds about 8 minutes to Build (the release
-APK) and 1 to each Test job.
+**Results.** The run's page shows the totals, each failed test with its message, and the
+secret scan result (`scripts/ci-summary.ts`); the release gate gets a section of its own.
+The run's `autoqa/.artifacts/` folder (JUnit XML, failure evidence, the Appium and emulator
+logs) is attached to the run as `evidence-api37` or `evidence-api28` and kept for 14 days.
 
-The workflow can read the repository and nothing else (`permissions: contents: read`). It
-pins every action to a commit and has no `pull_request` trigger, so code from a fork never
-runs in it. Its one secret, `WEBVIEW_APK_TOKEN`, goes to the step that downloads WebView 105
-and to no other.
+**How long it takes.** GitHub counts each job in whole minutes, and each API level ticked
+adds a Test job of its own.
+
+| Run | Time | Where the time goes |
+|---|---|---|
+| Push: smoke on API 37 | 16–20 min, about 18 runner minutes | Build about 6 (with warm caches), installing the emulator and image about 1.5, boot about 1.5, the tests 7–8 |
+| Smoke on API 28 (its Test job) | 9–12 min | Boot 1–2, Android's post-boot app compile 1–1.5, installing WebView 105 about 0.5, the tests 4–6 |
+| Full regression on API 37 | about 1 h 55 min, about 115 runner minutes | The tests about 1 h 45, three times as long as on a desktop PC |
+| Release gate | adds about 8 min to Build and 1 to each Test job | Building the release APK; the gate's checks |
+
+**Safety.** The workflow can read the repository and nothing else
+(`permissions: contents: read`). It pins every action to a commit and has no `pull_request`
+trigger, so code from a fork never runs in it. Its one secret, `WEBVIEW_APK_TOKEN`, goes to
+the step that downloads WebView 105 and to no other.
 
 ### API 28 in CI
 
@@ -188,43 +217,51 @@ the secret's value. `npm run autoqa:webview` checks the downloaded APK as it doe
 |---|---|
 | `wdio.conf.ts` | WebdriverIO configuration: capabilities, Appium service, reporters, hooks |
 | `wdio.gate.conf.ts` | The release gate's configuration: `specs/*.gate.ts` on the release APK |
-| `specs/` | Tests, one file per user story: `us-NN-<name>.e2e.ts`; test titles start with `US-NN ACn:`, so a search for `US-01 AC1` finds the test. `release-gate.gate.ts`: the release gate |
+| `specs/` | The tests, one file per user story: `us-NN-<name>.e2e.ts`. Test titles start with `US-NN ACn:`, so a search for `US-01 AC1` finds the test. `release-gate.gate.ts` is the release gate |
 | `support/config.ts` | Settings from the environment |
 | `support/adb.ts` | adb commands: shell, install, push into app storage, screenshots, logcat |
-| `support/device.ts` | Data-safety check, WebView version check and APK install, run once before the tests |
+| `support/device.ts` | Run once before the tests: the data-safety check, the WebView version check and the APK install |
 | `support/sdk.ts` | The SDK's `aapt2` and `apksigner` |
-| `support/app.ts` | App lifecycle: `startFresh()` wipes app data and starts the app |
+| `support/app.ts` | App lifecycle: `startFresh()` wipes the app's data and starts the app |
 | `support/contexts.ts` | Switching between the WebView and the native context |
 | `support/selectors.ts` | `byTestId()`: elements by `data-testid` ([docs/ui-test-hooks.md](../docs/ui-test-hooks.md)) |
+| `support/commands.ts` | Changes to two WebdriverIO commands for every spec: visibility checks that work on WebView 105, and clicks that wait until their element is still and not covered |
 | `support/evidence.ts` | Failure evidence |
-| `support/fixtures.ts` | Bad vault files for US-02 AC 5–7, made from a valid vault |
+| `support/summary.ts` | The `Tests:` line: totals from the run's JUnit files |
+| `support/fixtures.ts` | Broken vault files for US-02 AC 5–7, made from a valid one |
 | `support/vault.ts` | Test vaults (`make_test_vault`), the `check_vault` oracle, files read back from the device |
 | `support/picker.ts` | The system file picker: open from Downloads, save as |
-| `support/gestures.ts` | Swipe and long-press as native gestures |
+| `support/gestures.ts` | Swipe, long-press and taps as native gestures |
+| `support/clipboard.ts` | The device clipboard, read and written through Appium |
+| `support/times.ts` | Times as the app shows them ("3h ago", "8 Dec"), computed on the device |
+| `support/layout.ts` | Layout checks in the page: touch target sizes, elements wider than the screen |
+| `support/display.ts` | The device's display: settings the layout tests change, system bars, cutout, colours on screen |
 | `support/gate.ts` | Release gate: the APK read with `aapt2`, the installed release build seen through `dumpsys`, `/proc` and the accessibility tree |
 | `support/secrets.ts` | The secret scan after every test |
-| `support/boundary.ts` | TD-03: the page's text and field values, and the Rust side's replies to the page, recorded |
-| `support/faults.ts` | Save problems caused from outside the app (US-17): read-only `vaults/` folder, recovery copies |
+| `support/boundary.ts` | The TD-03 security boundary: records the page's text and field values, and every reply the Rust side sends to the page |
+| `support/faults.ts` | Save problems caused from outside the app (US-17): a read-only `vaults/` folder, recovery copies |
 | `support/screens/` | Screen objects: each screen's elements and actions (`unlock.unlockWith(password)`) |
-| `scripts/` | `emulator.ts` (start/stop AVDs), `avd.ts` (create an AVD), `webview.ts` (install WebView 105 on API 28), `setup.ts` (Appium driver install), `ci-plan.ts` and `ci-summary.ts` (CI: the run form read into a grep, the results written to the run page) |
+| `scripts/` | `emulator.ts` (start and stop AVDs), `avd.ts` (create an AVD), `webview.ts` (install WebView 105 on API 28), `setup.ts` (install the Appium driver), `ci-plan.ts` and `ci-summary.ts` (CI: read the run form into a grep, write the results to the run's page) |
 
 ## Writing a test
 
 - Start each test with `await startFresh()` in `beforeEach`, then `await toWebview()`. To start
   from a remembered vault: `startFresh({ launch: false })`, `seedVault(testVault(20))`,
-  `launchApp()`. Generated vaults use `TEST_PASSWORD`.
+  `launchApp()`. To start from a remembered, unlocked vault: `await startWithVault()`.
+  Generated vaults use `TEST_PASSWORD`.
 - Use the screen objects (`support/screens`) rather than test ids in specs.
-- Put the story's area tag on its `describe`, and `@smoke` / `@slow` / `@timing` on the tests
-  that belong there. Starting from a remembered, unlocked vault: `await startWithVault()`.
+- Put the story's area tag on its `describe`, and `@smoke`, `@slow` or `@timing` on the tests
+  that belong there.
 - System back is `systemBack()` (native), not `browser.back()` (WebView history). After typing,
   call `closeKeyboard()` first: while the soft keyboard is open, the first back press only
   closes it.
 - Time a short UI state (a checkmark, a highlight) inside the page with a `MutationObserver`,
-  not with WebDriver polling: each command takes tens of milliseconds.
+  not with WebDriver polling: each WebDriver command takes tens of milliseconds.
 - For a tap that must land at a given moment (Undo at 4 s), measure the time with the page's
   clock (`toast.watch()`, `toast.age()`) and tap natively (`tapPoint()` before the wait,
   `tapAt()` after it): a WebDriver click can take over a second to land.
-- Check saved data with `checkVault(pullAppFile('vaults/E2E.fevlock'))`, not only with the UI.
+- Check saved data with `checkVault(pullAppFile('vaults/E2E.fevlock'))`, not only through the
+  UI.
 - Make every secret a test types contain `CANARY-` (`CANARY-entry-5c1d`), so the secret scan
   looks for it. Never send it to the device in an adb shell command: adbd logs the command,
   and the scan reports it.

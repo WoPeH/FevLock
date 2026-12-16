@@ -5,7 +5,7 @@ members = ["crates/fevlock-core", "src-tauri"]
 [workspace.package]
 edition = "2024"
 version = "0.1.0"
-license = "MIT OR Apache-2.0"
+license = "MIT"
 
 # Argon2 is very slow without optimisation; keep tests fast.
 [profile.dev.package.argon2]

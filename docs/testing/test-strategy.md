@@ -7,9 +7,17 @@
 | [traceability.md](traceability.md) | Coverage of each acceptance criterion |
 
 The test automation code lives in [`autoqa/`](../../autoqa) (**AutoQA**), an npm workspace next
-to `ui/`.
+to `ui/`. Terms are explained in the [glossary](../glossary.md).
 
 ---
+
+## 0. Summary
+
+FevLock is tested at several levels: Rust unit tests for the vault logic, component tests for
+each screen, end-to-end tests of the real app on Android emulators, checks of the release
+build, and a few checks by hand on a real phone. Each behaviour is tested at the lowest level
+that can catch its failure; the end-to-end tests cover what only exists on a device. Every
+acceptance criterion that applies to Android is traced to its test or check.
 
 ## 1. Goals
 
@@ -19,7 +27,7 @@ to `ui/`.
 2. The Android E2E suite verifies the integration of the Svelte UI in the WebView, Tauri IPC,
    the Rust core, the Kotlin plugin and the Android platform.
 3. Every failure leaves enough evidence to diagnose it without a re-run.
-4. A failed run indicates a defect, not test instability.
+4. A failed run points to a defect in the app, not to an unstable test.
 
 ## 2. Test levels
 
@@ -29,7 +37,7 @@ to `ui/`.
 | Component tests | `ui/src/**/*.test.ts` (Vitest) | UI logic and states with the Rust side faked: validation, dialogs, keyboard handling | `npm test` |
 | **Android E2E** | `autoqa/` | The real app on an emulator: flows across UI, Rust, Kotlin and Android | `npm run autoqa` |
 | Release gate | `autoqa/` | The release APK, checked from outside the app: permissions, debuggable flag, backup rules, FLAG_SECURE, WebView debugging, cold start | `npm run autoqa:gate`, before a release APK is distributed |
-| Manual checks | §12 | Perceived smoothness, real-device timing, Recents, keyboard clipboard previews | Per release APK |
+| Manual checks | §12 | How smooth the app feels, timing on a real phone, the recent-apps view, the keyboard's clipboard preview | Per release APK |
 
 Each behaviour is tested at the lowest level that can detect its failure. E2E covers one main
 path per acceptance criterion, plus the cases that only exist on a device: the system file
@@ -43,9 +51,12 @@ files, every change saved at once).
 
 **Out of scope:**
 
-- Desktop E2E (TD-03 names `tauri-driver`); it can reuse AutoQA's structure later.
-- Automation on physical devices. The suite is device-agnostic (§5), so a physical device
-  can be added by its serial without test changes.
+- Desktop E2E tests. TD-03 names `tauri-driver` for them, and they can reuse AutoQA's
+  structure.
+- Automated runs on physical devices. The suite needs no changes for one: a device is
+  selected by its serial and allowed through `AUTOQA_ALLOWED_SERIALS` (§5). There is no free
+  way to reach a physical phone from CI, so physical phones are covered by the manual
+  checklist (§12).
 - Cloud storage providers (spike S3 covered local storage only), iOS, load testing and
   penetration testing.
 
@@ -76,13 +87,14 @@ device-specific values.
 ### CI
 
 GitHub Actions (`.github/workflows/android-e2e.yml`; usage in `autoqa/README.md`) runs AutoQA
-on Linux runners with KVM. The emulator is `fevlock-e2e` with the same hardware profile as on
-the desktop (`npm run autoqa:avd`), on the same API 37 Google Play image; `fevlock-e2e-api28`
-runs when asked for. Its WebView 105 is not part of the Android SDK: CI downloads Google's APK
-from a private repository with a token that can only read it, and `npm run autoqa:webview`
-checks the APK's signing certificate before installing it. The release gate runs when asked
-for, on a release build signed with the runner's debug key. A private repository's runner has
-2 vCPUs, and WebDriver commands there take 2–6 times as long as on the desktop.
+on Linux runners with KVM (hardware acceleration for the emulator). The emulator is
+`fevlock-e2e`, with the same hardware profile and the same API 37 Google Play image as on the
+desktop (`npm run autoqa:avd`). `fevlock-e2e-api28` runs when chosen in the run form. Its
+WebView 105 is not part of the Android SDK, so CI downloads Google's APK from a private
+repository with a token that can only read it, and `npm run autoqa:webview` checks the APK's
+signing certificate before installing it. The release gate also runs when chosen, on a release
+build signed with the runner's debug key. On a private repository the runner has 2 vCPUs, and
+WebDriver commands there take 2–6 times as long as on the desktop.
 
 ### Data safety
 
@@ -107,14 +119,15 @@ Tests wipe app data before each test. Therefore:
 ### Test hooks in the app
 
 The e2e APK locks after 60 s without input instead of 5 minutes (`FEVLOCK_IDLE_SECS`, read at
-build time). 60 s is longer than any other wait in a test, so the idle lock cannot interfere
-with them. The 5 s undo window, the 30 s clipboard clearing and the 30 s background lock keep
+build time). 60 s is longer than any other wait in a test, so the idle lock does not get in
+the way of other tests. The 5 s undo window, the 30 s clipboard clearing and the 30 s background lock keep
 their real values, since they are the requirements under test.
 
 ## 6. Test data
 
 - **Generated vaults:** `make_test_vault <file> <count> <password> <seed>`
-  (`docs/ui-test-hooks.md`), with minimum KDF settings and a fixed seed. Standard sizes:
+  (`docs/ui-test-hooks.md`), with the minimum key-derivation (KDF) settings, so unlocking is
+  fast, and a fixed seed, so the data is the same every time. Standard sizes:
   0 (empty state), about 20 (default), 100 (scrolling, sorting) and 1,000 (search and
   performance). `--kdf=slow` gives a vault whose unlock lasts about a second (US-02 AC 10).
 - **Vaults created through the UI** use the production Argon2 settings. Only US-01 and US-16 tests
@@ -133,7 +146,7 @@ their real values, since they are the requirements under test.
   passwords and queries tests type. After every test, logcat since the test started, the app's
   folder (with its WebView storage) and Downloads are pulled to the computer and searched for
   `CANARY-` as UTF-8 and as UTF-16LE. No command sent to the device contains the canary, since
-  adbd logs every shell command. A finding fails the run. Passwords the app's generator makes
+  adbd (the device side of adb) logs every shell command. A finding fails the run. Passwords the app's generator makes
   are random and not covered.
 - **Seeding:** tests that do not cover vault creation or opening start with a vault and
   `config.json` placed in app storage through `adb` and `run-as`.
@@ -240,7 +253,7 @@ session. Every title also starts with its criterion, so `US-07` selects one stor
 
 | Risk | Mitigation |
 |---|---|
-| Chromedriver does not match the emulator's WebView | Spike SP1; Appium downloads the matching Chromedriver |
+| Chromedriver does not match the emulator's WebView | Spike SP1 (an early experiment, [plan §3](android-e2e-plan.md#3-spikes)); Appium downloads the matching Chromedriver |
 | System file picker differs across Android versions and vendors | Few picker tests; picker steps isolated in `autoqa/support/picker.ts` |
 | Android 9 ships WebView 69, which cannot run the UI; Chromedriver 137+ cannot automate Android 9 | The API 28 AVD runs WebView 105, the supported minimum, installed by `npm run autoqa:webview`; a run on an older WebView stops before the first test |
 | Android 17 (API 37) `system_server` deadlocks when `dumpsys activity cao` runs while the cached-app freezer updates, and the watchdog restarts or reboots the emulator. Appium runs that dump each time it collects WebView details | AutoQA sets `appium:ensureWebviewsHavePages` and `appium:enableWebviewDetailsCollection` to `false`; `toWebview()` waits for the page itself |
@@ -253,6 +266,8 @@ session. Every title also starts with its criterion, so `US-07` selects one stor
 | Slow CI runners: a test can miss a short timer in the app, and System UI or the launcher can stop responding | Tests that depend on the emulator's speed are tagged `@timing` and left out in CI until the runner is faster; steps inside a timer act at once and check afterwards. Before each test and each native action AutoQA taps Wait on an "isn't responding" dialog, as a person would |
 
 ## 14. Terms
+
+More terms, in plain words: [glossary](../glossary.md).
 
 - **Context:** the Appium target, `NATIVE_APP` (Android views) or `WEBVIEW_…` (the WebView's HTML).
 - **Oracle:** `check_vault`, the independent check of a vault file's content.

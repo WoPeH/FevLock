@@ -5,6 +5,9 @@ Its features follow KeePass: one local, encrypted vault file opened with a maste
 What makes it different is how it feels: a plain, modern interface with snappy, smooth animations
 (visual reference: the "mewsic" music player, which has a dark sidebar, a clean list and a side panel).
 
+> FevLock is a learning project for test automation (see the [main README](../../README.md)).
+> Don't use it for real passwords: its security has not been reviewed.
+
 ## Platforms
 
 - **Desktop:** Windows, macOS, Linux
@@ -15,6 +18,20 @@ What makes it different is how it feels: a plain, modern interface with snappy, 
 
 One vault, a local file, a master password, entries sorted into groups, search, favorites,
 a password generator and copy to clipboard. **There is no settings screen.** Fixed defaults are used instead (see below).
+
+## How to read a story
+
+Each story file has:
+
+- **The user story:** who wants what, and why ("As a user, I want to …, so that …").
+- **Acceptance criteria:** numbered rules written as **Given** (the starting situation),
+  **When** (the action) and **Then** (the expected result), so each one can be tested.
+  "US-08 AC3" means rule 3 of story US-08; the tests are named the same way.
+- **UI notes** and what is **out of scope**.
+
+**Priority:** Must is needed for the first version; Should is wanted but could wait. The
+**MVP** (minimum viable product) is the smallest version of the app that is worth using.
+More terms: [glossary](../glossary.md).
 
 ## Stories
 
@@ -41,7 +58,7 @@ a password generator and copy to clipboard. **There is no settings screen.** Fix
 
 ## Suggested build order
 
-0. **Spikes S1–S4** from [technical-decisions.md](../technical-decisions.md#spikes--check-these-first): short tests on real devices before anything depends on them
+0. **Spikes S1–S4** from [technical-decisions.md](../technical-decisions.md#spikes--early-experiments): short experiments on real devices, done before anything depends on them
 1. **Core vault:** US-01, US-02, US-03, US-17
 2. **Entries:** US-04 to US-09
 3. **Finding and organizing:** US-10 to US-13
@@ -78,13 +95,10 @@ See [technical-decisions.md](../technical-decisions.md).
 
 ## Shared Definition of Done
 
+What every story must meet before it counts as done:
+
 - All acceptance criteria pass on desktop and Android.
 - No secret (master password, entry password, derived key) appears in logs, crash reports, temp files or the config file.
 - Every vault change is saved to disk at once and safely (TD-02). Save problems are shown to the user (US-17).
 - The UI follows the security boundary in TD-03.
 - UI behaviour matches US-14 and US-15.
-
-## Story file format
-
-Each file has: the user story, acceptance criteria (Given / When / Then style, so they can be tested),
-UI notes, and what is out of scope.

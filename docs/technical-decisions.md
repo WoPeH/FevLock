@@ -1,12 +1,16 @@
 # FevLock — Technical Decisions (MVP)
 
+How FevLock is built and why. These decisions cover the first version of the app, the MVP
+(minimum viable product: the smallest version worth using). Terms are explained in the
+[glossary](glossary.md).
+
 | ID | Topic |
 |----|-------|
 | [TD-01](#td-01--vault-file-format) | Vault file format |
 | [TD-02](#td-02--saving-the-vault) | Saving the vault (desktop, Android, change detection, `.bak`) |
 | [TD-03](#td-03--ui-stack-and-security-boundary) | UI stack, security boundary, search, keyboard shortcuts |
 | [TD-04](#td-04--smaller-decisions) | Platforms, config, password strength, names, single instance, timers |
-| [Spikes](#spikes--check-these-first) | Risks to check on real devices first |
+| [Spikes](#spikes--early-experiments) | Short experiments on real devices, done before the work that depended on them |
 
 ---
 
@@ -241,9 +245,13 @@ Rules:
 
 ---
 
-## Spikes — check these first
+## Spikes — early experiments
 
-Run these in the first week, before building on top of them. Each one is a short test on real devices.
+A spike is a short experiment that answers one risky question before real work depends on
+the answer. Its code is thrown away; only the result is kept. These four were planned for
+the first week, each as a short test on real devices. ✓ marks the ones that have been run.
+The S1 result is in [TD-01](#argon2-parameters-and-devices), where it set the key-derivation
+settings; the S2 and S3 results follow the table.
 
 | ID | What to check | Affects |
 |----|---------------|---------|
@@ -251,12 +259,6 @@ Run these in the first week, before building on top of them. Each one is a short
 | **S2** ✓ | Android clipboard: can FevLock clear the clipboard while in the background (Android 10+)? Does `EXTRA_IS_SENSITIVE` hide the preview (Android 13+)? How reliable is the 30 s timer in the background? | US-09, US-03 |
 | **S3** ✓ | SAF save (TD-02 B) with local storage (Downloads): truncate behaviour, read-back check, and whether the permission survives a reboot. Cloud providers (Google Drive and others) are not checked: the owner doesn't use them. The read-back check catches a provider that ignores truncate | TD-02, US-16, US-17 |
 | **S4** | Shortcut interception and turned-off webview defaults in WebView2 (Windows), WebKitGTK (Linux) and WKWebView (macOS) | TD-03, US-14 |
-
-**Spike S3 result (2026-12-12, Android 17 emulator and Samsung Galaxy S23 FE, release build):**
-a vault file in Downloads, opened with the system picker, saves with strategy B (recovery
-copy, "wt", read-back check) and keeps its permission after a phone restart. Deleting the
-file while the vault is open gives "moved or deleted", and **Save a copy as…** continues with
-a new picker file. Cloud providers were not checked (see the table).
 
 **Spike S2 result (2026-12-12, Android 17 emulator and Samsung Galaxy S23 FE, release build):**
 
@@ -272,3 +274,9 @@ a new picker file. Cloud providers were not checked (see the table).
 - The 30 s timer and the 30 s background lock both fired in the background. Coming back
   after Android froze the app locks the vault as well (checked with the wall clock on
   `onResume`).
+
+**Spike S3 result (2026-12-12, Android 17 emulator and Samsung Galaxy S23 FE, release build):**
+a vault file in Downloads, opened with the system picker, saves with strategy B (recovery
+copy, "wt", read-back check) and keeps its permission after a phone restart. Deleting the
+file while the vault is open gives "moved or deleted", and **Save a copy as…** continues with
+a new picker file. Cloud providers were not checked (see the table).

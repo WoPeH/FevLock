@@ -25,7 +25,7 @@ so that **I can paste it into a login form without showing it on screen**.
 7. **Given** I copy a password, **then** it is marked as sensitive where the OS supports it: on Windows it is kept out of clipboard history and cloud clipboard; on Android 13+ it is flagged with `EXTRA_IS_SENSITIVE` so the system preview hides it.
 
 ### Known limitation
-If Android kills FevLock before the 30 seconds pass, the clipboard cannot be cleared. Spike S2 checks how often this happens and whether clearing from the background works.
+If Android kills FevLock before the 30 seconds pass, the clipboard cannot be cleared. Spike S2, an early experiment on real devices ([technical-decisions.md](../technical-decisions.md#spikes--early-experiments)), showed that clearing from the background works: FevLock writes an empty clip over its copy.
 
 ## Out of scope
 Auto-type, copying the URL or notes with shortcuts.

@@ -1,7 +1,9 @@
 # Traceability matrix (Android)
 
-For each acceptance criterion: how it is covered on Android, by which suite, and the test
-once it exists. The rules behind it are in [test-strategy.md](test-strategy.md).
+For each acceptance criterion (AC: one testable rule of a
+[user story](../user-stories/README.md)): how it is covered on Android, by which suite, and
+the test once it exists. The rules behind it are in [test-strategy.md](test-strategy.md);
+terms are explained in the [glossary](../glossary.md).
 
 **Status values**
 
