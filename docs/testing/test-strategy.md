@@ -64,7 +64,7 @@ files, every change saved at once).
 
 | Tool | Role | Rationale |
 |---|---|---|
-| **Appium**, **UiAutomator2** driver | Device automation | FevLock is a hybrid app: screens are HTML in a WebView, while the file picker, system back, Recents and backgrounding are native. Appium drives both contexts (`NATIVE_APP`, `WEBVIEW_io.github.wopeh.fevlock`) |
+| **Appium**, **UiAutomator2** driver | Device automation | FevLock is a hybrid app: screens are HTML in a WebView, while the file picker, system back, Recents and backgrounding are native. Appium drives both contexts (`NATIVE_APP`, `WEBVIEW_<app id>`) |
 | **WebdriverIO** | Test client | Widely used Appium client with built-in waiting, retrying assertions and reporters |
 | **TypeScript** | Language | Same language and tooling as `ui/` |
 | **Mocha** | Test framework | WebdriverIO's default; `describe` / `it` / hooks, the same structure as the Vitest tests |
@@ -78,7 +78,7 @@ files, every change saved at once).
 | Device | Purpose |
 |---|---|
 | AVD `fevlock-e2e`: Android 17 (API 37), x86_64, Google APIs, 1080 × 2400 at 480 dpi (360 dp, the minimum width in US-16) | Full suite |
-| AVD `fevlock-e2e-api28`: Android 9 (API 28), x86_64 | Smoke suite on the minimum supported version |
+| AVD `fevlock-e2e-api28`: Android 9 (API 28), x86_64 | Full suite on the minimum supported version; in CI, the suites chosen in the run form |
 | Physical phone | Manual checklist (§12) |
 
 The target device is selected by `AUTOQA_DEVICE` (an adb serial). Tests contain no
@@ -93,8 +93,8 @@ desktop (`npm run autoqa:avd`). `fevlock-e2e-api28` runs when chosen in the run 
 WebView 105 is not part of the Android SDK, so CI downloads Google's APK from a private
 repository with a token that can only read it, and `npm run autoqa:webview` checks the APK's
 signing certificate before installing it. The release gate also runs when chosen, on a release
-build signed with the runner's debug key. On a private repository the runner has 2 vCPUs, and
-WebDriver commands there take 2–6 times as long as on the desktop.
+build signed with the runner's debug key. While the repository was private, the runner had
+2 vCPUs, and WebDriver commands there took 2–6 times as long as on the desktop.
 
 ### Data safety
 
@@ -159,9 +159,10 @@ their real values, since they are the requirements under test.
    behaviour under test is exercised the way a user would.
 3. **Two-sided assertions.** Check the visible result and the stored result (the oracle, or a
    relaunch).
-4. **No fixed sleeps.** Wait for states: screen roots, `data-state` attributes, toasts.
-   Requirement timers are verified on both sides of the limit (for example, Undo at 4 s and
-   6 s).
+4. **Wait for states, not for time.** Tests wait for screen roots, `data-state` attributes
+   and toasts. A fixed pause is used only where time is the point: to check that something
+   does not happen, or to let one of the app's time rules pass. Requirement timers are
+   verified on both sides of the limit (for example, Undo at 4 s and 6 s).
 5. **`data-testid` selectors only.** The ids are a contract documented in
    `docs/ui-test-hooks.md`. Missing ids are added to the app and that document together.
    The exception is the release gate: the release build has no WebView debugging, so it sees
@@ -206,7 +207,7 @@ session. Every title also starts with its criterion, so `US-07` selects one stor
 | `@android-platform` | Lifecycle, clipboard, gestures, system back, pickers, layout | in regression | as regression | as regression |
 | `@save-problems` | US-17 fault injection, recovery copies | in regression | as regression | as regression |
 | `@slow` | Tests waiting on real timers (30 s background lock and clipboard clear, 60 s idle lock in the e2e APK) | — | in regression | not in push runs; can be skipped in the run form |
-| `@timing` | Tests that depend on the emulator's speed: they act or check within an app timer (Undo's 5 s, a 3 s toast, a 1 s checkmark, the 30 s clipboard clear or copy toast while other steps run) or measure frame timing (US-02 AC 10). 10 tests | — | in smoke and regression | left out (a run form option, on by default): the 2-vCPU runner is too slow for them |
+| `@timing` | Tests that depend on the emulator's speed: they act or check within an app timer (Undo's 5 s, a 3 s toast, a 1 s checkmark, the 30 s clipboard clear or copy toast while other steps run) or measure frame timing (US-02 AC 10). 10 tests | — | in smoke and regression | left out (a run form option, on by default): the 2-vCPU runner of the private repository was too slow for them |
 | release gate | Release APK checks (`*.gate.ts`, `npm run autoqa:gate`) | < 5 min | Before distributing an APK | By hand (a run form option; after the chosen tests) |
 
 ## 9. Evidence and reporting
@@ -233,7 +234,7 @@ session. Every title also starts with its criterion, so `US-07` selects one stor
 
 ## 11. Release criteria
 
-- Smoke and regression pass on `fevlock-e2e`; smoke passes on `fevlock-e2e-api28`.
+- Smoke and regression pass on `fevlock-e2e` and `fevlock-e2e-api28`.
 - The release gate passes on the release APK.
 - No `@quarantine` test covers a Must criterion.
 - No Android-relevant criterion in [traceability.md](traceability.md) is still `planned`.
@@ -260,16 +261,7 @@ session. Every title also starts with its criterion, so `US-07` selects one stor
 | Timer-based tests are unstable on slow emulators | Margins on both sides of each limit, `@slow` tag, no silent retries |
 | Emulator behaviour differs from physical phones | Manual checklist |
 | Tests reach personal data | Data safety rules (§5) |
-| CI minutes on a private repository | Smoke on push (API 37 only, not for docs-only changes), regression by hand, Linux runners |
+| CI minutes, limited while the repository was private | Smoke on push (API 37 only, not for docs-only changes), regression by hand, Linux runners |
 | A WebView APK from outside the SDK could be altered or replaced | Before the install, its package, version and signature are checked, and it must be signed with Google's WebView certificate; in CI the token reads one private repository only and reaches one step |
 | On a fresh emulator Android 9 compiles apps again after boot and the Play Store updates Google's apps; both hold the package manager, so wiping app data before a test waits for minutes on a slow runner | `npm run autoqa:emulator` turns the Play Store off, starts that compile right after boot and waits for it |
 | Slow CI runners: a test can miss a short timer in the app, and System UI or the launcher can stop responding | Tests that depend on the emulator's speed are tagged `@timing` and left out in CI until the runner is faster; steps inside a timer act at once and check afterwards. Before each test and each native action AutoQA taps Wait on an "isn't responding" dialog, as a person would |
-
-## 14. Terms
-
-More terms, in plain words: [glossary](../glossary.md).
-
-- **Context:** the Appium target, `NATIVE_APP` (Android views) or `WEBVIEW_…` (the WebView's HTML).
-- **Oracle:** `check_vault`, the independent check of a vault file's content.
-- **Seeding:** placing a vault and `config.json` in app storage without the UI.
-- **Screen object:** a class that encapsulates one screen's selectors and actions.

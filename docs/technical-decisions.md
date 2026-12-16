@@ -129,7 +129,8 @@ Temp files and rename do not work on a content URI, so:
 4. **Read the file back and compare** its hash with the bytes written. Some providers ignore truncate and leave the file too long; this check catches that.
 5. If step 3 or 4 fails, or the permission was lost (file moved or deleted in its provider), show a save error (US-17). Nothing is lost, because the private copy from step 2 has the latest data.
 
-This needs a small Kotlin plugin (`ContentResolver`). Verify it in spike S3.
+This needs a small Kotlin plugin (`ContentResolver`). Checked in spike S3 (result below the
+spike table).
 
 ### Recovery copies
 A recovery copy is a normal `.fevlock` file (same key) at `<app data>/recovery/<vault id>.fevlock`. It is written:
@@ -221,7 +222,7 @@ Rules:
 - One global `keydown` handler in the UI calls `preventDefault()` for these keys, so the webview's defaults do not run.
 - Webview defaults are also turned off: find bar, new window, print, reload (`F5` / `Ctrl+R`), zoom (`Ctrl` `+`/`-`) and the browser context menu. On Windows, set WebView2 `AreBrowserAcceleratorKeysEnabled = false`.
 - Inside text fields the normal editing keys (`Ctrl+C/V/X/A/Z`) work as usual.
-- Verify this in spike S4.
+- Checked on Windows in spike S4 (result below the spike table).
 
 ### Testing
 - `fevlock-core`: unit tests plus property tests (save/load round trip, tamper detection, wrong password, header limits, conflict detection).
@@ -249,16 +250,16 @@ Rules:
 
 A spike is a short experiment that answers one risky question before real work depends on
 the answer. Its code is thrown away; only the result is kept. These four were planned for
-the first week, each as a short test on real devices. ✓ marks the ones that have been run.
+the first week, each as a short test on real devices. All four have been run (✓).
 The S1 result is in [TD-01](#argon2-parameters-and-devices), where it set the key-derivation
-settings; the S2 and S3 results follow the table.
+settings; the S2, S3 and S4 results follow the table.
 
 | ID | What to check | Affects |
 |----|---------------|---------|
 | **S1** ✓ | Argon2 unlock time with the default params on a **mid-range Android phone** (release build). Target: about 1 s. Also check whether the `argon2` crate really uses several threads for `p=4`. If it does not, `p > 1` only adds time, so use `p=1`. Choose the final defaults from the results | TD-01, US-02 |
 | **S2** ✓ | Android clipboard: can FevLock clear the clipboard while in the background (Android 10+)? Does `EXTRA_IS_SENSITIVE` hide the preview (Android 13+)? How reliable is the 30 s timer in the background? | US-09, US-03 |
-| **S3** ✓ | SAF save (TD-02 B) with local storage (Downloads): truncate behaviour, read-back check, and whether the permission survives a reboot. Cloud providers (Google Drive and others) are not checked: the owner doesn't use them. The read-back check catches a provider that ignores truncate | TD-02, US-16, US-17 |
-| **S4** | Shortcut interception and turned-off webview defaults in WebView2 (Windows), WebKitGTK (Linux) and WKWebView (macOS) | TD-03, US-14 |
+| **S3** ✓ | SAF save (TD-02 B) with local storage (Downloads): truncate behaviour, read-back check, and whether the permission survives a reboot. Cloud providers (Google Drive and others) are not checked: they are out of scope. The read-back check catches a provider that ignores truncate | TD-02, US-16, US-17 |
+| **S4** ✓ | Shortcut interception and turned-off webview defaults in WebView2 (Windows), WebKitGTK (Linux) and WKWebView (macOS) | TD-03, US-14 |
 
 **Spike S2 result (2026-12-12, Android 17 emulator and Samsung Galaxy S23 FE, release build):**
 
@@ -280,3 +281,8 @@ a vault file in Downloads, opened with the system picker, saves with strategy B 
 copy, "wt", read-back check) and keeps its permission after a phone restart. Deleting the
 file while the vault is open gives "moved or deleted", and **Save a copy as…** continues with
 a new picker file. Cloud providers were not checked (see the table).
+
+**Spike S4 result (around 2026-12-12, Windows, WebView2, checked by hand):** the shortcuts in
+TD-03 work as listed, and the webview defaults stay off: no find bar, new window, print dialog,
+reload, zoom or browser context menu. WebKitGTK (Linux) and WKWebView (macOS) were not checked,
+since the desktop app has only been run on Windows.

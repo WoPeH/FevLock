@@ -158,9 +158,9 @@ API 37 emulator and, when chosen, an API 28 one.
   into `AUTOQA_GREP`. API 28 needs a secret (see [API 28 in CI](#api-28-in-ci)).
 
 `@timing` tests depend on the emulator's speed: they act or check within an app timer, such
-as tapping Undo within its 5 s or reading a 3 s toast, or they measure frame timing. On a
-private repository the runner has 2 vCPUs, and WebDriver commands there take 2–6 times as
-long as on a desktop PC, so these tests fail there. They run locally.
+as tapping Undo within its 5 s or reading a 3 s toast, or they measure frame timing. While the
+repository was private, its runner had 2 vCPUs, and WebDriver commands there took 2–6 times
+as long as on a desktop PC, so these tests failed there. They run locally.
 
 The workflow has three jobs:
 
@@ -179,8 +179,8 @@ secret scan result (`scripts/ci-summary.ts`); the release gate gets a section of
 The run's `autoqa/.artifacts/` folder (JUnit XML, failure evidence, the Appium and emulator
 logs) is attached to the run as `evidence-api37` or `evidence-api28` and kept for 14 days.
 
-**How long it takes.** GitHub counts each job in whole minutes, and each API level ticked
-adds a Test job of its own.
+**How long it takes.** Measured while the repository was private (2-vCPU runners). GitHub
+counts each job in whole minutes, and each API level ticked adds a Test job of its own.
 
 | Run | Time | Where the time goes |
 |---|---|---|
@@ -268,4 +268,6 @@ the secret's value. `npm run autoqa:webview` checks the downloaded APK as it doe
 - Find elements with `byTestId()`; switch to the native context (`inNative()`) only for system
   UI such as the file picker.
 - Assert with `expect(...)` from WebdriverIO: it retries until the condition holds or
-  `waitforTimeout` (10 s) passes, so tests need no sleeps.
+  `waitforTimeout` (10 s) passes, so tests need no sleeps to wait for the app. Use a fixed
+  pause only where time is the point: to check that something does not happen, or to let
+  one of the app's time rules pass.

@@ -6,6 +6,9 @@ FevLock is a small password manager for desktop and Android, built as a practice
 for **mobile test automation**: the app is what gets tested, and the test suite, test plans
 and CI around it are the main point of the project.
 
+**152** Android E2E tests · Android **9 and 17** · **134 of 145** Android acceptance criteria
+automated · **12** bugs logged and fixed · CI on GitHub Actions
+
 > [!WARNING]
 > **Don't use FevLock for real passwords.** It is a learning project. Its encryption and
 > security have not been reviewed or tested by security experts. For real use, choose an
@@ -52,9 +55,10 @@ screens) and a little Kotlin (Android's file picker, clipboard and screenshot bl
 The end-to-end suite is called **AutoQA** and lives in [`autoqa/`](autoqa/README.md). It is
 the largest part of the project. What it does:
 
-- **Covers every Android requirement.** Each acceptance criterion that applies to Android is
-  covered by an end-to-end test, a lower-level test or a written manual check. The
-  [traceability matrix](docs/testing/traceability.md) shows which one, criterion by
+- **Traces the requirements to tests.** 134 of the 145 acceptance criteria that apply to
+  Android are covered by automated tests, end-to-end or lower-level. The other 11, mostly
+  about animations, speed and how the app looks, are marked for checking by hand. The
+  [traceability matrix](docs/testing/traceability.md) shows the coverage criterion by
   criterion.
 - **Works across web and native.** Tests find page elements by stable test ids
   (`data-testid`) and switch to Android's side for the file picker, the back button, Home
@@ -67,9 +71,12 @@ the largest part of the project. What it does:
   folder are copied to the computer and searched for it. One hit fails the run.
 - **Tests the oldest and newest supported Android.** Android 17 (API 37) and Android 9
   (API 28), the latter with the oldest web engine the app supports (WebView 105).
-- **Uses real timers and no fixed sleeps.** Tests wait for the app to reach a state, not for
-  a set number of seconds. Rules like "locks after 30 seconds in the background" are checked
-  on both sides of the limit: still open after 20 seconds, locked after 35.
+- **Waits for states, not the clock.** Tests wait for the app to reach a state rather than
+  for a set number of seconds. The few fixed pauses are there when time itself is the point:
+  to check that something does *not* happen (no file appears after the file picker is
+  cancelled), or to let one of the app's time rules pass. Rules like "locks after 30 seconds
+  in the background" are checked on both sides of the limit: still open after 20 seconds,
+  locked after 35.
 - **Causes problems on purpose.** A read-only folder, or a vault file deleted or changed by
   "another app", checks that FevLock never loses data and tells the user what happened.
 - **Leaves evidence when a test fails:** a screenshot, the page's HTML, Android's view tree
@@ -110,10 +117,11 @@ it('US-08 AC1, AC2: Delete in the details removes the entry at once, saves the v
 });
 ```
 
-### Bugs the tests found
+### Bugs found and fixed
 
-While the tests were written and run, 12 bugs turned up in the app. Each was fixed, and a
-test now guards against it coming back. Some examples:
+While the tests were written and run, 12 bugs were logged as defects: 11 found by the tests
+and 1 by hand on a phone. Each was fixed, and a test now guards against it coming back. Some
+examples:
 
 - After **Save a copy as…** the app carried on with the new file, but lost access to it at
   the next restart and said "Vault file not found". Android had given only a temporary
@@ -125,15 +133,17 @@ test now guards against it coming back. Some examples:
 - After **Discard** on unsaved changes, the app asked the same question again at every
   unlock.
 
-Checking by hand on a real phone found others the tests had not, for example Back leaving
-the app when it should have closed the open form. The tests for those came afterwards. The
-full list is in the [test plan](docs/testing/android-e2e-plan.md).
+Before the defect list was started, 7 earlier problems had already been fixed, found partly
+by the tests and partly by hand on a real phone, for example Back leaving the app when it
+should have closed the open form. They are not numbered and are described in the notes of
+the [test plan](docs/testing/android-e2e-plan.md). The 12 logged bugs are listed in
+[defects.md](docs/testing/defects.md), with how each was found and the test that guards it.
 
 ## Achievements
 
-- **Every Android requirement covered and traced.** Each acceptance criterion that applies
-  to Android has an automated test or a written manual check, listed in one table.
-- **12 bugs found and fixed**, each now guarded by a regression test.
+- **Over nine in ten Android acceptance criteria automated**, and every criterion traced to
+  its test or check in one table.
+- **12 bugs logged and fixed**, each now guarded by a regression test.
 - **One suite for two Android versions.** The same 152 tests run on Android 9 and Android 17,
   locally and in CI, with no device-specific code.
 - **A hybrid app automated end to end.** One framework drives both the web page and
@@ -222,7 +232,7 @@ Building the app for Android: [docs/android.md](docs/android.md).
 | [Test strategy](docs/testing/test-strategy.md) | How the app is tested: levels, tools, environments, test data, rules |
 | [Android E2E plan](docs/testing/android-e2e-plan.md) | The test work in phases, with what each phase built and found |
 | [Traceability matrix](docs/testing/traceability.md) | Every acceptance criterion and the test or check that covers it |
-| [Defects](docs/testing/defects.md) | Open bugs and improvements |
+| [Defects](docs/testing/defects.md) | The 12 logged bugs, all fixed, and the improvements that became US-18 |
 | [AutoQA README](autoqa/README.md) | Running and writing the Android tests, and how CI works |
 | [Android notes](docs/android.md) | Building for Android, where data is kept, the native code |
 | [UI test hooks](docs/ui-test-hooks.md) | The test ids the tests use, screen by screen |
@@ -238,8 +248,8 @@ Building the app for Android: [docs/android.md](docs/android.md).
   phone from CI (device clouds are paid), so a real phone is checked by hand with a short
   checklist.
 - Cloud storage such as Google Drive was not tested, and iOS is not supported.
-- Ten tests that depend on the machine's speed are left out of CI runs by default: GitHub's
-  runner for a private repository was too slow for them. They run locally.
+- Ten tests that depend on the machine's speed are left out of CI runs by default: while the
+  repository was private, GitHub's runner (2 vCPUs) was too slow for them. They run locally.
 - Speed is not tracked over time yet (planned as an optional later phase).
 
 ## License

@@ -4,7 +4,8 @@ The work items of the Android E2E suite, in order, with their status. The approa
 [test-strategy.md](test-strategy.md), and the coverage of each criterion in
 [traceability.md](traceability.md).
 
-**Status (2026-12-16):** phases 0–7 and US-18 complete.
+**Status (2026-12-16):** phases 0–7 and US-18 complete: 152 end-to-end tests and 6
+release-gate tests; 12 defects logged and fixed (§2).
 
 Each phase is reviewed before it is committed.
 
@@ -14,10 +15,9 @@ results at that time, so the figures grow from part to part. IDs used in the not
 
 | ID | Meaning |
 |---|---|
-| D1–D9 | Decisions taken before the work started (§1) |
 | SP1–SP7 | Spikes: short experiments that checked a risky technique works before any test depended on it (§3) |
 | T1–T5 | Testability tasks: changes to the app that make it easier to test (§4) |
-| D-01–D-12 | Defects (bugs) found during the test work; all fixed, each with a regression test |
+| D-01–D-12 | Defects (bugs) logged during the test work, from the end of part 3d on; all fixed, each with a regression test ([defects.md](defects.md)) |
 | I-01, I-02 | Improvements: gaps in the stories found while testing; they became story US-18 |
 | US-NN AC n | User story NN, acceptance criterion n ([user stories](../user-stories/README.md)) |
 | TD-01–TD-04 | Technical decisions ([technical-decisions.md](../technical-decisions.md)) |
@@ -30,36 +30,43 @@ Other terms are explained in the [glossary](../glossary.md).
 
 | # | Topic | Decision |
 |---|---|---|
-| D1 | Tools | Appium (UiAutomator2) + WebdriverIO + TypeScript + Mocha |
-| D2 | Execution | Local Windows machine with an emulator; GitHub Actions for smoke on push and runs by hand (phase 7) |
-| D3 | APKs | Debug e2e APK with the UI bundled and test hooks, for UI tests; release APK for the release gate only |
-| D4 | Devices | AVD `fevlock-e2e` (API 37, 360 dp) for the full suite, AVD `fevlock-e2e-api28` for smoke, manual checks on a physical phone. Devices are selected by adb serial |
-| D5 | Test data | `make_test_vault` with fixed seeds, committed fixtures, canary secrets |
-| D6 | Location | Code in `autoqa/`, documents in `docs/testing/`; both committed |
-| D7 | Reporting | Spec + JUnit XML; screenshot, page source and logcat on failure in `autoqa/.artifacts/` |
-| D8 | App changes | Testability changes in the app are approved (tasks T1–T4) |
-| D9 | Minimum WebView | Android System WebView 105 or newer is a platform requirement (TD-04). The API 28 AVD runs WebView 105, the supported minimum; the API 37 AVD covers current WebView versions |
+| 1 | Tools | Appium (UiAutomator2) + WebdriverIO + TypeScript + Mocha |
+| 2 | Execution | Local Windows machine with an emulator; GitHub Actions for smoke on push and runs by hand (phase 7) |
+| 3 | APKs | Debug e2e APK with the UI bundled and test hooks, for UI tests; release APK for the release gate only |
+| 4 | Devices | AVDs `fevlock-e2e` (API 37, 360 dp) and `fevlock-e2e-api28` (API 28), both for the full suite; manual checks on a physical phone. Devices are selected by adb serial |
+| 5 | Test data | `make_test_vault` with fixed seeds, committed fixtures, canary secrets |
+| 6 | Location | Code in `autoqa/`, documents in `docs/testing/`; both committed |
+| 7 | Reporting | Spec + JUnit XML; screenshot, page source and logcat on failure in `autoqa/.artifacts/` |
+| 8 | App changes | Testability changes in the app are approved (tasks T1–T5) |
+| 9 | Minimum WebView | Android System WebView 105 or newer is a platform requirement (TD-04). The API 28 AVD runs WebView 105, the supported minimum; the API 37 AVD covers current WebView versions |
 
 ## 2. Phases
 
-| Phase | Deliverable | Status |
-|---|---|---|
-| 0 | AVDs, Appium installed, spikes SP1–SP6 completed | done |
-| 1 | AutoQA skeleton: one passing test, failure evidence | done |
-| 2 | Testability tasks T1–T4, seeding helpers, screen objects, `@smoke` | done |
-| 3 | Regression for US-01…US-13 | done |
-| 4 | `@android-platform` | done |
-| 5 | `@save-problems` (US-17) | done |
-| 6 | Release gate, secret scans, traceability complete | done |
-| 7 | CI on GitHub Actions | done |
-| US-18 | Get back to a vault on Android: the app change and its tests | done |
-| 8 (optional) | Performance trends | — |
+The E2E tests column is the size of the suite when the phase ended; the 6 release-gate tests
+are counted apart.
+
+| Phase | Deliverable | E2E tests | Defects fixed | Status |
+|---|---|---|---|---|
+| 0 | AVDs, Appium installed, spikes SP1–SP6 completed | — | — | done |
+| 1 | AutoQA skeleton: one passing test, failure evidence | 1 | — | done |
+| 2 | Testability tasks T1–T4, seeding helpers, screen objects, `@smoke` | 19 | — | done |
+| 3 | Regression for US-01…US-13 | 91 | D-01 | done |
+| 4 | `@android-platform` | 116 | D-02 to D-06 | done |
+| 5 | `@save-problems` (US-17) | 139 | D-07 to D-12 | done |
+| 6 | Release gate, secret scans, traceability complete | 141, and the 6 gate tests | — | done |
+| 7 | CI on GitHub Actions | 141 | — | done |
+| US-18 | Get back to a vault on Android: the app change and its tests | 152 | — | done |
+| 8 (optional) | Performance trends | — | — | — |
+
+**Final totals:** 152 end-to-end tests and 6 release-gate tests; 12 defects logged and fixed
+(D-01 to D-12, listed in [defects.md](defects.md)), plus 7 earlier fixes in part 3d that came
+before the list; 2 improvements (I-01, I-02), which became US-18.
 
 ### Phase 0 — Setup and spikes
 
 - [x] Install the Appium server and the UiAutomator2 driver; verify with `appium driver doctor uiautomator2` (Appium 4.1.0, UiAutomator2 10.8.3; no required fixes).
 - [x] Create AVD `fevlock-e2e`: API 37, x86_64, custom hardware profile 1080 × 2400 at 480 dpi (Google Play image, WebView 145). Since 4b both AVDs show a navigation bar, as phones do (`hw.mainKeys = no` in the AVD's `config.ini`).
-- [x] Create AVD `fevlock-e2e-api28`: API 28, x86_64, Google Play image (ships WebView 69; see D9).
+- [x] Create AVD `fevlock-e2e-api28`: API 28, x86_64, Google Play image (ships WebView 69; see decision 9).
 - [x] Install WebView 105.0.5195.136 on `fevlock-e2e-api28` (Chromedriver 137+ cannot automate Android 9; see SP1). Method: verify the APK's signing certificate against `/system/app/WebViewStub` (SHA-256 `6faf3c41…6fe5`), `cmd webviewupdate enable-redundant-packages`, `adb install`, `pm enable com.google.android.webview`, `cmd webviewupdate set-webview-implementation com.google.android.webview`. The APK is kept outside git. Since 7b: `npm run autoqa:webview -- api28 <APK>`.
 - [x] SP1 (§3).
 - [x] SP2–SP6 (§3).
@@ -120,7 +127,7 @@ phases 4–6; US-11 AC 8 (query not stored) to phase 6.
   - `generator` screen object: `toggle(set)` (the visible label), `dragLength()` (a finger drag on the slider, `dragAcross()`), `nextPassword()`. `main.openGroup()`, `waitForKeyboard()`.
   - `check_vault --entries` reports the notes text, so search results are compared with the expected set computed from the vault file. Each field is proved with a query that some entry matches only through that field (`queryOnlyIn()`).
   - AC 8 greps the app's folder (`run-as`) and logcat for the query. adbd logs shell commands, so the grep pattern is spelled so it doesn't contain the query.
-  - Defects found and fixed in the app:
+  - Fixed in the app during this part, before the defect list was started (so not numbered):
     - The generator was not a bottom sheet on phones (US-10 AC 1).
     - With the keyboard open, Back cleared the search instead of closing the keyboard (Android 13+, when typed after the keyboard opened; test in `us-16-android-layout.e2e.ts`).
     - Found on the phone after the sheet fix: a slow tap on the dimmed form closed the sheet as the finger went down, and the finger's release then reached the form under it. The backdrop now takes the whole tap (`pressAt()`: a press held for a given time).
@@ -253,7 +260,7 @@ No scheduled runs: smoke on push, everything else by hand.
   - Results: `scripts/ci-summary.ts` writes totals, failed tests with their messages and the secret scan to the run's page; `autoqa/.artifacts/` is attached for 14 days.
   - Safety: read-only token, actions pinned to commits, no `pull_request` trigger, no secrets, job time limits.
   - Found on the runners: `avdmanager` writes the AVD's `.ini` under `$XDG_CONFIG_HOME/.android/avd`, where the emulator does not look (`ANDROID_AVD_HOME` does not change it), so `autoqa:avd` writes it. `upload-artifact` skips hidden folders such as `.artifacts` unless told otherwise. The image install takes about 50 s, so it is not cached.
-  - The runner (2 vCPUs on a private repository) is slow: WebDriver commands take 2–6 times as long as on the desktop, and are slowest in the first minutes after boot.
+  - The runner (2 vCPUs while the repository was private) is slow: WebDriver commands take 2–6 times as long as on the desktop, and are slowest in the first minutes after boot.
     - The US-08 AC 3 smoke test spent Undo's 5 s on checks and missed it (7 s). It now taps Undo right after the swipe and checks afterwards, with the list count recorded by the page (`main.recordCounts()`). Even so, the tap cannot be made reliably fast there: a native tap found through the accessibility tree took 6.7 s on the runner while Chromium rebuilt the page's tree.
     - Tests that depend on the emulator's speed are tagged `@timing`: US-08 AC 3 and the two AC 4 timing tests, and the 7 that failed in a full regression on the runner (US-02 AC 10, frame gaps of 1,033 ms against 400; US-08 AC 1–2, Undo gone; US-09 AC 4, the 1 s checkmark; US-09 AC 5, the "before 30 s" check came after 30 s; D-03, more than 30 s of steps inside the copy toast; US-16 AC 12 and 13, the 3 s "Copy saved" toast read after the picker). Push runs leave them out, and so does the run form unless the box is unticked.
     - In two runs System UI or the launcher stopped responding, and the "isn't responding" dialog took the native input (system back, the swipe) of the two smoke tests that use it; WebDriver clicks inside the page still worked. Hiding error dialogs (`hide_error_dialogs`) was tried and dropped: Android then ends a stuck app instead, and it ended FevLock during its first, slow start (more than 5 s to its first focus event). `ro.hw_timeout_multiplier`, which lengthens Android's limits on slow devices, cannot be set on the emulator (`-prop` takes `qemu.*` only). Now `startFresh()` taps Wait (`android:id/aerr_wait`) when the dialog has focus, as a person would; a dialog whose app responds again closes by itself. Checked on API 37 with the e2e app stopped by `kill -STOP` during a session.
@@ -287,7 +294,7 @@ tests go together, in two parts.
   - Finding: Android 10 and later end FevLock's permission when the file is deleted in the Files app (SP7), but not when another app deletes it by its path (`rm` in the tests): the permission stays for an address that no longer exists. Checking the permission alone showed Save it here again for a file FevLock could not write; the provider check fixes it, and the wording of US-18 AC 11 now says the address ends with the file.
   - Tests: 3 tests in `specs/us-18-android-vault-access.e2e.ts` on API 37 (AC 11–14 and 16; skipped on API 28, where the US-17 AC 5 test covers AC 10). The US-17 AC 5 test checks Save it again… on API 29 and later. `createFileName()` reads the name the "create file" picker suggests. AC 15 and the Files-app case are covered by unit tests.
   - Finding: a file saved through the "create file" picker into Downloads also gets an entry in Android's download list, which outlives the file; the picker then showed a later file of the same name as that old entry, twice after two runs. `clearDownloads()` now clears the download list too (`pm clear com.android.providers.downloads`), and the picker helpers choose the Downloads root by its id.
-  - Results: API 37, US-18 11 of 11 (2:57), US-17 15 of 15, US-16 22 of 22, US-02 18 of 18; API 28, US-18 8 of 8 (1:18, the three tests above skipped), US-17 16 of 16, US-16 22 of 22, US-02 18 of 18. Rust 76 unit tests and clippy clean; UI 296 tests, svelte-check clean.
+  - Results: API 37, US-18 11 of 11 (2:57), US-17 15 of 15, US-16 22 of 22, US-02 18 of 18; API 28, US-18 8 of 8 (1:18, the three tests above skipped), US-17 16 of 16, US-16 22 of 22, US-02 18 of 18. `src-tauri` Rust tests 76 of 76 and clippy clean; UI 296 tests, svelte-check clean.
 
 ### Phase 8 — Performance trends (optional)
 
@@ -313,7 +320,7 @@ tests go together, in two parts.
 |---|---|---|---|
 | T1 | `npm run android:e2e`: debug x86_64 APK with the UI bundled, installed as `io.github.wopeh.fevlock.e2e` ("FevLock E2E"): `FEVLOCK_E2E=1` makes `build.gradle.kts` add `applicationIdSuffix = ".e2e"` and the `src/e2e/res` names to the debug build. Output `src-tauri/gen/android/app/build/outputs/apk/e2e/fevlock-e2e.apk`; AutoQA's default APK and app id | WebView debugging for Appium; data safety (strategy §5) | done |
 | T2 | Debug builds read `FEVLOCK_IDLE_SECS` at runtime (desktop) or else at build time (`option_env!`); `npm run android:e2e` builds with 60 s. Measured: unlocked at 50 s, locked at 60.1 s | US-03 AC 2 without a 5-minute wait | done |
-| T3 | `check_vault <file> <password> [--entries]` example in `fevlock-core`: one JSON line with the vault id, name, entry, favorite and group counts, sorted titles and a SHA-256 content hash (name, groups, entries; not nonces or `saved_at`), or the open error kind and message; exit 1 on error. 0.2 s for 1,000 entries. `--entries` adds each entry's non-secret fields (no password or notes) | Oracle for persistence and US-17 AC 9 | done |
+| T3 | `check_vault <file> <password> [--entries]` example in `fevlock-core`: one JSON line with the vault id, name, entry, favorite and group counts, sorted titles and a SHA-256 content hash (name, groups, entries; not nonces or `saved_at`), or the open error kind and message; exit 1 on error. 0.2 s for 1,000 entries. `--entries` adds each entry's fields except the password (only whether it is set) | Oracle for persistence and US-17 AC 9 | done |
 | T4 | `autoqa/support/fixtures.ts`: bad vaults made at test time from a valid one (wrong magic, truncated header, KDF memory 2 GiB, version 2, unknown KDF id, unknown cipher id); each verified against `check_vault` | US-02 AC 5–7 | done |
 | T5 | Test ids `entry-avatar`, `detail-avatar` and `toast-bar`; `data-copied` on the large copy buttons | US-04 AC 2, US-06 AC 2, US-09 AC 3–4 without CSS-class selectors | done |
 

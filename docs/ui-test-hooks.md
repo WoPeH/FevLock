@@ -5,12 +5,13 @@ the ids are part of the app's contract and only change together with this docume
 Inputs also have real `<label>`s, errors use `role="alert"`, dialogs use `role="alertdialog"`,
 and the list is a `listbox` of `option`s, so role/label queries work too.
 
-Covered: US-01 to US-13 and US-17 (desktop), the phone layout (US-16) and getting back to a
+Hooks are listed for: US-01 to US-13 and US-17 (desktop), the phone layout (US-16) and getting back to a
 vault on Android (US-18). The Android E2E suite that uses these hooks is described in the
 [test strategy](testing/test-strategy.md); terms are explained in the [glossary](glossary.md).
 
-Each section ends with **Worth a UI test**: behaviour that the component tests only cover
-with a faked Rust side, so a real end-to-end test adds value.
+Most sections end with **End to end**: what the Android E2E suite covers there beyond the
+component tests (which fake the Rust side), and what is desktop-only or checked by hand. The
+full coverage per criterion is in [traceability.md](testing/traceability.md).
 
 ## Test data
 
@@ -79,7 +80,8 @@ Exactly one screen root is shown at a time (during a transition the old one fade
 | `create-overwrite-dialog` | "Replace existing file?" dialog (US-01 AC 7) |
 | `create-overwrite-confirm` / `create-overwrite-cancel` | Its **Replace** / **Cancel** buttons (Esc = Cancel) |
 
-**Worth a UI test:** the real file is created and the app shows it on the next start (AC 8).
+**End to end:** the real file is created and the app shows it on the next start (AC 8):
+`specs/us-01-create-vault.e2e.ts`.
 
 ## Unlock
 
@@ -133,8 +135,9 @@ Back closes it, like **Cancel**.
 The message names the recovery copy's `saved_at` in the device's format: day and short month,
 then the time as hh:mm ("8 Dec, 14:32").
 
-**Worth a UI test:** make a save fail (read-only file), wait for auto-lock (`FEVLOCK_IDLE_SECS`),
-unlock again and check the dialog appears and restores the change (US-17 AC 4).
+**End to end:** a save that fails before a lock leaves a recovery copy, and the next unlock
+offers to restore it (US-17 AC 4, `specs/us-17-save-problems.e2e.ts`); the dialog's three
+cases (US-02 AC 11, `specs/us-02-unlock-vault.e2e.ts`).
 
 ## Main view: sidebar and status bar
 
@@ -224,8 +227,9 @@ to their new places in 200 ms. A row that goes collapses from the bottom and fad
 same 200 ms (a copy with the class `ghost` and no test ids), in step with the rows below
 closing the gap, so two rows never show in one spot. Nothing moves while scrolling.
 
-**Worth a UI test:** smooth scrolling with 1,000 entries (AC 7); ↑/↓/Home/End/Enter (AC 5);
-sort order after renaming an entry (US-07 AC 9).
+**End to end:** the sort order after renaming an entry (US-07 AC 9,
+`specs/us-07-edit-entry.e2e.ts`). Not automated: smooth scrolling with 1,000 entries (AC 7,
+checked by hand) and ↑/↓/Home/End/Enter (AC 5, desktop only).
 
 ## Favorites (US-13)
 
@@ -241,8 +245,8 @@ sort order after renaming an entry (US-07 AC 9).
 - On touch screens (`pointer: coarse`) and always in the Android app (`html.android`), each
   heart has a 48 × 48 hit area.
 
-**Worth a UI test:** the favorite survives lock and unlock (AC 4); the row leaves *Favorites*
-with the animation (AC 5).
+**End to end:** the favorite survives lock and unlock (AC 4), and a removed favorite leaves
+*Favorites* (AC 5): `specs/us-13-favorites.e2e.ts`. The animation is checked by hand.
 
 ## Search (US-11)
 
@@ -265,8 +269,10 @@ with the animation (AC 5).
 - Search runs in Rust (`search_entries`): 1,000 entries take about 1 ms in a release build
   (`cargo test -p fevlock-core --release --test performance -- --ignored --nocapture`).
 
-**Worth a UI test:** typing fast in a 1,000-entry vault never leaves results for an older
-query on screen (AC 10); results appear within 50 ms of a key press (AC 7).
+**End to end:** filtering over each field and every group, highlights, the empty state,
+clearing, and that the query is never stored (AC 1–6, 8): `specs/us-11-search.e2e.ts`.
+Not automated end to end: AC 10 (older results never replace newer ones) has lower-level
+tests; AC 7 (results within 50 ms of a key press) is left to a check by hand.
 
 ## Details panel (US-06)
 
@@ -290,8 +296,8 @@ Fields that are empty are not rendered; their wrappers are `detail-username-fiel
 Copy buttons, the large ones on the phone included, have `data-copied="true"` for about 1 s
 after a copy (checkmark, US-09 AC 4).
 
-**Worth a UI test:** the revealed password is hidden again after selecting another entry,
-closing the panel, or locking (AC 4); the URL opens the browser (AC 5).
+**End to end:** the revealed password is hidden again when the details close (AC 4), and the
+website opens in the browser (AC 5): `specs/us-06-view-entry.e2e.ts`.
 
 ## Add / edit form (US-05, US-07)
 
@@ -314,9 +320,9 @@ closing the panel, or locking (AC 4); the URL opens the browser (AC 5).
 | `form-discard-dialog` | "Discard changes?" (only when something changed) |
 | `form-discard-confirm` / `form-discard-cancel` | **Discard** / **Keep editing** (Esc = Keep editing) |
 
-**Worth a UI test:** after editing with the password untouched, the old password still copies
-(US-07 AC 5); clearing a revealed password saves the entry with none (AC 6); saving without
-changes leaves the file's modified time alone (AC 8).
+**End to end:** after an edit that leaves the password untouched, the old password still
+copies (US-07 AC 5); clearing a revealed password saves the entry with none (AC 6); saving
+without changes does not write the file (AC 8): `specs/us-07-edit-entry.e2e.ts`.
 
 ## Password generator (US-10)
 
@@ -335,8 +341,8 @@ Esc, a click outside or, on Android, system back closes it. It starts from the d
 every time (AC 7). The checkboxes are invisible: tap the toggle around them (their parent
 `<label>`).
 
-**Worth a UI test:** every generated password contains at least one character of each set
-that is on (AC 6), over many regenerations.
+**End to end:** every generated password contains at least one character of each set that
+is on (AC 6), over several samples: `specs/us-10-generate-password.e2e.ts`.
 
 ## Right-click menu (US-08 AC 1, US-12 AC 4)
 
@@ -379,8 +385,9 @@ Drags use mouse events, not HTML drag and drop, so automation must send real mou
 down/move/up (for example WebdriverIO `dragAndDrop` with intermediate moves, or Playwright
 `mouse.down/move/up`), not synthetic `dragstart`/`drop` events.
 
-**Worth a UI test:** group changes survive lock and unlock; the moved entries keep all their
-fields (AC 5); a drag onto each group, and a cancelled drag (AC 9).
+**End to end:** new, renamed and deleted groups are checked in the saved file, and a deleted
+group's entries move to the default group (AC 5): `specs/us-12-groups.e2e.ts`. Not
+automated: dragging a row onto a group (AC 9, desktop only).
 
 ## Toasts (US-08, US-09)
 
@@ -399,9 +406,11 @@ the page), toasts are hidden (`visibility: hidden`) and come back when it closes
 toasts on the details sit at the bottom of the screen; elsewhere they sit above the height of
 the bottom bar and the + button.
 
-**Worth a UI test:** Undo after 4 s works, after 6 s it doesn't (US-08 AC 2–4); the
-clipboard is empty 30 s after copying, but text copied by the user afterwards is kept
-(US-09 AC 5); Win+V history doesn't contain a copied password (AC 7).
+**End to end:** Undo works at 4 s and is gone at 6 s (US-08 AC 2–4,
+`specs/us-08-delete-entry.e2e.ts`); the clipboard is empty 30 s after a copy, but text
+copied afterwards is kept (US-09 AC 5, `specs/us-09-copy-to-clipboard.e2e.ts`). Not
+automated: keeping a copied password out of the clipboard history (AC 7). It is checked by
+hand: Win+V on Windows, the keyboard's clipboard preview on Android.
 
 ## Save problems (US-17)
 
@@ -431,9 +440,9 @@ How to cause each problem:
 | Conflict (`conflict`) | Copy `<vault>.bak` over the vault file while it is open, then change an entry |
 | Outside change | Same as conflict, but don't change anything: click another window, then back |
 
-**Worth a UI test:** each row of the table above, end to end, including that **Cancel** in the
-conflict dialog leaves the file untouched (AC 6) and that the file on disk is always a complete
-vault (AC 9).
+**End to end:** each row of the table above, including that **Cancel** in the conflict dialog
+leaves the file untouched (AC 6) and that every file a test touches holds a complete vault
+afterwards (AC 9): `specs/us-17-save-problems.e2e.ts`.
 
 ## Keyboard
 

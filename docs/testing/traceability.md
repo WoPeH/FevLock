@@ -12,12 +12,17 @@ terms are explained in the [glossary](../glossary.md).
 | `planned` | An Android E2E test will cover it; not written yet |
 | `automated` | An E2E test covers it (see the Test column) |
 | `lower-level` | Covered by Rust or Vitest tests; no E2E needed |
-| `manual` | Checked by hand (strategy §12) or by a performance trend |
+| `manual` | Not automated; left to a check by hand. The checks in strategy §12 are done on a phone for each release APK; rows in the perf suite are planned as performance trends (phase 8) |
 | `n/a` | Does not apply to Android (desktop-only: keyboard shortcuts, hover, window size…) |
 
 **Suites:** smoke, reg (regression), plat (`@android-platform`), save (`@save-problems`),
 gate (release gate), perf (phase 8). Tests are named after the criterion, for example
 `US-08 AC3: …`, so a search for `US-08 AC3` finds them.
+
+**Summary:** the user stories have 158 acceptance criteria. 13 are desktop-only (`n/a`). Of
+the 145 that apply to Android, 134 are covered by automated tests (127 end to end, 7 by
+lower-level tests only) and 11 are `manual`. The release-build and Definition of Done rules at
+the end, and the US-16 UI notes row, are automated as well.
 
 Last updated: 2026-12-16.
 

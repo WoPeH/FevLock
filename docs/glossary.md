@@ -10,7 +10,7 @@ Plain explanations of the words used in FevLock's documents.
 | **Master password** | The one password that unlocks the vault |
 | **Entry** | One saved login: title, username, password, website and notes |
 | **Recovery copy** | A spare copy of the vault in FevLock's private folder. If saving to the real file fails, the latest changes are still there, and the next unlock offers to restore them |
-| **Picker file** | A vault file opened through Android's file picker (for example in Downloads), rather than one in the app's own folder |
+| **Picker file** (picked file) | A vault file opened through Android's file picker (for example in Downloads), rather than one in the app's own folder |
 | **User story** (US-01 … US-18) | A short description of something a user wants to do, and why: "As a user, I want to copy a password with one click, so that I can paste it without showing it on screen." Each story has its own file in [user-stories/](user-stories/README.md) |
 | **Acceptance criterion** (AC) | One concrete, testable rule inside a user story. "US-08 AC3" means rule 3 of story 8. Test names start with it, so a search for "US-08 AC3" finds the test |
 | **Given / When / Then** | The format of the acceptance criteria: the starting situation, the action, the expected result |
@@ -30,7 +30,7 @@ Plain explanations of the words used in FevLock's documents.
 | **Unit test, component test** | A test of one small piece on its own: a Rust function, or one screen of the UI with the rest faked |
 | **Property test** | A unit test that tries many random inputs and checks that a rule holds for all of them, for example "anything saved can be loaded back unchanged" |
 | **Smoke tests** | A short set of tests that checks the main path still works: create a vault, unlock, add, delete. Quick enough to run on every change |
-| **Regression tests** | The full set of tests, run to make sure nothing that used to work has broken |
+| **Regression test** | A test that fails if a fixed bug comes back. The *regression suite* is the full set of tests, run to make sure nothing that used to work has broken |
 | **Release gate** | Checks a release build must pass before it is shared. Here: no internet permission, cannot be debugged, screenshots blocked, no cloud backup |
 | **Manual check** | A check done by a person by hand, for things a test on an emulator cannot judge, such as how smooth scrolling feels on a real phone |
 | **Suite, tag** | A suite is a named group of tests. A tag such as `@smoke`, `@slow` or `@security` in a test's title puts it in a group, so a run can pick it |
