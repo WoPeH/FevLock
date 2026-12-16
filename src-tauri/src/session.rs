@@ -68,6 +68,9 @@ struct OpenVault {
     /// Deleted entries that can still be restored with "Undo" (US-08).
     /// Dropping one makes the deletion final and wipes its data.
     deleted: Vec<(DeletedEntry, Instant)>,
+    /// "Save it here again" did not bring the picker file back: its address can't be
+    /// written, whatever Android's permission list still says (US-18 AC 11).
+    rewrite_failed: bool,
 }
 
 impl OpenVault {
@@ -84,6 +87,7 @@ impl OpenVault {
             app_data_dir,
             problem: None,
             deleted: Vec::new(),
+            rewrite_failed: false,
         }
     }
 
@@ -101,8 +105,25 @@ impl OpenVault {
         self.record(result);
     }
 
+    /// The vault goes on in another file: what was learnt about the old address no
+    /// longer applies.
+    fn move_to(&mut self, location: Location) {
+        self.location = location;
+        self.rewrite_failed = false;
+    }
+
     fn record(&mut self, result: Result<(), SaveError>) {
-        self.problem = result.err().map(|e| SaveProblem::from(&e));
+        self.problem = result.err().map(|e| {
+            let mut problem = SaveProblem::from(&e);
+            // A deleted picker file can be written again only where its address still
+            // works (US-18 AC 10, AC 11); once writing there failed, it does not.
+            if let (SaveProblemKind::Missing, Location::Picked { uri, .. }) =
+                (problem.kind, &self.location)
+            {
+                problem.can_save_here = !self.rewrite_failed && self.files.can_write(uri);
+            }
+            problem
+        });
     }
 }
 
@@ -166,6 +187,9 @@ pub enum SaveProblemKind {
 pub struct SaveProblem {
     pub kind: SaveProblemKind,
     pub message: String,
+    /// For `Missing`: "Save it here again" can write the old address. When it can't (a
+    /// picker file on Android 10 and later), the banner offers "Save it again…" (US-18).
+    pub can_save_here: bool,
 }
 
 impl From<&SaveError> for SaveProblem {
@@ -178,6 +202,7 @@ impl From<&SaveError> for SaveProblem {
         SaveProblem {
             kind,
             message: e.to_string(),
+            can_save_here: true,
         }
     }
 }
@@ -544,7 +569,7 @@ impl Session {
                 open.vault.restore(found.version);
                 let files = open.files.clone();
                 file_at(&copy, &*files, &open.app_data_dir).save_copy_as(&mut open.vault)?;
-                open.location = copy;
+                open.move_to(copy);
             }
         }
         // The copy has served, except after a Restore of a picker file: that save wrote the
@@ -920,7 +945,45 @@ impl Session {
         let open = self.open.as_mut().ok_or_else(CommandError::no_vault_open)?;
         let files = open.files.clone();
         let result = file_at(&open.location, &*files, &open.app_data_dir).save_new(&mut open.vault);
+        if matches!(result, Err(SaveError::Missing)) && open.location.is_picked() {
+            open.rewrite_failed = true;
+        }
         open.record(result);
+        self.overview()
+    }
+
+    /// For "Save it again…" (US-18 AC 11): the file name to suggest, and the old address.
+    pub fn save_again_target(&self) -> Result<(String, String), CommandError> {
+        match &self.open_ref()?.location {
+            Location::Picked { uri, name } => Ok((name.clone(), uri.clone())),
+            Location::File(_) => Err(CommandError::internal("not a picker file")),
+        }
+    }
+
+    /// "Save it again…" (US-18 AC 12–15): the vault goes to the new file the user picked,
+    /// with its vault id: it is the same vault, not a copy. As every picker save: the
+    /// recovery copy first, then the file, read back (TD-02 B). On success FevLock goes on
+    /// with the new file; if the write fails, the banner says why (US-17 AC 1), and the
+    /// new file's permission is given back.
+    pub fn save_again_at(&mut self, dest: Location) -> Result<VaultOverview, CommandError> {
+        let open = self.open.as_mut().ok_or_else(CommandError::no_vault_open)?;
+        let files = open.files.clone();
+        let result = file_at(&dest, &*files, &open.app_data_dir).save_new(&mut open.vault);
+        if let Err(e) = result {
+            open.record(Err(e));
+            if let Location::Picked { uri, .. } = &dest {
+                files.release(uri);
+            }
+            return self.overview();
+        }
+        open.move_to(dest);
+        open.problem = None;
+        let (location, id, name) = (
+            open.location.clone(),
+            open.vault.vault_id(),
+            open.vault.name().to_owned(),
+        );
+        self.remember_parts(&location, id, name);
         self.overview()
     }
 
@@ -930,7 +993,7 @@ impl Session {
         let open = self.open.as_mut().ok_or_else(CommandError::no_vault_open)?;
         let files = open.files.clone();
         file_at(&dest, &*files, &open.app_data_dir).save_copy_as(&mut open.vault)?;
-        open.location = dest;
+        open.move_to(dest);
         open.problem = None;
         let (location, id, name) = (
             open.location.clone(),
@@ -2270,6 +2333,152 @@ mod tests {
         let overview = s.force_save().unwrap();
         assert!(overview.save_problem.is_none());
         assert!(files.get(URI).is_some());
+    }
+
+    // ----- Saving a deleted picker file again (US-18 AC 10–15) -------------------------
+
+    const NEW_URI: &str = "content://com.android.providers.downloads.documents/document/77";
+
+    fn missing(s: &mut Session, title: &str) -> SaveProblem {
+        let overview = s.add_entry(input(title, set("x"))).unwrap().overview;
+        assert_eq!(overview.save_state, SaveState::NotSaved);
+        let problem = overview.save_problem.expect("a save problem");
+        assert_eq!(problem.kind, SaveProblemKind::Missing);
+        problem
+    }
+
+    #[test]
+    fn save_it_here_again_is_offered_while_the_old_address_can_be_written() {
+        // Android 9: the permission stays with the address (AC 10).
+        let dir = TempDir::new().unwrap();
+        let (mut s, files) = picked_session(&dir);
+        unlock(&mut s).unwrap();
+        files.remove(URI);
+        assert!(missing(&mut s, "GitHub").can_save_here);
+        assert!(s.force_save().unwrap().save_problem.is_none());
+        assert!(files.get(URI).is_some());
+
+        // Android 10 and later: the permission ended with the file (AC 11).
+        let dir = TempDir::new().unwrap();
+        let (mut s, files) = picked_session(&dir);
+        unlock(&mut s).unwrap();
+        files.remove_with_permission(URI);
+        assert!(!missing(&mut s, "GitHub").can_save_here);
+        assert!(!s.force_save().unwrap().save_problem.unwrap().can_save_here);
+        assert!(files.get(URI).is_none());
+
+        // A file path can always be written again (US-17 AC 5).
+        let dir = TempDir::new().unwrap();
+        let mut s = session(&dir);
+        let path = create(&mut s, &dir, "Local");
+        fs::remove_file(&path).unwrap();
+        assert!(missing(&mut s, "GitHub").can_save_here);
+    }
+
+    #[test]
+    fn a_failed_save_it_here_again_offers_save_it_again_from_then_on() {
+        // The permission is still listed, but the address no longer takes a write: a save
+        // just after the delete, or a provider whose documents don't come back.
+        let dir = TempDir::new().unwrap();
+        let (mut s, files) = picked_session(&dir);
+        unlock(&mut s).unwrap();
+        files.remove(URI);
+        *files.fail_writes.lock().unwrap() = Some(std::io::ErrorKind::NotFound);
+        assert!(missing(&mut s, "GitHub").can_save_here);
+
+        let problem = s.force_save().unwrap().save_problem.unwrap();
+        assert_eq!(problem.kind, SaveProblemKind::Missing);
+        assert!(!problem.can_save_here);
+        assert!(
+            !missing(&mut s, "Later").can_save_here,
+            "for every later save too"
+        );
+
+        // A new file starts afresh.
+        *files.fail_writes.lock().unwrap() = None;
+        let dest = Location::Picked {
+            uri: NEW_URI.into(),
+            name: "Drive vault.fevlock".into(),
+        };
+        assert!(s.save_again_at(dest).unwrap().save_problem.is_none());
+        files.remove(NEW_URI);
+        assert!(missing(&mut s, "After").can_save_here);
+    }
+
+    #[test]
+    fn save_it_again_writes_the_same_vault_to_the_new_file_and_goes_on_with_it() {
+        let dir = TempDir::new().unwrap();
+        let (mut s, files) = picked_session(&dir);
+        unlock(&mut s).unwrap();
+        add(&mut s, "Saved before");
+        let vault_id = s.config.vault.as_ref().unwrap().vault_id;
+        files.remove_with_permission(URI);
+        missing(&mut s, "GitHub");
+
+        // The picker gets the old file name and the old address (AC 11).
+        assert_eq!(
+            s.save_again_target().unwrap(),
+            ("Drive vault.fevlock".to_owned(), URI.to_owned())
+        );
+        let dest = Location::Picked {
+            uri: NEW_URI.into(),
+            name: "Drive vault.fevlock".into(),
+        };
+        let overview = s.save_again_at(dest).unwrap();
+
+        // Saved, with the vault id it had: the same vault (AC 12).
+        assert_eq!(overview.save_state, SaveState::Saved);
+        assert!(overview.save_problem.is_none());
+        let written = files.get(NEW_URI).unwrap();
+        let header = fevlock_core::Header::decode(&written).unwrap();
+        assert_eq!(header.vault_id, vault_id);
+        assert_eq!(
+            recovery_bytes(&s).unwrap(),
+            written,
+            "the recovery copy first"
+        );
+        // FevLock remembers the new file and gives the old address back (AC 13).
+        let remembered = s.config.vault.clone().unwrap();
+        assert_eq!(remembered.path, PathBuf::from(NEW_URI));
+        assert_eq!(remembered.vault_id, vault_id);
+        assert_eq!(remembered.file_name.as_deref(), Some("Drive vault.fevlock"));
+        assert_eq!(*files.released.lock().unwrap(), vec![URI.to_owned()]);
+
+        // Later changes are saved there, and the vault opens from it.
+        add(&mut s, "Later");
+        assert_ne!(nonce_of(&files.get(NEW_URI).unwrap()), header.nonce);
+        reopen(&mut s);
+        assert_eq!(s.list_entries(View::All).unwrap().len(), 3);
+    }
+
+    #[test]
+    fn save_it_again_that_fails_shows_why_and_keeps_the_old_file() {
+        let dir = TempDir::new().unwrap();
+        let (mut s, files) = picked_session(&dir);
+        unlock(&mut s).unwrap();
+        files.remove_with_permission(URI);
+        missing(&mut s, "GitHub");
+        let config = s.config.clone();
+        *files.fail_writes.lock().unwrap() = Some(std::io::ErrorKind::PermissionDenied);
+
+        let overview = s
+            .save_again_at(Location::Picked {
+                uri: NEW_URI.into(),
+                name: "Drive vault.fevlock".into(),
+            })
+            .unwrap();
+
+        // The flow of a failed save (US-17 AC 1, AC 15): Not saved, the reason, Retry.
+        assert_eq!(overview.save_state, SaveState::NotSaved);
+        assert_eq!(overview.save_problem.unwrap().kind, SaveProblemKind::Io);
+        assert!(files.get(NEW_URI).is_none());
+        assert_eq!(s.config, config, "still the old file");
+        assert_eq!(*files.released.lock().unwrap(), vec![NEW_URI.to_owned()]);
+        // The changes stay in the app; once writes work, Retry finds the old file gone.
+        *files.fail_writes.lock().unwrap() = None;
+        let problem = s.retry_save().unwrap().save_problem.unwrap();
+        assert_eq!(problem.kind, SaveProblemKind::Missing);
+        assert!(!problem.can_save_here);
     }
 
     #[test]

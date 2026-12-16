@@ -23,7 +23,7 @@ so that **a vault on my phone never becomes unreachable, even after I open anoth
 
 ### Saving a deleted picker file again (I-02)
 10. **Given** a picker file was moved or deleted while the vault was open, and FevLock **can still write to the file's old address** (for example Android 9, where the address is the path), **when** I tap **Save it here again**, **then** the file is written again at that address, as in US-17 AC 5.
-11. **Given** a picker file was moved or deleted and FevLock **can no longer write to the old address** (Android 10 and later: the permission ends with the file), **then** the banner's button reads **Save it again…**, and tapping it opens the system "create file" picker with the old file name filled in.
+11. **Given** a picker file was moved or deleted and FevLock **can no longer write to the old address** (Android 10 and later: the file's address ends with the file), **then** the banner's button reads **Save it again…**, and tapping it opens the system "create file" picker with the old file name filled in.
 12. **Given** I confirm the picker from AC 11, **then** the vault is written to the new file with its **current vault id** (it is the same vault, not a copy). The recovery copy is written first, the file is read back and compared (TD-02 B), the banner closes and the state becomes *Saved*.
 13. **Given** the save in AC 12 succeeded, **then** FevLock keeps a lasting read/write permission for the new file, remembers its address and file name in the app config, and saves all later changes there.
 14. **Given** the picker from AC 11 is open, **when** I cancel it, **then** nothing is written, the banner stays and the state stays *Not saved*.

@@ -10,6 +10,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.PersistableBundle
 import android.os.Process
+import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import android.util.Base64
 import androidx.activity.result.ActivityResult
@@ -34,6 +35,8 @@ class CreateDocumentArgs {
   lateinit var name: String
   /** FevLock goes on with the new file, so it keeps a lasting read/write permission. */
   var keep: Boolean = false
+  /** Where the picker should start ("Save it again…", US-18): the old file's address. */
+  var initialUri: String? = null
 }
 
 @InvokeArg
@@ -175,6 +178,8 @@ class FevLockPlugin(private val activity: Activity) : Plugin(activity) {
       // No MIME type is registered for .fevlock; this keeps the name as typed.
       type = "application/octet-stream"
       putExtra(Intent.EXTRA_TITLE, args.name)
+      // A hint: the picker opens in its usual folder when it can't find this one.
+      args.initialUri?.let { putExtra(DocumentsContract.EXTRA_INITIAL_URI, Uri.parse(it)) }
     }
     startActivityForResult(invoke, intent, "pickedDocument")
   }
@@ -273,15 +278,37 @@ class FevLockPlugin(private val activity: Activity) : Plugin(activity) {
     invoke.resolve()
   }
 
+  /**
+   * Whether writing to the address of a file that is gone can bring it back: FevLock still
+   * holds its lasting write permission, and the provider still answers for the address, as
+   * Android 9 does for a picked path (SP7). Android 10 and later end the permission when the
+   * file is deleted in the Files app; when another app deletes it, the permission stays but
+   * the provider no longer knows the address. Then FevLock offers "Save it again…"
+   * (US-18 AC 11).
+   */
+  @Command
+  fun canRewriteDocument(invoke: Invoke) {
+    val args = invoke.parseArgs(UriArgs::class.java)
+    inBackground(invoke) {
+      val uri = Uri.parse(args.uri)
+      val answers = try {
+        displayName(uri) != null
+      } catch (e: Exception) {
+        false
+      }
+      invoke.resolve(JSObject().put("writable", holds(uri) && answers))
+    }
+  }
+
   /** FevLock holds its lasting write permission for the file. */
   private fun holds(uri: Uri): Boolean =
     activity.contentResolver.persistedUriPermissions.any { it.uri == uri && it.isWritePermission }
 
   /**
    * File work on a picked file. Android 10 and later take every permission for a file away
-   * when it is deleted (its media-store address ends with it, SP7), so a refusal while
-   * FevLock holds no permission for the file at all means the file is gone (US-17 AC 5),
-   * not a write error.
+   * when it is deleted in the Files app (its media-store address ends with it, SP7), so a
+   * refusal while FevLock holds no permission for the file at all means the file is gone
+   * (US-17 AC 5), not a write error.
    */
   private fun <T> unlessGone(uri: Uri, work: () -> T): T =
     try {

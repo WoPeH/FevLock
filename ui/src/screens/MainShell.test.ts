@@ -251,7 +251,7 @@ describe('MainShell', () => {
     const conflict: VaultOverview = {
       ...OVERVIEW,
       saveState: 'notSaved',
-      saveProblem: { kind: 'conflict', message: 'This vault was changed outside FevLock' },
+      saveProblem: { kind: 'conflict', message: 'This vault was changed outside FevLock', canSaveHere: true },
     };
     const { calls, props, user } = setup({ overview: conflict, handlers: { force_save: () => OVERVIEW } });
     expect(await screen.findByTestId('conflict-dialog')).toBeVisible();
@@ -266,12 +266,39 @@ describe('MainShell', () => {
     const conflict: VaultOverview = {
       ...OVERVIEW,
       saveState: 'notSaved',
-      saveProblem: { kind: 'conflict', message: 'This vault was changed outside FevLock' },
+      saveProblem: { kind: 'conflict', message: 'This vault was changed outside FevLock', canSaveHere: true },
     };
     const { calls, user } = setup({ overview: conflict });
     await user.click(await screen.findByTestId('conflict-cancel'));
     expect(calls.some((c) => ['force_save', 'save_copy_as'].includes(c.cmd))).toBe(false);
     expect(screen.getByTestId('save-banner')).toHaveAttribute('data-kind', 'conflict');
+  });
+
+  it('Save it again… saves to the picked file and closes the banner (US-18 AC 11, 12)', async () => {
+    const missing: VaultOverview = {
+      ...OVERVIEW,
+      saveState: 'notSaved',
+      saveProblem: { kind: 'missing', message: 'The vault file was moved or deleted', canSaveHere: false },
+    };
+    const { calls, props, user } = setup({ overview: missing, handlers: { save_again_as: () => OVERVIEW } });
+    await user.click(await screen.findByTestId('save-banner-save-again'));
+    await waitFor(() => expect(props.onoverview).toHaveBeenCalledWith(OVERVIEW));
+    expect(calls.some((c) => c.cmd === 'force_save')).toBe(false);
+  });
+
+  it('a cancelled Save it again… keeps the banner and Not saved (US-18 AC 14)', async () => {
+    const missing: VaultOverview = {
+      ...OVERVIEW,
+      saveState: 'notSaved',
+      saveProblem: { kind: 'missing', message: 'The vault file was moved or deleted', canSaveHere: false },
+    };
+    const { calls, props, user } = setup({ overview: missing, handlers: { save_again_as: () => null } });
+    await user.click(await screen.findByTestId('save-banner-save-again'));
+    await waitFor(() => expect(calls.some((c) => c.cmd === 'save_again_as')).toBe(true));
+    expect(props.onoverview).not.toHaveBeenCalled();
+    expect(screen.getByTestId('save-banner')).toHaveAttribute('data-kind', 'missing');
+    expect(screen.getByTestId('statusbar-save-state')).toHaveTextContent('⚠ Not saved');
+    expect(screen.getByTestId('save-banner-save-again')).toBeEnabled();
   });
 
   it('checks for an outside change when the window gets focus (US-17 AC 7)', async () => {

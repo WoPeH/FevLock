@@ -84,6 +84,12 @@ pub trait PickedFiles: Send + Sync {
     fn write(&self, uri: &str, bytes: &[u8]) -> io::Result<()>;
     /// The display name, if the file is still there and FevLock may still use it.
     fn name(&self, uri: &str) -> io::Result<String>;
+    /// Writing to the address can bring a deleted file back: FevLock still holds its lasting
+    /// write permission and the provider still answers for the address (Android 9, where the
+    /// address is the path). On Android 10 and later the address ends with the file (SP7).
+    fn can_write(&self, _uri: &str) -> bool {
+        false
+    }
     /// Gives back the lasting permission when FevLock stops using the file.
     fn release(&self, _uri: &str) {}
 }
@@ -234,6 +240,9 @@ pub struct FakePickedFiles {
     /// The next writes fail with this kind.
     pub fail_writes: std::sync::Mutex<Option<io::ErrorKind>>,
     pub released: std::sync::Mutex<Vec<String>>,
+    /// Addresses whose permission ended with the file (Android 10 and later): writes to
+    /// them fail as "the file is gone".
+    pub lost: std::sync::Mutex<Vec<String>>,
 }
 
 #[cfg(test)]
@@ -247,6 +256,11 @@ impl FakePickedFiles {
     pub fn remove(&self, uri: &str) {
         self.files.lock().unwrap().remove(uri);
     }
+    /// Deleted as on Android 10 and later: the permission for the address ends too.
+    pub fn remove_with_permission(&self, uri: &str) {
+        self.remove(uri);
+        self.lost.lock().unwrap().push(uri.to_owned());
+    }
 }
 
 #[cfg(test)]
@@ -259,11 +273,17 @@ impl PickedFiles for FakePickedFiles {
         if let Some(kind) = *self.fail_writes.lock().unwrap() {
             return Err(io::Error::new(kind, "fake write failure"));
         }
+        if !self.can_write(uri) {
+            return Err(io::Error::from(io::ErrorKind::NotFound));
+        }
         self.put(uri, bytes.to_vec());
         Ok(())
     }
     fn name(&self, uri: &str) -> io::Result<String> {
         self.read(uri).map(|_| "Picked.fevlock".to_owned())
+    }
+    fn can_write(&self, uri: &str) -> bool {
+        !self.lost.lock().unwrap().iter().any(|lost| lost == uri)
     }
     fn release(&self, uri: &str) {
         self.released.lock().unwrap().push(uri.to_owned());

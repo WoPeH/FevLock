@@ -409,7 +409,8 @@ clipboard is empty 30 s after copying, but text copied by the user afterwards is
 | `save-banner` | Banner above the list; attribute `data-kind` = `io` \| `missing` \| `conflict` |
 | `save-banner-message` | The reason in plain words |
 | `save-banner-retry` | **Retry** (`io`) |
-| `save-banner-save-here` | **Save it here again** (`missing`) |
+| `save-banner-save-here` | **Save it here again** (`missing`, while the old address can be written) |
+| `save-banner-save-again` | **Save it again…** (`missing`, Android, when the old address can no longer be written: opens the "create file" picker, US-18 AC 11) |
 | `save-banner-resolve` | **Resolve…** (`conflict`, opens the dialog) |
 | `save-banner-save-copy` | **Save a copy as…** (`io`, `missing`) |
 | `save-banner-error` | Error from one of the actions |

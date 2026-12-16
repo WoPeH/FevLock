@@ -23,7 +23,7 @@ so that **I can trust that what I see is what is stored on disk**.
 4. **Given** the state is *Not saved*, **when** auto-lock or the Android background lock happens, **then** the app tries to save once more. If that fails, it writes an **encrypted recovery copy** (a normal `.fevlock` file, same key) to the app data folder and then locks. The next unlock of this vault offers to restore it (US-02 AC 11).
 
 ### File moved, deleted or changed outside FevLock
-5. **Given** the vault file was moved or deleted while the vault was open, **when** the app tries to save, **then** no file is created silently. A banner says "The vault file was moved or deleted", with **Save it here again** and **Save a copy as…**.
+5. **Given** the vault file was moved or deleted while the vault was open, **when** the app tries to save, **then** no file is created silently. A banner says "The vault file was moved or deleted", with **Save it here again** and **Save a copy as…**. On Android 10 and later, where the old address can no longer be written, the first button is **Save it again…** (see US-18).
 6. **Given** the vault file was changed outside FevLock (for example by another device through Dropbox), **when** the app tries to save, **then** it does **not** overwrite the file. A dialog says "This vault was changed outside FevLock", with:
    - **Overwrite with my version**: the other changes are lost.
    - **Save my version as a copy**: my changes go to a new file, and the app continues with that copy.

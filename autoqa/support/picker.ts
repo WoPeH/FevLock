@@ -10,17 +10,34 @@ async function pickerInFront(): Promise<void> {
   });
 }
 
+/** Opens Downloads from the roots list. The path at the top and the folder title can say
+ *  "Downloads" too, so the roots item is chosen by its id. */
+async function openDownloadsRoot(): Promise<void> {
+  await $('~Show roots').click();
+  await $('//*[@resource-id="android:id/title" and @text="Downloads"]').click();
+}
+
 /** In an open "open file" picker, selects a file from Downloads. */
 export async function pickFromDownloads(fileName: string): Promise<void> {
   await inNative(async () => {
     const file = $(`//*[@text="${fileName}"]`);
-    // The picker starts in Recent, which is empty on API 28: go to Downloads through the roots.
+    // The picker starts in Recent, which is empty on API 28, or in the folder it used last,
+    // whose list can be out of date: then go to Downloads through the roots.
     if (!(await file.waitForDisplayed({ timeout: 6000 }).then(() => true, () => false))) {
-      await $('~Show roots').click();
-      await $('//*[@text="Downloads"]').click();
+      await openDownloadsRoot();
       await file.waitForDisplayed({ timeout: 10_000 });
     }
     await file.click();
+  });
+}
+
+/** The file name an open "create file" picker suggests. */
+export async function createFileName(): Promise<string> {
+  return inNative(async () => {
+    await pickerInFront();
+    const name = $('//android.widget.EditText');
+    await name.waitForDisplayed({ timeout: 10_000 });
+    return name.getText();
   });
 }
 
@@ -29,10 +46,8 @@ export async function saveToDownloads(fileName: string): Promise<void> {
   await inNative(async () => {
     const name = $('//android.widget.EditText');
     await name.waitForDisplayed({ timeout: 10_000 });
-    // The picker opens in the folder it used last. The roots list has Downloads as an item
-    // title; the path at the top can say "Downloads" too, so the item is chosen by its id.
-    await $('~Show roots').click();
-    await $('//*[@resource-id="android:id/title" and @text="Downloads"]').click();
+    // The picker opens in the folder it used last.
+    await openDownloadsRoot();
     await name.waitForDisplayed();
     await name.clearValue();
     await name.setValue(fileName);

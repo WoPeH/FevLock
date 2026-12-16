@@ -126,9 +126,12 @@ impl Clipboard for AndroidClipboard {
 // the main thread.
 
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 struct CreateDocumentArgs<'a> {
     name: &'a str,
     keep: bool,
+    /// Where the picker should start, if Android can still find it.
+    initial_uri: Option<&'a str>,
 }
 
 #[derive(serde::Deserialize)]
@@ -156,6 +159,11 @@ struct DocumentData {
 #[derive(serde::Deserialize)]
 struct DocumentName {
     name: String,
+}
+
+#[derive(serde::Deserialize)]
+struct Rewritable {
+    writable: bool,
 }
 
 #[derive(Serialize)]
@@ -209,7 +217,32 @@ pub fn create_document<R: Runtime>(
     name: &str,
     keep: bool,
 ) -> Result<Option<Location>, CommandError> {
-    run_picker(app, "createDocument", CreateDocumentArgs { name, keep })
+    let initial_uri = None;
+    run_picker(
+        app,
+        "createDocument",
+        CreateDocumentArgs {
+            name,
+            keep,
+            initial_uri,
+        },
+    )
+}
+
+/// "Save it again…" (US-18 AC 11): the "create file" picker with the old file name,
+/// starting at the old address where Android still finds its folder. FevLock goes on
+/// with the new file.
+pub fn create_document_again<R: Runtime>(
+    app: &tauri::AppHandle<R>,
+    name: &str,
+    old_uri: &str,
+) -> Result<Option<Location>, CommandError> {
+    let args = CreateDocumentArgs {
+        name,
+        keep: true,
+        initial_uri: Some(old_uri),
+    };
+    run_picker(app, "createDocument", args)
 }
 
 /// Writes bytes to a picker file ("Save a copy…", US-16 AC 12).
@@ -297,5 +330,11 @@ impl<R: Runtime> PickedFiles for AndroidFiles<R> {
         let _ = self
             .plugin
             .run_mobile_plugin::<serde_json::Value>("releaseDocument", UriArgs { uri });
+    }
+
+    fn can_write(&self, uri: &str) -> bool {
+        self.plugin
+            .run_mobile_plugin::<Rewritable>("canRewriteDocument", UriArgs { uri })
+            .is_ok_and(|r| r.writable)
     }
 }

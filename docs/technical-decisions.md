@@ -145,6 +145,7 @@ If the vault file is missing but its recovery copy exists (found through the vau
 
 ### Copies
 "Save a copy as…" (US-16, US-17) writes the current data with a **new vault id** and no parent, so a copy never shares recovery copies with its original.
+**Save it again…** (US-18 AC 11, Android) is not a copy: it writes the same vault, with its vault id, to a new picker file, which becomes the vault's place.
 A copy made outside FevLock (for example with a file manager) keeps the same id. The nonce rules above still stop a wrong restore, because the nonces do not match.
 
 ### `.bak` and deleted data (privacy note)

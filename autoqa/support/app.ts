@@ -84,9 +84,12 @@ export function pushToDownloads(data: string | Buffer, fileName: string): string
   return target;
 }
 
-/** Removes the vault files a test put into Downloads. */
+/** Removes the vault files a test put into Downloads, and Android's download list: a file
+ *  saved through the "create file" picker gets an entry there that outlives the file, and the
+ *  picker would show a later file of the same name as that old entry. */
 export function clearDownloads(): void {
   adb.shell(`rm -f ${DOWNLOADS}/*.fevlock`);
+  adb.shell('pm clear com.android.providers.downloads');
 }
 
 /** The names of the vault files in Downloads. */

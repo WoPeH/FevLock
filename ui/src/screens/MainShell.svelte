@@ -899,6 +899,7 @@
     error={bannerError}
     onretry={() => void bannerAction(() => api.retrySave())}
     onforcesave={() => void bannerAction(() => api.forceSave())}
+    onsaveagain={() => void bannerAction(() => api.saveAgainAs())}
     onsavecopy={() => void bannerAction(() => api.saveCopyAs())}
     onresolve={() => (conflictOpen = true)}
     onreload={() => void reload()}

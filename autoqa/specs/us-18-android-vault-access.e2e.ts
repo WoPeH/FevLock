@@ -1,17 +1,23 @@
 import { readFileSync } from 'node:fs';
 import { adb } from '../support/adb.ts';
 import {
-  appInForeground, clearDownloads, launchApp, placeInAppStorage, pushToDownloads, readAppConfig, relaunchApp,
-  seedVault, startFresh, startWithVault,
+  appInForeground, BACKGROUND_LOCK_MS, clearDownloads, DOWNLOADS, downloadsVaults, launchApp, pauseUntil,
+  persistedPermission, placeInAppStorage, pullFromDownloads, pushToDownloads, readAppConfig, relaunchApp,
+  seedVault, startFresh, startWithPickedVault, startWithVault,
 } from '../support/app.ts';
 import { config } from '../support/config.ts';
 import { systemBack, toWebview } from '../support/contexts.ts';
-import { recoveryCopies, recoveryCopyOf, removeAppFile, vaultFolderFiles } from '../support/faults.ts';
-import { cancelPicker, pickFromDownloads } from '../support/picker.ts';
 import {
-  entryList, main, phoneVaults, recoveryDialog, unlock, vaultMissing, welcome,
+  recoveryCopies, recoveryCopyOf, removeAppFile, removeFromDownloads, vaultFolderFiles,
+} from '../support/faults.ts';
+import { cancelPicker, createFileName, pickFromDownloads, saveToDownloads } from '../support/picker.ts';
+import {
+  entryList, main, phoneVaults, recoveryDialog, saveProblems, unlock, vaultMissing, welcome,
 } from '../support/screens/index.ts';
-import { deviceSha256, pullAppFile, TEST_PASSWORD, testVault, vaultEntries, vaultIdOf } from '../support/vault.ts';
+import {
+  checkVault, deviceSha256, pullAppFile, sha256File, TEST_PASSWORD, testVault, vaultEntries, vaultIdOf,
+  type VaultEntry,
+} from '../support/vault.ts';
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -146,6 +152,103 @@ describe('US-18 Get back to a vault on Android @access', () => {
       await welcome.openButton().click();
 
       expect((await phoneVaults.shown()).map((v) => v.name)).toEqual(['E2E', 'Work', 'Old']);
+    });
+  });
+
+  describe('saving a deleted picker file again @save-problems', () => {
+    // Android 9 keeps FevLock's permission with the address, and Save it here again writes the
+    // file again (AC 10): `US-17 AC5: Save it here again …` in the US-17 spec.
+    before(function () {
+      if (Number(adb.getprop('ro.build.version.sdk')) < 29) this.skip();
+    });
+
+    const PICKED = 'Picked.fevlock';
+    let source: string;
+    let shown: VaultEntry[];
+
+    beforeEach(async () => {
+      clearDownloads();
+      source = await startWithPickedVault({ fileName: PICKED });
+      const titles = await entryList.titles();
+      shown = vaultEntries(source).filter((e) => titles.includes(e.title));
+    });
+    after(() => clearDownloads());
+
+    /** The heart of `entry` as saved in a vault file. */
+    const favoriteIn = (file: string, entry: VaultEntry) => vaultEntries(file).find((e) => e.id === entry.id)?.favorite;
+    const pickedSha = () => deviceSha256(`${DOWNLOADS}/${PICKED}`);
+
+    /** Another app deletes the picked file, then a change cannot be saved: "moved or deleted".
+     *  FevLock keeps its permission for the address, but on Android 10 and later the address
+     *  ends with the file, so it cannot be written again (AC 11). */
+    async function deletedThenChanged(entry: VaultEntry): Promise<void> {
+      removeFromDownloads(PICKED);
+      await entryList.toggleHeart(entry.title);
+      await saveProblems.waitForProblem('missing');
+    }
+
+    it('US-18 AC11, AC12, AC13: Save it again… opens the "create file" picker with the old name; the vault is saved there with its vault id, and FevLock goes on with the new file', async () => {
+      const [first, second] = shown;
+      const oldAddress = (readAppConfig()?.vault as { path: string }).path;
+      const vaultId = vaultIdOf(readFileSync(source));
+      await deletedThenChanged(first);
+      await expect(saveProblems.saveAgain()).toHaveText('Save it again…');
+      await expect(saveProblems.saveHere()).not.toBeExisting();
+
+      await saveProblems.saveAgain().click();
+      expect(await createFileName()).toBe(PICKED);
+      await saveToDownloads(PICKED);
+
+      // The same vault, with the change; the recovery copy was written first, the same version.
+      await saveProblems.waitForSaved();
+      expect(downloadsVaults()).toEqual([PICKED]);
+      const file = pullFromDownloads(PICKED);
+      expect(checkVault(file)).toMatchObject({ ok: true, vaultId });
+      expect(favoriteIn(file, first)).toBe(!first.favorite);
+      expect(sha256File(pullAppFile(recoveryCopyOf(vaultId)))).toBe(sha256File(file));
+      // Remembered, with a lasting read/write permission; the old address's permission is given back.
+      const remembered = readAppConfig()?.vault as { path: string; vaultId: string; fileName: string };
+      expect(remembered.path).toMatch(/^content:\/\//);
+      expect(remembered.path).not.toBe(oldAddress);
+      expect(remembered).toMatchObject({ vaultId, fileName: PICKED });
+      expect(persistedPermission(remembered.path)).toBe(3);
+      expect(persistedPermission(oldAddress)).toBe(0);
+
+      // Later changes are saved there, and after a restart it is the vault to unlock.
+      const was = pickedSha();
+      await entryList.toggleHeart(second.title);
+      await browser.waitUntil(() => pickedSha() !== was, { timeout: 5000, timeoutMsg: 'The change was not saved to the new file' });
+      expect(favoriteIn(pullFromDownloads(PICKED), second)).toBe(!second.favorite);
+      await relaunchApp();
+      await unlock.unlockWith(TEST_PASSWORD);
+      expect(await main.countValue()).toBe(20);
+    });
+
+    it('US-18 AC14: cancelling the picker writes nothing; the banner stays, the change not saved', async () => {
+      const [first] = shown;
+      await deletedThenChanged(first);
+
+      await saveProblems.saveAgain().click();
+      await cancelPicker();
+
+      await expect(saveProblems.banner()).toHaveAttribute('data-kind', 'missing');
+      await expect(saveProblems.saveAgain()).toBeEnabled();
+      expect(downloadsVaults()).toEqual([]);
+    });
+
+    it('US-18 AC16: the background lock waits while that picker is open @slow', async () => {
+      const [first] = shown;
+      await deletedThenChanged(first);
+
+      await saveProblems.saveAgain().click();
+      const opened = Date.now();
+      await createFileName();
+      await pauseUntil(opened, BACKGROUND_LOCK_MS + 5000);
+      await cancelPicker();
+
+      await expect(main.root()).toBeDisplayed();
+      expect(await unlock.root().isExisting()).toBe(false);
+      await expect(saveProblems.banner()).toHaveAttribute('data-kind', 'missing');
     });
   });
 

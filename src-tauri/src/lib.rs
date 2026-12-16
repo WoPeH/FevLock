@@ -165,6 +165,7 @@ pub fn run() {
             commands::generate_password,
             commands::retry_save,
             commands::force_save,
+            commands::save_again_as,
             commands::save_copy_as,
             commands::save_backup_copy,
             commands::dismiss_stored_only_here,

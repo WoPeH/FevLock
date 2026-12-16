@@ -2,7 +2,8 @@
   // The save-problem banner above the list (US-17). It says what went wrong in plain
   // words and offers the fitting actions:
   // - write error (AC 1): Retry / Save a copy as…
-  // - file moved or deleted (AC 5): Save it here again / Save a copy as…
+  // - file moved or deleted (AC 5): Save it here again / Save a copy as…; for a picker file
+  //   FevLock can no longer write (Android 10 and later, US-18 AC 11): Save it again…
   // - changed outside FevLock (AC 6): Resolve… (opens the conflict dialog)
   // - changed outside FevLock, nothing unsaved (AC 7): Reload
   // - Android, a new vault (US-16 AC 13): "stored only on this phone", Save a copy
@@ -19,6 +20,7 @@
     error?: string | null;
     onretry: () => void;
     onforcesave: () => void;
+    onsaveagain?: () => void;
     onsavecopy: () => void;
     onresolve: () => void;
     onreload: () => void;
@@ -35,6 +37,7 @@
     error = null,
     onretry,
     onforcesave,
+    onsaveagain,
     onsavecopy,
     onresolve,
     onreload,
@@ -55,9 +58,13 @@
     <div class="actions">
       {#if problem.kind === 'io'}
         <Button variant="secondary" testid="save-banner-retry" disabled={busy} onclick={onretry}>Retry</Button>
-      {:else if problem.kind === 'missing'}
+      {:else if problem.kind === 'missing' && problem.canSaveHere}
         <Button variant="secondary" testid="save-banner-save-here" disabled={busy} onclick={onforcesave}>
           Save it here again
+        </Button>
+      {:else if problem.kind === 'missing'}
+        <Button variant="secondary" testid="save-banner-save-again" disabled={busy} onclick={() => onsaveagain?.()}>
+          Save it again…
         </Button>
       {:else}
         <Button variant="secondary" testid="save-banner-resolve" disabled={busy} onclick={onresolve}>Resolve…</Button>

@@ -344,7 +344,12 @@ describe('US-17 Handle save problems @save-problems', () => {
 
       await saveProblems.waitForProblem('missing');
       await expect(saveProblems.message()).toHaveText('The vault file was moved or deleted');
-      await expect(saveProblems.saveHere()).toHaveText('Save it here again');
+      // On Android 10 and later the address ends with the file: Save it again… (US-18 AC 11).
+      if (Number(adb.getprop('ro.build.version.sdk')) >= 29) {
+        await expect(saveProblems.saveAgain()).toHaveText('Save it again…');
+      } else {
+        await expect(saveProblems.saveHere()).toHaveText('Save it here again');
+      }
       await expect(saveProblems.saveCopy()).toHaveText('Save a copy as…');
       await expect(saveProblems.retry()).not.toBeExisting();
       expect(downloadsVaults()).toEqual([]);
@@ -363,7 +368,7 @@ describe('US-17 Handle save problems @save-problems', () => {
     });
 
     it('US-17 AC5: Save it here again writes the vault where the file was (Android 9, where a picked file has a path)', async function () {
-      // On Android 10 and later the picked address ends with the file (SP7, improvement I-02).
+      // On Android 10 and later the picked address ends with the file (SP7): US-18 AC 11.
       if (Number(adb.getprop('ro.build.version.sdk')) >= 29) this.skip();
       const [first] = await nonFavoritesShown(entries, 1);
       removeFromDownloads(PICKED);

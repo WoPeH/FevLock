@@ -460,6 +460,39 @@ pub async fn force_save<R: Runtime>(app: AppHandle<R>) -> Result<VaultOverview, 
     with_session(app, Session::force_save).await
 }
 
+/// "Save it again…" (US-18 AC 11–14): the picker file is gone and FevLock lost its
+/// permission for the address, so the "create file" picker opens with the old file name.
+/// `None`: the picker was cancelled and nothing was written.
+#[tauri::command]
+pub async fn save_again_as<R: Runtime>(
+    app: AppHandle<R>,
+) -> Result<Option<VaultOverview>, CommandError> {
+    let (name, old_uri) = with_session(app.clone(), |s| s.save_again_target()).await?;
+    let Some(dest) = pick_again(app.clone(), name, old_uri).await? else {
+        return Ok(None);
+    };
+    with_session(app, move |s| s.save_again_at(dest).map(Some)).await
+}
+
+#[cfg(target_os = "android")]
+async fn pick_again<R: Runtime>(
+    app: AppHandle<R>,
+    name: String,
+    old_uri: String,
+) -> Result<Option<Location>, CommandError> {
+    blocking(move || crate::android::create_document_again(&app, &name, &old_uri)).await?
+}
+
+/// Desktop has no picker files, so it never offers "Save it again…".
+#[cfg(not(target_os = "android"))]
+async fn pick_again<R: Runtime>(
+    _app: AppHandle<R>,
+    _name: String,
+    _old_uri: String,
+) -> Result<Option<Location>, CommandError> {
+    Err(CommandError::internal("picker files are Android only"))
+}
+
 /// "Save a copy as…" / "Save my version as a copy". `None`: the dialog was cancelled.
 #[tauri::command]
 pub async fn save_copy_as<R: Runtime>(

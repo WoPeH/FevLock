@@ -78,6 +78,9 @@ export interface SaveProblem {
   /** `missing`: AC 5. `conflict`: AC 6. `io`: AC 1. */
   kind: 'missing' | 'conflict' | 'io';
   message: string;
+  /** For `missing`: Save it here again can write the old address. When it can't (a picker
+   *  file on Android 10 and later), the banner offers Save it again… (US-18 AC 10, 11). */
+  canSaveHere: boolean;
 }
 
 export interface VaultOverview {
@@ -259,6 +262,8 @@ export const api = {
   retrySave: () => call<VaultOverview>('retry_save'),
   /** "Save it here again" and "Overwrite with my version". */
   forceSave: () => call<VaultOverview>('force_save'),
+  /** "Save it again…" (US-18 AC 11): the "create file" picker; `null` when cancelled. */
+  saveAgainAs: () => call<VaultOverview | null>('save_again_as'),
   /** `null`: the file dialog was cancelled. */
   saveCopyAs: () => call<VaultOverview | null>('save_copy_as'),
   /** Android "Save a copy…" (US-16 AC 12): a backup; the open vault stays. `null`: cancelled. */

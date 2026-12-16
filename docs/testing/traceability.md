@@ -246,8 +246,8 @@ Last updated: 2026-12-16.
 | 3 | Not saved + Lock → "Your changes aren't saved": Cancel, Lock anyway (no recovery copy, change gone), Save a copy as… then lock (the copy is remembered after a restart) | save | automated | `specs/us-17-save-problems.e2e.ts` |
 | 4 | Not saved + 35 s in the background: the cause gone meanwhile → saved before the lock, no recovery copy. Still failing → recovery copy with the change, the file the old version (checked while still in the background); the next unlock asks, and Restore saves it and deletes the copy | save | automated | `specs/us-17-save-problems.e2e.ts` |
 | 4 | The idle auto-lock takes the same path | — | lower-level | — |
-| 5 | Picked file deleted → "The vault file was moved or deleted" with Save it here again and Save a copy as…; no file is made; Save a copy as… keeps the changes in a new file | save | automated | `specs/us-17-save-problems.e2e.ts` |
-| 5 | Save it here again writes the file again where it was (Android 9; on Android 10+ improvement I-02) | save | automated | `specs/us-17-save-problems.e2e.ts` |
+| 5 | Picked file deleted → "The vault file was moved or deleted" with Save it here again (Android 9) or Save it again… (Android 10 and later, US-18 AC 11) and Save a copy as…; no file is made; Save a copy as… keeps the changes in a new file | save | automated | `specs/us-17-save-problems.e2e.ts` |
+| 5 | Save it here again writes the file again where it was (Android 9; Android 10 and later: US-18 AC 11) | save | automated | `specs/us-17-save-problems.e2e.ts` |
 | 6 | Picked file changed outside (written in place), then a change → the dialog opens by itself. Cancel: file byte-identical, banner with Resolve…; Overwrite with my version; Save my version as a copy (new vault id, remembered; the changed file untouched) | save | automated | `specs/us-17-save-problems.e2e.ts` |
 | 7 | Outside change, nothing unsaved, Home and back → "Vault changed outside FevLock"; Reload shows that version and writes nothing; a file the key can't open → Reload locks and explains | save | automated | `specs/us-17-save-problems.e2e.ts` |
 | 8 | Change check by header nonce | — | lower-level | — |
@@ -269,13 +269,14 @@ Last updated: 2026-12-16.
 | 8 | Cancel and system back return to the unlock screen; the app stays in front; `config.json` unchanged | reg | automated | `specs/us-18-android-vault-access.e2e.ts` |
 | 8 | The page holds back only while the list is shown | — | lower-level | — |
 | 9 | No file in `vaults/` changes when a vault is chosen | reg | automated | `specs/us-18-android-vault-access.e2e.ts` |
-| 10 | Save it here again on Android 9, where FevLock can still write the old address | save | planned | 18b |
-| 11 | Android 10 and later: the button reads Save it again…; the "create file" picker opens with the old file name | save | planned | 18b |
-| 12 | The new file holds the vault with its vault id; recovery copy first; Saved | save | planned | 18b |
-| 13 | A lasting permission for the new file; `config.json` holds its address and name; later changes are saved there | save | planned | 18b |
-| 14 | Cancelling the picker writes nothing; the banner and Not saved stay | save | planned | 18b |
+| 10 | Save it here again on Android 9, where FevLock can still write the old address | save | automated | `specs/us-17-save-problems.e2e.ts` (API 28) |
+| 11 | Android 10 and later, a file deleted by another app (FevLock keeps its permission, the address ends): the button reads Save it again…; the "create file" picker opens with the old file name | save | automated | `specs/us-18-android-vault-access.e2e.ts` (API 37) |
+| 11 | Permission ended with the file (deleted in the Files app), or Save it here again failed → Save it again… from then on | — | lower-level | — |
+| 12 | The new file holds the vault with its vault id; recovery copy first, the same version; Saved | save | automated | `specs/us-18-android-vault-access.e2e.ts` (API 37) |
+| 13 | A lasting permission for the new file; `config.json` holds its address and name; the old address's permission is given back; later changes are saved there, and the vault opens from it after a restart | save | automated | `specs/us-18-android-vault-access.e2e.ts` (API 37) |
+| 14 | Cancelling the picker writes nothing; the banner and Not saved stay | save | automated | `specs/us-18-android-vault-access.e2e.ts` (API 37) |
 | 15 | Writing to the new file fails → the US-17 AC 1 flow | — | lower-level | — |
-| 16 | The background lock waits while that picker is open | save | planned | 18b |
+| 16 | The background lock waits while that picker is open | save | automated | `specs/us-18-android-vault-access.e2e.ts` (API 37) |
 
 ## Release build
 

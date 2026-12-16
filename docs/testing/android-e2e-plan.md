@@ -3,7 +3,7 @@
 Work items, order and status of the Android E2E suite. Approach: [test-strategy.md](test-strategy.md).
 Coverage: [traceability.md](traceability.md).
 
-**Status (2026-12-16):** phases 0–7 complete; US-18 in progress (18a done).
+**Status (2026-12-16):** phases 0–7 and US-18 complete.
 
 Each phase is reviewed before it is committed.
 
@@ -35,7 +35,7 @@ Each phase is reviewed before it is committed.
 | 5 | `@save-problems` (US-17) | done |
 | 6 | Release gate, secret scans, traceability complete | done |
 | 7 | CI on GitHub Actions | done |
-| US-18 | Get back to a vault on Android: the app change and its tests | 18a done |
+| US-18 | Get back to a vault on Android: the app change and its tests | done |
 | 8 (optional) | Performance trends | — |
 
 ### Phase 0 — Setup and spikes
@@ -251,7 +251,12 @@ tests go together, in two parts.
   - App: `phone_vaults` lists the `.fevlock` files in `vaults/` with a valid header, newest first by the file's change time; the remembered vault is compared by its resolved path (`/data/data/<app>` is `/data/user/0/<app>`). `choose_phone_vault` takes a file name, only one from that list, and remembers it as a picked file is remembered. `PhoneVaults.svelte` holds back while it is shown (`set_back_layers`), so back returns to the screen before.
   - Tests: `specs/us-18-android-vault-access.e2e.ts`, 8 tests on both AVDs (1:14 each). Vaults are placed in `vaults/` with `run-as`, with a backup, a temporary file, a file that is not a vault and a recovery copy that must not be listed; `setChangedAgo()` sets a file's change time with `touch -t` in the device's local time (API 28's `touch` has no `-d @seconds`). AC 5 makes the recovery copy from the vault's own saves: the saved version goes to `recovery/`, the `.bak` back in place.
   - `toggleHeart()` moved from the US-17 spec to `entryList`. US-02 and US-17 pass on both AVDs.
-- [ ] **18b — Save it again… (AC 10–16):** on Android 10 and later, the banner for a deleted picker file offers **Save it again…**, the "create file" picker with the old name; the vault keeps its vault id.
+- [x] **18b — Save it again… (AC 10–16):** on Android 10 and later, the banner for a deleted picker file offers **Save it again…**, the "create file" picker with the old name; the vault keeps its vault id.
+  - App: for a missing picker file, **Save it here again** is offered only while the old address can be written: FevLock holds its write permission and the provider still answers for the address (`canRewriteDocument`). Once a Save it here again has failed, the banner offers **Save it again…** from then on. `save_again_as` opens the "create file" picker with the old name (and the old address as `EXTRA_INITIAL_URI`) and writes the vault with its own vault id: recovery copy first, then the file, read back. On success FevLock goes on with the new file and gives back the old address's permission; a failed write shows the US-17 AC 1 banner, keeps the old file and gives back the new file's permission.
+  - Finding: Android 10 and later end FevLock's permission when the file is deleted in the Files app (SP7), but not when another app deletes it by its path (`rm` in the tests): the permission stays for an address that no longer exists. Checking the permission alone showed Save it here again for a file FevLock could not write; the provider check fixes it, and the wording of US-18 AC 11 now says the address ends with the file.
+  - Tests: 3 tests in `specs/us-18-android-vault-access.e2e.ts` on API 37 (AC 11–14 and 16; skipped on API 28, where the US-17 AC 5 test covers AC 10). The US-17 AC 5 test checks Save it again… on API 29 and later. `createFileName()` reads the name the "create file" picker suggests. AC 15 and the Files-app case are covered by unit tests.
+  - Finding: a file saved through the "create file" picker into Downloads also gets an entry in Android's download list, which outlives the file; the picker then showed a later file of the same name as that old entry, twice after two runs. `clearDownloads()` now clears the download list too (`pm clear com.android.providers.downloads`), and the picker helpers choose the Downloads root by its id.
+  - Results: API 37, US-18 11 of 11 (2:57), US-17 15 of 15, US-16 22 of 22, US-02 18 of 18; API 28, US-18 8 of 8 (1:18, the three tests above skipped), US-17 16 of 16, US-16 22 of 22, US-02 18 of 18. Rust 76 unit tests and clippy clean; UI 296 tests, svelte-check clean.
 
 ### Phase 8 — Performance trends (optional)
 

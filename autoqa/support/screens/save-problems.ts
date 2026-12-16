@@ -9,6 +9,8 @@ export const saveProblems = {
   message: () => byTestId('save-banner-message'),
   retry: () => byTestId('save-banner-retry'),
   saveHere: () => byTestId('save-banner-save-here'),
+  /** **Save it again…**: a picker file FevLock can no longer write (Android 10 and later, US-18). */
+  saveAgain: () => byTestId('save-banner-save-again'),
   resolve: () => byTestId('save-banner-resolve'),
   saveCopy: () => byTestId('save-banner-save-copy'),
   error: () => byTestId('save-banner-error'),

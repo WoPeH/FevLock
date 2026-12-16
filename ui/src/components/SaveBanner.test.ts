@@ -10,6 +10,7 @@ function setup(problem: SaveProblem | null, externalChange = false) {
     externalChange,
     onretry: vi.fn(),
     onforcesave: vi.fn(),
+    onsaveagain: vi.fn(),
     onsavecopy: vi.fn(),
     onresolve: vi.fn(),
     onreload: vi.fn(),
@@ -23,7 +24,7 @@ const ids = () => screen.queryAllByRole('button').map((b) => b.dataset.testid);
 
 describe('SaveBanner (US-17)', () => {
   it('write error: the reason, Retry and Save a copy as… (AC 1)', async () => {
-    const { props, user } = setup({ kind: 'io', message: 'The vault could not be saved: the disk is full' });
+    const { props, user } = setup({ kind: 'io', message: 'The vault could not be saved: the disk is full', canSaveHere: true });
     expect(screen.getByTestId('save-banner-message')).toHaveTextContent('the disk is full');
     expect(ids()).toEqual(['save-banner-retry', 'save-banner-save-copy']);
     await user.click(screen.getByTestId('save-banner-retry'));
@@ -33,14 +34,24 @@ describe('SaveBanner (US-17)', () => {
   });
 
   it('missing file: Save it here again and Save a copy as… (AC 5)', async () => {
-    const { props, user } = setup({ kind: 'missing', message: 'The vault file was moved or deleted' });
+    const { props, user } = setup({ kind: 'missing', message: 'The vault file was moved or deleted', canSaveHere: true });
     expect(ids()).toEqual(['save-banner-save-here', 'save-banner-save-copy']);
+    expect(screen.getByTestId('save-banner-save-here')).toHaveTextContent('Save it here again');
     await user.click(screen.getByTestId('save-banner-save-here'));
     expect(props.onforcesave).toHaveBeenCalledOnce();
   });
 
+  it('missing picker file FevLock can no longer write: Save it again… instead (US-18 AC 11)', async () => {
+    const { props, user } = setup({ kind: 'missing', message: 'The vault file was moved or deleted', canSaveHere: false });
+    expect(ids()).toEqual(['save-banner-save-again', 'save-banner-save-copy']);
+    expect(screen.getByTestId('save-banner-save-again')).toHaveTextContent('Save it again…');
+    await user.click(screen.getByTestId('save-banner-save-again'));
+    expect(props.onsaveagain).toHaveBeenCalledOnce();
+    expect(props.onforcesave).not.toHaveBeenCalled();
+  });
+
   it('conflict: Resolve… opens the dialog (AC 6)', async () => {
-    const { props, user } = setup({ kind: 'conflict', message: 'This vault was changed outside FevLock' });
+    const { props, user } = setup({ kind: 'conflict', message: 'This vault was changed outside FevLock', canSaveHere: true });
     expect(ids()).toEqual(['save-banner-resolve']);
     await user.click(screen.getByTestId('save-banner-resolve'));
     expect(props.onresolve).toHaveBeenCalledOnce();
