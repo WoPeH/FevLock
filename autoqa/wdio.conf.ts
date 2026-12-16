@@ -5,7 +5,7 @@ import { SevereServiceError } from 'webdriverio';
 import { adb } from './support/adb.ts';
 import { installCommandFixes } from './support/commands.ts';
 import { config as run, RUN_DIR } from './support/config.ts';
-import { assertSafeDevice, ensureApkInstalled } from './support/device.ts';
+import { assertSafeDevice, assertWebView, ensureApkInstalled } from './support/device.ts';
 import { resetDisplay } from './support/display.ts';
 import { saveEvidence } from './support/evidence.ts';
 import { scanAfterTest, secretScanSummary } from './support/secrets.ts';
@@ -74,12 +74,13 @@ export const config: WebdriverIO.Config = {
     mkdirSync(RUN_DIR, { recursive: true });
     try {
       const target = assertSafeDevice(adb);
+      const webView = assertWebView(adb);
       const apk = ensureApkInstalled(adb);
       await resetDisplay(adb);
       // Room for a whole test's log, for the secret scan and failure evidence (default 2 MiB).
       adb.run(['logcat', '-G', '8M']);
       if (!run.prebuiltVaultTools) buildVaultTools();
-      console.log(`AutoQA: device ${target}; APK ${apk}; evidence in ${RUN_DIR}`);
+      console.log(`AutoQA: device ${target}, ${webView}; APK ${apk}; evidence in ${RUN_DIR}`);
     } catch (e) {
       // WebdriverIO only logs other errors thrown here and starts the tests anyway.
       throw new SevereServiceError(e instanceof Error ? e.message : String(e));

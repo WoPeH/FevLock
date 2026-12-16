@@ -5,6 +5,7 @@ import { statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { adb } from '../support/adb.ts';
 import { config, RUN_DIR } from '../support/config.ts';
+import { waitOnNotResponding } from '../support/contexts.ts';
 import { markTestStart } from '../support/evidence.ts';
 import {
   activityWindowFlags, apkManifest, apkXmlResource, devtoolsSockets, findAll, launchRelease, type Launch,
@@ -70,7 +71,11 @@ describe('release gate: the installed build', () => {
     stopRelease();
     const started = Date.now();
     const launch = launchRelease();
-    await releaseWelcome.create().waitForExist({ timeout: WELCOME_TIMEOUT_MS });
+    // On a slow emulator an "isn't responding" dialog can cover the app; Wait is tapped as it shows.
+    await browser.waitUntil(async () => {
+      await waitOnNotResponding();
+      return releaseWelcome.create().isExisting();
+    }, { timeout: WELCOME_TIMEOUT_MS, interval: 100, timeoutMsg: `No welcome screen in the accessibility tree after ${WELCOME_TIMEOUT_MS} ms` });
     return { ...launch, welcomeMs: Date.now() - started };
   }
 

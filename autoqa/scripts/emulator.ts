@@ -1,6 +1,6 @@
 // Starts or stops an AutoQA emulator:  npm run autoqa:emulator -- api37 | api28 [--window]
 //                                      npm run autoqa:emulator -- stop api37 | api28
-import { spawn } from 'node:child_process';
+import { spawn, type ChildProcess } from 'node:child_process';
 import { existsSync, mkdirSync, openSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Adb, connectedSerials } from '../support/adb.ts';
@@ -44,8 +44,18 @@ const emulatorArgs = ['-avd', avd, '-port', String(port), '-no-snapshot', '-no-a
 if (!args.includes('--window')) emulatorArgs.push('-no-window');
 mkdirSync(config.artifactsDir, { recursive: true });
 const logFile = join(config.artifactsDir, `emulator-${name}.log`);
-const log = openSync(logFile, 'w');
-const child = spawn(exe, emulatorArgs, { detached: true, stdio: ['ignore', log, log] });
+// The emulator has to outlive this script, so it is started detached. Not on Windows: there a
+// detached emulator has no console, and its QEMU program opens a terminal window of its own, on
+// top of everything. There cmd.exe starts it, in a console without a window (windowsHide), and
+// writes its output to the log; when this script exits, Node ends cmd.exe but not the emulator.
+let child: ChildProcess;
+if (process.platform === 'win32') {
+  child = spawn('cmd.exe', ['/d', '/s', '/c', `""${exe}" ${emulatorArgs.join(' ')} >"${logFile}" 2>&1"`],
+    { stdio: 'ignore', windowsHide: true, windowsVerbatimArguments: true });
+} else {
+  const log = openSync(logFile, 'w');
+  child = spawn(exe, emulatorArgs, { detached: true, stdio: ['ignore', log, log] });
+}
 child.unref();
 let exited: string | undefined;
 child.on('exit', (code, signal) => { exited = signal ? `signal ${signal}` : `exit code ${code}`; });
@@ -75,15 +85,36 @@ while (!adb.isBooted()) {
 }
 console.log(`${adb.serial} booted in ${Math.round((Date.now() - started) / 1000)} s (API ${adb.getprop('ro.build.version.sdk')}).`);
 
-// After boot the Google app of a Play image asks for a Google Play services update and opens a
-// Play Store window. The window stays on top of FevLock, blank or unseen, and takes every touch.
-// The tests need neither app: the Google app is turned off and the Play Store closed.
-const GOOGLE_APP = 'com.google.android.googlequicksearchbox';
-const listed = (flags: string) => adb.shell(`pm list packages ${flags} ${GOOGLE_APP}`).split('\n').includes(`package:${GOOGLE_APP}`);
-if (listed('') && !listed('-d')) {
-  adb.shell(`pm disable-user --user 0 ${GOOGLE_APP}`);
+// Two Google apps of the Play image get in the tests' way, and the tests need neither, so they
+// are turned off (`pm enable <package>` turns one on again):
+// - The Google app asks for a Google Play services update after boot and opens a Play Store
+//   window, which stays on top of FevLock, blank or unseen, and takes every touch.
+// - The Play Store updates Google's apps in the background; on a fresh emulator a dozen,
+//   Play services among them. Each install holds the package manager, so the `pm clear` before
+//   each test waited for minutes on a slow CI runner. Closing it is not enough: a broadcast
+//   starts it again within minutes.
+const IN_THE_WAY = ['com.google.android.googlequicksearchbox', 'com.android.vending'];
+const listed = (pkg: string, flags: string) => adb.shell(`pm list packages ${flags} ${pkg}`).split('\n').includes(`package:${pkg}`);
+const turnOff = IN_THE_WAY.filter((pkg) => listed(pkg, '') && !listed(pkg, '-d'));
+for (const pkg of turnOff) adb.shell(`pm disable-user --user 0 ${pkg}`);
+if (turnOff.length) {
   // Android saves the setting about 10 s later; an emulator stopped sooner forgets it.
   await new Promise((r) => setTimeout(r, 15_000));
-  console.log(`Turned off ${GOOGLE_APP}.`);
+  console.log(`Turned off ${turnOff.join(' and ')}.`);
 }
-adb.shell('am force-stop com.android.vending');
+
+// Android 9 compiles some apps again a minute or more after boot (BackgroundDexOptService's
+// post-boot job). While it compiles it holds the package manager, so `pm clear` before each test
+// waits: on a fresh emulator on a slow CI runner it took minutes, and the tests that started
+// meanwhile failed. The job is started now and awaited. Newer Android versions have no such job.
+const postBootCompile = () => adb.shell("dumpsys jobscheduler | grep -c 'JOB #1000/801: .*BackgroundDexOptService' || true").trim() !== '0';
+if (postBootCompile()) {
+  const since = Date.now();
+  const limitMin = process.env.CI ? 15 : 5;
+  adb.shell('cmd jobscheduler run -f android 801');
+  while (postBootCompile() && Date.now() - since < limitMin * 60_000) await new Promise((r) => setTimeout(r, 2000));
+  const seconds = Math.round((Date.now() - since) / 1000);
+  console.log(postBootCompile()
+    ? `Android's post-boot app compile still runs after ${limitMin} min; going on.`
+    : `Android's post-boot app compile finished in ${seconds} s.`);
+}

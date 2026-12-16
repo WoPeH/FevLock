@@ -77,9 +77,12 @@ device-specific values.
 
 GitHub Actions (`.github/workflows/android-e2e.yml`; usage in `autoqa/README.md`) runs AutoQA
 on Linux runners with KVM. The emulator is `fevlock-e2e` with the same hardware profile as on
-the desktop (`npm run autoqa:avd`), on the same API 37 Google Play image. API 28 is not in CI:
-its WebView 105 is not part of the Android SDK. A private repository's runner has 2 vCPUs, and
-WebDriver commands there take 2–6 times as long as on the desktop.
+the desktop (`npm run autoqa:avd`), on the same API 37 Google Play image; `fevlock-e2e-api28`
+runs when asked for. Its WebView 105 is not part of the Android SDK: CI downloads Google's APK
+from a private repository with a token that can only read it, and `npm run autoqa:webview`
+checks the APK's signing certificate before installing it. The release gate runs when asked
+for, on a release build signed with the runner's debug key. A private repository's runner has
+2 vCPUs, and WebDriver commands there take 2–6 times as long as on the desktop.
 
 ### Data safety
 
@@ -185,13 +188,13 @@ session. Every title also starts with its criterion, so `US-07` selects one stor
 
 | Suite | Content | Time budget | Local | CI |
 |---|---|---|---|---|
-| `@smoke` | Main user path as short independent tests, both AVDs | < 10 min | Before commits that touch the app | Every push (API 37) |
+| `@smoke` | Main user path as short independent tests, both AVDs | < 10 min | Before commits that touch the app | Every push (API 37); API 28 by hand |
 | regression | All automated criteria | < 45 min | Before release APKs and large changes | By hand (run form) |
 | `@android-platform` | Lifecycle, clipboard, gestures, system back, pickers, layout | in regression | as regression | as regression |
 | `@save-problems` | US-17 fault injection, recovery copies | in regression | as regression | as regression |
 | `@slow` | Tests waiting on real timers (30 s background lock and clipboard clear, 60 s idle lock in the e2e APK) | — | in regression | not in push runs; can be skipped in the run form |
 | `@timing` | Tests that depend on the emulator's speed: they act or check within an app timer (Undo's 5 s, a 3 s toast, a 1 s checkmark, the 30 s clipboard clear or copy toast while other steps run) or measure frame timing (US-02 AC 10). 10 tests | — | in smoke and regression | left out (a run form option, on by default): the 2-vCPU runner is too slow for them |
-| release gate | Release APK checks (`*.gate.ts`, `npm run autoqa:gate`) | < 5 min | Before distributing an APK | Not yet |
+| release gate | Release APK checks (`*.gate.ts`, `npm run autoqa:gate`) | < 5 min | Before distributing an APK | By hand (a run form option; after the chosen tests) |
 
 ## 9. Evidence and reporting
 
@@ -239,13 +242,15 @@ session. Every title also starts with its criterion, so `US-07` selects one stor
 |---|---|
 | Chromedriver does not match the emulator's WebView | Spike SP1; Appium downloads the matching Chromedriver |
 | System file picker differs across Android versions and vendors | Few picker tests; picker steps isolated in `autoqa/support/picker.ts` |
-| Android 9 ships WebView 69, which cannot run the UI; Chromedriver 137+ cannot automate Android 9 | The API 28 AVD runs WebView 105, the supported minimum, installed by adb (plan, phase 0) |
+| Android 9 ships WebView 69, which cannot run the UI; Chromedriver 137+ cannot automate Android 9 | The API 28 AVD runs WebView 105, the supported minimum, installed by `npm run autoqa:webview`; a run on an older WebView stops before the first test |
 | Android 17 (API 37) `system_server` deadlocks when `dumpsys activity cao` runs while the cached-app freezer updates, and the watchdog restarts or reboots the emulator. Appium runs that dump each time it collects WebView details | AutoQA sets `appium:ensureWebviewsHavePages` and `appium:enableWebviewDetailsCollection` to `false`; `toWebview()` waits for the page itself |
 | Timer-based tests are unstable on slow emulators | Margins on both sides of each limit, `@slow` tag, no silent retries |
 | Emulator behaviour differs from physical phones | Manual checklist |
 | Tests reach personal data | Data safety rules (§5) |
 | CI minutes on a private repository | Smoke on push (API 37 only, not for docs-only changes), regression by hand, Linux runners |
-| Slow CI runners: a test can miss a short timer in the app, and System UI or the launcher can stop responding | Tests that depend on the emulator's speed are tagged `@timing` and left out in CI until the runner is faster; steps inside a timer act at once and check afterwards. before each test AutoQA taps Wait on an "isn't responding" dialog, as a person would |
+| A WebView APK from outside the SDK could be altered or replaced | Before the install, its package, version and signature are checked, and it must be signed with Google's WebView certificate; in CI the token reads one private repository only and reaches one step |
+| On a fresh emulator Android 9 compiles apps again after boot and the Play Store updates Google's apps; both hold the package manager, so wiping app data before a test waits for minutes on a slow runner | `npm run autoqa:emulator` turns the Play Store off, starts that compile right after boot and waits for it |
+| Slow CI runners: a test can miss a short timer in the app, and System UI or the launcher can stop responding | Tests that depend on the emulator's speed are tagged `@timing` and left out in CI until the runner is faster; steps inside a timer act at once and check afterwards. Before each test and each native action AutoQA taps Wait on an "isn't responding" dialog, as a person would |
 
 ## 14. Terms
 

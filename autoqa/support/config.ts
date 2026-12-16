@@ -7,11 +7,21 @@ export const REPO_DIR = resolve(AUTOQA_DIR, '..');
 
 const env = (name: string, fallback: string) => process.env[name]?.trim() || fallback;
 
+/** Android System WebView 105 for the API 28 AVD, the oldest WebView FevLock supports (TD-04):
+ *  Android 9 ships WebView 69, which cannot run the UI, and Chromedriver 137+ cannot automate
+ *  Android 9. `npm run autoqa:webview` installs it after checking the APK against Google's
+ *  WebView signing certificate (the certificate of the system's WebViewStub). */
+const WEBVIEW_105 = {
+  package: 'com.google.android.webview',
+  version: '105.0.5195.136',
+  certSha256: '6faf3c4140407473400934d117815a21af1cfefc5c0bee61c858bc3d72ba6fe5',
+} as const;
+
 /** Emulator profiles: created by `npm run autoqa:avd`, started by `npm run autoqa:emulator`; the
  *  port fixes the adb serial. */
 export const EMULATORS = {
   api37: { avd: 'fevlock-e2e', port: 5560, image: 'system-images;android-37.0;google_apis_playstore;x86_64' },
-  api28: { avd: 'fevlock-e2e-api28', port: 5562, image: 'system-images;android-28;google_apis_playstore;x86_64' },
+  api28: { avd: 'fevlock-e2e-api28', port: 5562, image: 'system-images;android-28;google_apis_playstore;x86_64', webview: WEBVIEW_105 },
 } as const;
 export type EmulatorName = keyof typeof EMULATORS;
 

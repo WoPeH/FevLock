@@ -11,6 +11,7 @@
     "setup": "tsx scripts/setup.ts",
     "avd": "tsx scripts/avd.ts",
     "emulator": "tsx scripts/emulator.ts",
+    "webview": "tsx scripts/webview.ts",
     "check": "tsc --noEmit"
   },
   "devDependencies": {

@@ -2,7 +2,9 @@
 # docs, and any selection by hand: Actions tab → Android E2E → Run workflow.
 #
 # Jobs: Plan turns the run form into API levels and a test filter (autoqa/scripts/ci-plan.ts);
-# Build makes the e2e APK and the vault tools once; Test runs on one emulator per API level.
+# Build makes the e2e APK and the vault tools once (and the release APK for the release gate);
+# Test runs on one emulator per API level. API 28 needs the WEBVIEW_APK_TOKEN secret
+# (autoqa/README.md, "API 28 in CI").
 name: Android E2E
 
 on:
@@ -16,6 +18,9 @@ on:
         description: API 37 (Android 17)
         type: boolean
         default: true
+      api28:
+        description: API 28 (Android 9 with WebView 105)
+        type: boolean
       suite:
         description: What to run
         type: choice
@@ -55,6 +60,9 @@ on:
         description: Skip @timing tests (they depend on the emulator's speed; too fast for this runner)
         type: boolean
         default: true
+      gate:
+        description: Release gate too (builds the release APK; its checks run after the tests)
+        type: boolean
       title:
         description: Only tests whose title contains (optional), for example US-05 AC3
         type: string
@@ -76,6 +84,7 @@ jobs:
       apis: ${{ steps.plan.outputs.apis }}
       grep: ${{ steps.plan.outputs.grep }}
       label: ${{ steps.plan.outputs.label }}
+      gate: ${{ steps.plan.outputs.gate }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -90,6 +99,9 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
           API37: ${{ inputs.api37 }}
+          API28: ${{ inputs.api28 }}
+          # Whether the secret exists, so a run without it stops here and not after the build.
+          WEBVIEW_TOKEN_SET: ${{ secrets.WEBVIEW_APK_TOKEN != '' }}
           SUITE: ${{ inputs.suite }}
           AREA_ACCESS: ${{ inputs.area_access }}
           AREA_BROWSE: ${{ inputs.area_browse }}
@@ -102,6 +114,7 @@ jobs:
           SKIP_SLOW: ${{ inputs.skip_slow }}
           SKIP_TIMING: ${{ inputs.skip_timing }}
           TITLE: ${{ inputs.title }}
+          GATE: ${{ inputs.gate }}
 
   build:
     name: Build
@@ -139,6 +152,18 @@ jobs:
             target/debug/examples/check_vault
           if-no-files-found: error
           retention-days: 1
+      - name: Build the release APK for the release gate
+        if: needs.plan.outputs.gate == 'true'
+        # Signed with the runner's debug key: the release key never comes to CI, and the gate
+        # checks the build's settings, not who signed it.
+        run: NDK_HOME="$ANDROID_NDK_LATEST_HOME" npm run android:gate
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: needs.plan.outputs.gate == 'true'
+        with:
+          name: gate-build
+          path: src-tauri/gen/android/app/build/outputs/apk/gate/fevlock-release-x86_64.apk
+          if-no-files-found: error
+          retention-days: 1
 
   test:
     name: Test on ${{ matrix.api }}
@@ -156,6 +181,21 @@ jobs:
       AUTOQA_GREP: ${{ needs.plan.outputs.grep }}
       AUTOQA_PREBUILT_TOOLS: '1'
     steps:
+      - name: Download WebView 105
+        if: matrix.api == 'api28'
+        # Google's APK cannot be in this repository: it is a release asset of a private one, read
+        # with a token that can only read that repository's contents. Only this step gets the
+        # token; autoqa:webview checks the APK's signature before installing it.
+        env:
+          GH_TOKEN: ${{ secrets.WEBVIEW_APK_TOKEN }}
+          REPO: ${{ github.repository_owner }}/fevlock-ci-assets
+          FILE: webview-105.0.5195.136-x86_64.apk
+        run: |
+          if ! gh release download webview-105.0.5195.136 --repo "$REPO" --pattern "$FILE" --dir "$RUNNER_TEMP"; then
+            echo "::error title=API 28::No $FILE from the release webview-105.0.5195.136 of $REPO. Has the WEBVIEW_APK_TOKEN secret expired, or lost read access to that repository?"
+            exit 1
+          fi
+          echo "WEBVIEW_APK=$RUNNER_TEMP/$FILE" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -167,6 +207,11 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: e2e-build
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.plan.outputs.gate == 'true'
+        with:
+          name: gate-build
+          path: src-tauri/gen/android/app/build/outputs/apk/gate
       - name: Make the vault tools executable
         # Artifacts do not keep file permissions.
         run: chmod +x target/debug/examples/make_test_vault target/debug/examples/check_vault
@@ -196,8 +241,12 @@ jobs:
         run: npm run autoqa:setup
       - name: Boot the emulator
         run: npm run autoqa:emulator -- "$API"
+      - name: Install WebView 105
+        if: matrix.api == 'api28'
+        run: npm run autoqa:webview -- api28 "$WEBVIEW_APK"
 
       - name: Run the tests (${{ needs.plan.outputs.label }})
+        id: tests
         run: npm run autoqa
 
       - name: Write the summary
@@ -205,6 +254,17 @@ jobs:
         run: node autoqa/scripts/ci-summary.ts "autoqa/.artifacts/$AUTOQA_RUN_ID" "${API/api/API } · $LABEL"
         env:
           LABEL: ${{ needs.plan.outputs.label }}
+      - name: Run the release gate
+        id: gate
+        # After the tests, whatever their result; not when the emulator never got that far.
+        if: ${{ !cancelled() && needs.plan.outputs.gate == 'true' && (steps.tests.outcome == 'success' || steps.tests.outcome == 'failure') }}
+        run: npm run autoqa:gate
+        env:
+          AUTOQA_RUN_ID: ci-${{ matrix.api }}-gate
+          AUTOQA_GREP: ''
+      - name: Write the release gate summary
+        if: ${{ always() && (steps.gate.outcome == 'success' || steps.gate.outcome == 'failure') }}
+        run: node autoqa/scripts/ci-summary.ts "autoqa/.artifacts/ci-$API-gate" "${API/api/API } · Release gate"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

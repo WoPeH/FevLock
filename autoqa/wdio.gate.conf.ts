@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { SevereServiceError } from 'webdriverio';
 import { adb } from './support/adb.ts';
 import { config as run, RUN_DIR } from './support/config.ts';
-import { assertSafeDevice, ensureApkInstalled } from './support/device.ts';
+import { assertSafeDevice, assertWebView, ensureApkInstalled } from './support/device.ts';
 import { resetDisplay } from './support/display.ts';
 import { saveEvidence } from './support/evidence.ts';
 import { testTotals } from './support/summary.ts';
@@ -22,6 +22,7 @@ export const config: WebdriverIO.Config = {
   async onPrepare() {
     try {
       const target = assertSafeDevice(adb, { physical: false });
+      const webView = assertWebView(adb);
       const apk = ensureApkInstalled(adb, {
         apk: run.releaseApk,
         appId: run.releaseAppId,
@@ -29,7 +30,7 @@ export const config: WebdriverIO.Config = {
         replaceIncompatible: true,
       });
       await resetDisplay(adb);
-      console.log(`AutoQA release gate: device ${target}; APK ${apk}; evidence in ${RUN_DIR}`);
+      console.log(`AutoQA release gate: device ${target}, ${webView}; APK ${apk}; evidence in ${RUN_DIR}`);
     } catch (e) {
       throw new SevereServiceError(e instanceof Error ? e.message : String(e));
     }

@@ -26,6 +26,22 @@ export function assertSafeDevice(adb: Adb, { physical = true } = {}): string {
   return `${adb.serial} (physical, API ${adb.getprop('ro.build.version.sdk')})`;
 }
 
+/** The WebView the device's apps use (`dumpsys webviewupdate`). */
+export function currentWebView(adb: Adb): { package: string; version: string } | undefined {
+  const found = /Current WebView package \(name, version\): \(([^,]+), ([^)]+)\)/.exec(adb.shell('dumpsys webviewupdate'));
+  return found ? { package: found[1].trim(), version: found[2].trim() } : undefined;
+}
+
+/** Throws unless the device's WebView can run FevLock: 105 or newer (TD-04). On older ones, such
+ *  as Android 9's WebView 69, the page stays empty and every test would fail on a timeout. */
+export function assertWebView(adb: Adb): string {
+  const webView = currentWebView(adb);
+  if (!webView || !(Number(webView.version.split('.')[0]) >= 105)) {
+    throw new Error(`AutoQA: the device's WebView is ${webView ? `${webView.package} ${webView.version}` : 'unknown'}; FevLock needs 105 or newer. On the API 28 AVD: npm run autoqa:webview -- api28 <WebView APK> (autoqa/README.md).`);
+  }
+  return `WebView ${webView.version}`;
+}
+
 /** One stamp per application id, so e2e and release gate runs do not reinstall each other's APK. */
 const stampFile = (appId: string) => `/data/local/tmp/autoqa-apk-stamp-${appId}`;
 

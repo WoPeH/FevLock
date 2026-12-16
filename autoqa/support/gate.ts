@@ -1,28 +1,14 @@
 // Release gate (test strategy, "Release gate"): the release APK read with the SDK's aapt2, and
 // the installed release build observed from outside the app. Release builds have no WebView
 // debugging, so nothing here uses the WebView context.
-import { execFileSync } from 'node:child_process';
-import { existsSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
 import { adb } from './adb.ts';
 import { config } from './config.ts';
+import { aapt2 } from './sdk.ts';
 
 const APP = config.releaseAppId;
 
 // ---- The APK file -------------------------------------------------------------------------
 
-/** aapt2 from the newest build-tools in the Android SDK. */
-function aapt2Path(): string {
-  const exe = process.platform === 'win32' ? 'aapt2.exe' : 'aapt2';
-  const dir = join(config.androidHome, 'build-tools');
-  const versions = existsSync(dir) ? readdirSync(dir).filter((v) => existsSync(join(dir, v, exe))) : [];
-  if (!versions.length) throw new Error(`AutoQA: aapt2 not found in ${dir}. Install the SDK's build-tools.`);
-  versions.sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
-  return join(dir, versions[versions.length - 1], exe);
-}
-
-const aapt2 = (args: string[]) =>
-  execFileSync(aapt2Path(), args, { encoding: 'utf8', maxBuffer: 1 << 28 }).replace(/\r/g, '');
 
 /** An element of a compiled XML file. Attribute names lose their namespace and resource id
  *  (`android:allowBackup` is `allowBackup`); string values lose their quotes. */

@@ -4,7 +4,7 @@
 // 2 GB of RAM and a 6 GB data partition, on the x86_64 Google Play image. The system image must
 // be installed first (`sdkmanager "<image>"`, see EMULATORS in support/config.ts). An AVD that
 // already exists is left as it is. CI creates its AVDs with this script; the API 28 AVD also
-// needs Android System WebView 105 (docs/testing/android-e2e-plan.md, phase 0).
+// needs Android System WebView 105, from `npm run autoqa:webview` once it runs.
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { availableParallelism, homedir } from 'node:os';

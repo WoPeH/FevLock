@@ -1,5 +1,6 @@
 // The app is HTML in a WebView; pickers, system back and Recents are native.
 // Appium drives one context at a time, so tests switch explicitly.
+import { adb } from './adb.ts';
 import { config } from './config.ts';
 
 export const NATIVE = 'NATIVE_APP';
@@ -51,11 +52,36 @@ export async function closeKeyboard(): Promise<void> {
   });
 }
 
-/** Runs `action` in the native context and returns to the context it started in. */
+/** The app named by the "<app> isn't responding" dialog in focus, or '' when there is none. */
+function notRespondingApp(): string {
+  return adb.shell("dumpsys window displays | grep -o 'mCurrentFocus=.*Application Not Responding: [^ }]*' || true")
+    .trim().replace(/^.*Application Not Responding: /, '');
+}
+
+/** Taps Wait on Android's "<app> isn't responding" dialog, as a person would, when one has
+ *  focus. On a slow emulator (CI runners) System UI, the launcher or a cold-starting FevLock can
+ *  take more than Android's 5 s to answer. The dialog then takes every native touch and key, and
+ *  comes back while the app stays stuck, so this runs before every native action (`inNative`)
+ *  and at each test's start. Wait lets the app go on (Close app would end it). Call in the
+ *  native context. */
+export async function waitOnNotResponding(): Promise<void> {
+  // A dialog whose app answers again closes by itself.
+  for (let shown = notRespondingApp(), tries = 0; shown && tries < 3; shown = notRespondingApp(), tries++) {
+    const reason = adb.shell('dumpsys activity lastanr || true').match(/Reason: (.*)/)?.[1]?.trim().replace(/\.$/, '');
+    console.warn(`Android shows "${shown} isn't responding"${reason ? ` (${reason})` : ''}; tapping Wait.`);
+    const wait = $('id=android:id/aerr_wait');
+    if (await wait.isExisting()) await wait.click();
+    await browser.waitUntil(() => !notRespondingApp(), { timeout: 5000 }).catch(() => undefined);
+  }
+}
+
+/** Runs `action` in the native context and returns to the context it started in. Taps Wait on
+ *  an "isn't responding" dialog first, which would take the action. */
 export async function inNative<T>(action: () => Promise<T>): Promise<T> {
   const before = await currentContext();
   await toNative();
   try {
+    await waitOnNotResponding();
     return await action();
   } finally {
     if (before !== NATIVE) await driver.switchContext(before);

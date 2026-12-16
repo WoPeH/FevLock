@@ -3,6 +3,7 @@
 //   apis   JSON list of emulator profiles for the job matrix (["api37"])
 //   grep   Mocha grep over "describe title + test title" (AUTOQA_GREP); empty runs everything
 //   label  what runs, for the run page
+//   gate   "true" when the release gate runs too
 // A push runs the smoke tests on API 37 without @timing. Runs with plain Node (no packages
 // installed). @timing tests depend on the emulator's speed (short app timers, frame timing);
 // a private repository's 2-vCPU runner is too slow for them.
@@ -19,13 +20,16 @@ const ticked = (name: string) => env(name) === 'true';
 const tags = (names: string[]) => `(?:${names.map((n) => `@${n}`).join('|')})(?![\\w-])`;
 const literal = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-function plan(): { apis: string[]; grep: string; label: string } {
+function plan(): { apis: string[]; grep: string; label: string; gate: boolean } {
   if (env('EVENT') !== 'workflow_dispatch') {
-    return { apis: ['api37'], grep: `^(?=.*${tags(['smoke'])})(?!.*${tags(['timing'])})`, label: 'Smoke only (push), without @timing' };
+    return { apis: ['api37'], grep: `^(?=.*${tags(['smoke'])})(?!.*${tags(['timing'])})`, label: 'Smoke only (push), without @timing', gate: false };
   }
 
   const apis = ['api37', 'api28'].filter((api) => ticked(api.toUpperCase()));
   if (!apis.length) throw new Error('Tick at least one API level.');
+  if (apis.includes('api28') && !ticked('WEBVIEW_TOKEN_SET')) {
+    throw new Error('API 28 needs the WEBVIEW_APK_TOKEN secret to download WebView 105 (autoqa/README.md, "API 28 in CI").');
+  }
   const suite = env('SUITE');
   if (!SUITES.includes(suite)) throw new Error(`Unknown suite "${suite}".`);
 
@@ -52,13 +56,13 @@ function plan(): { apis: string[]; grep: string; label: string } {
     conditions.push(`(?=.*${literal(title)})`);
     label += `, titles containing "${title}"`;
   }
-  return { apis, grep: conditions.length ? `^${conditions.join('')}` : '', label };
+  return { apis, grep: conditions.length ? `^${conditions.join('')}` : '', label, gate: ticked('GATE') };
 }
 
 try {
-  const { apis, grep, label } = plan();
+  const { apis, grep, label, gate } = plan();
   const output = process.env.GITHUB_OUTPUT;
-  const lines = [`apis=${JSON.stringify(apis)}`, `grep=${grep}`, `label=${label}`];
+  const lines = [`apis=${JSON.stringify(apis)}`, `grep=${grep}`, `label=${label}`, `gate=${gate}`];
   if (output) appendFileSync(output, `${lines.join('\n')}\n`);
   console.log(lines.join('\n'));
 } catch (e) {
