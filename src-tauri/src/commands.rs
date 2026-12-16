@@ -19,8 +19,8 @@ use uuid::Uuid;
 use crate::error::CommandError;
 use crate::location::Location;
 use crate::session::{
-    self, ChangeResult, EntryInput, RecoveryChoice, Session, StartupState, UnlockResult,
-    VaultOverview, ViewArg,
+    self, ChangeResult, EntryInput, PhoneVault, RecoveryChoice, Session, StartupState,
+    UnlockResult, VaultOverview, ViewArg,
 };
 
 pub struct AppState(pub Mutex<Session>);
@@ -202,6 +202,23 @@ async fn pick_existing<R: Runtime>(app: AppHandle<R>) -> Result<Option<Location>
 #[cfg(target_os = "android")]
 async fn pick_existing<R: Runtime>(app: AppHandle<R>) -> Result<Option<Location>, CommandError> {
     blocking(move || crate::android::open_document(&app)).await?
+}
+
+/// "Vaults on this phone" (US-18 AC 1–3): the vaults in app storage other than the
+/// remembered one. The page asks on Android only; empty means the picker opens straight
+/// away (AC 7).
+#[tauri::command]
+pub async fn phone_vaults<R: Runtime>(app: AppHandle<R>) -> Result<Vec<PhoneVault>, CommandError> {
+    with_session(app, |s| Ok(s.phone_vaults())).await
+}
+
+/// A vault chosen in "Vaults on this phone" (US-18 AC 4).
+#[tauri::command]
+pub async fn choose_phone_vault<R: Runtime>(
+    app: AppHandle<R>,
+    file_name: String,
+) -> Result<StartupState, CommandError> {
+    with_session(app, move |s| s.choose_phone_vault(&file_name)).await
 }
 
 #[tauri::command]

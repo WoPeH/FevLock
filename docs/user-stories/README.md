@@ -37,6 +37,7 @@ a password generator and copy to clipboard. **There is no settings screen.** Fix
 | [US-15](US-15-animations-and-performance.md) | Animations and performance | Must |
 | [US-16](US-16-android-layout.md) | Android layout | Must |
 | [US-17](US-17-save-errors.md) | Handle save problems | Must |
+| [US-18](US-18-android-vault-access.md) | Get back to a vault on Android | Must |
 
 ## Suggested build order
 

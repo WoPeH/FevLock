@@ -13,3 +13,4 @@ export { groups, type ShownGroup } from './groups.ts';
 export { saveProblems, type SaveProblemKind } from './save-problems.ts';
 export { vaultMissing } from './vault-missing.ts';
 export { recoveryDialog } from './recovery-dialog.ts';
+export { phoneVaults } from './phone-vaults.ts';

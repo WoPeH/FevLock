@@ -46,15 +46,6 @@ async function nonFavoritesShown(entries: VaultEntry[], count: number): Promise<
   return found.slice(0, count);
 }
 
-/** Taps the row's heart (a change that is saved at once, US-13) and waits for it to turn. */
-async function toggleHeart(title: string): Promise<void> {
-  await entryList.scrollTo(title);
-  const heart = await entryList.heart(title);
-  const was = await heart.getAttribute('data-favorite');
-  await heart.click();
-  await expect(heart).toHaveAttribute('data-favorite', was === 'true' ? 'false' : 'true');
-}
-
 /** The ids of the favorites in a vault file. */
 const favoriteIds = (file: string) => vaultEntries(file).filter((e) => e.favorite).map((e) => e.id);
 
@@ -121,13 +112,13 @@ describe('US-17 Handle save problems @save-problems', () => {
       await saveProblems.waitForProblem('io');
 
       // Still failing: the problem stays and the file keeps the old version.
-      await toggleHeart(first.title);
+      await entryList.toggleHeart(first.title);
       await expect(saveProblems.banner()).toHaveAttribute('data-kind', 'io');
       expectOldVersionOnDisk();
 
       // Cause gone: the next change saves everything that was not saved, not only itself.
       vaultFolderReadOnly(false);
-      await toggleHeart(second.title);
+      await entryList.toggleHeart(second.title);
 
       await saveProblems.waitForSaved();
       const file = pullAppFile(vaultPath);
@@ -166,7 +157,7 @@ describe('US-17 Handle save problems @save-problems', () => {
       expectOldVersionOnDisk();
 
       // The next change is saved to the copy; the file in app storage stays as it was.
-      await toggleHeart(later.title);
+      await entryList.toggleHeart(later.title);
       await browser.waitUntil(
         () => vaultEntries(pullFromDownloads('Rescued.fevlock')).find((e) => e.id === later.id)?.favorite === true,
         { timeout: 5000, timeoutMsg: 'The change after Save a copy as… is not in the copy' },
@@ -328,7 +319,7 @@ describe('US-17 Handle save problems @save-problems', () => {
     /** A change that is saved to the picked file; returns when the file holds it. */
     async function savedChange(title: string): Promise<void> {
       const was = pickedSha();
-      await toggleHeart(title);
+      await entryList.toggleHeart(title);
       await browser.waitUntil(() => pickedSha() !== was, { timeout: 5000, timeoutMsg: 'The change was not saved to the picked file' });
     }
 
@@ -340,7 +331,7 @@ describe('US-17 Handle save problems @save-problems', () => {
       rewriteInDownloads(PICKED, source);
       const outside = sha256File(source);
       expect(pickedSha()).toBe(outside);
-      await toggleHeart(second.title);
+      await entryList.toggleHeart(second.title);
       await expect(saveProblems.conflictDialog()).toBeDisplayed();
       return outside;
     }
@@ -349,7 +340,7 @@ describe('US-17 Handle save problems @save-problems', () => {
       const [first] = await nonFavoritesShown(entries, 1);
       removeFromDownloads(PICKED);
 
-      await toggleHeart(first.title);
+      await entryList.toggleHeart(first.title);
 
       await saveProblems.waitForProblem('missing');
       await expect(saveProblems.message()).toHaveText('The vault file was moved or deleted');
@@ -376,7 +367,7 @@ describe('US-17 Handle save problems @save-problems', () => {
       if (Number(adb.getprop('ro.build.version.sdk')) >= 29) this.skip();
       const [first] = await nonFavoritesShown(entries, 1);
       removeFromDownloads(PICKED);
-      await toggleHeart(first.title);
+      await entryList.toggleHeart(first.title);
       await saveProblems.waitForProblem('missing');
 
       await saveProblems.saveHere().click();

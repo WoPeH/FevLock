@@ -130,6 +130,18 @@ pub enum StartupState {
     },
 }
 
+/// A vault in app storage, for "Vaults on this phone" (US-18 AC 2).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PhoneVault {
+    /// The file's name in app storage: what the page sends back to choose it.
+    pub file_name: String,
+    /// The file name without `.fevlock` (the vault's own name is encrypted).
+    pub display_name: String,
+    /// When the file was last changed (RFC 3339).
+    pub changed_at: String,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum SaveState {
@@ -304,7 +316,7 @@ pub fn validate_create(
 /// (US-16 AC 10). A name already in use gets " (2)", " (3)", …, so an older vault in
 /// that folder is never overwritten.
 pub fn private_vault_path(app_data_dir: &Path, name: &str) -> PathBuf {
-    let dir = app_data_dir.join("vaults");
+    let dir = vaults_dir(app_data_dir);
     let stem = crate::commands::safe_file_stem(name);
     let mut path = dir.join(format!("{stem}.fevlock"));
     let mut n = 2;
@@ -313,6 +325,16 @@ pub fn private_vault_path(app_data_dir: &Path, name: &str) -> PathBuf {
         n += 1;
     }
     path
+}
+
+/// App storage for vaults: where Android puts the vaults created on the phone.
+fn vaults_dir(app_data_dir: &Path) -> PathBuf {
+    app_data_dir.join("vaults")
+}
+
+/// The same file under another path (Android's `/data/data/…` is `/data/user/0/…`).
+fn canonical(path: &Path) -> PathBuf {
+    fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
 }
 
 pub fn create_vault_file(
@@ -554,6 +576,56 @@ impl Session {
         let display_name = location.stem();
         self.remember_parts(&location, header.vault_id, display_name);
         Ok(self.startup_state())
+    }
+
+    /// The vaults in app storage other than the remembered one, newest first (US-18 AC 2,
+    /// AC 3): `.fevlock` files with a valid header. `.tmp` and `.bak` files end in
+    /// another way, and recovery copies are in a folder of their own.
+    pub fn phone_vaults(&self) -> Vec<PhoneVault> {
+        let remembered = self.config.vault.as_ref().map(|v| canonical(&v.path));
+        let Ok(dir) = fs::read_dir(vaults_dir(&self.paths.app_data_dir)) else {
+            return Vec::new();
+        };
+        let mut found: Vec<(SystemTime, PhoneVault)> = dir
+            .filter_map(Result::ok)
+            .filter_map(|entry| {
+                let file_name = entry.file_name().into_string().ok()?;
+                let display_name = file_name.strip_suffix(".fevlock")?.to_owned();
+                let meta = entry.metadata().ok()?;
+                let path = entry.path();
+                if !meta.is_file() || remembered.as_ref() == Some(&canonical(&path)) {
+                    return None;
+                }
+                store::read_header(&path).ok()??.ok()?;
+                let changed = meta.modified().ok()?;
+                let changed_at = time::OffsetDateTime::from(changed)
+                    .format(&Rfc3339)
+                    .unwrap_or_default();
+                Some((
+                    changed,
+                    PhoneVault {
+                        file_name,
+                        display_name,
+                        changed_at,
+                    },
+                ))
+            })
+            .collect();
+        found.sort_by(|a, b| {
+            b.0.cmp(&a.0)
+                .then_with(|| a.1.file_name.cmp(&b.1.file_name))
+        });
+        found.into_iter().map(|(_, vault)| vault).collect()
+    }
+
+    /// A vault chosen in "Vaults on this phone" becomes the remembered vault (US-18 AC 4).
+    /// Only a name from that list is taken, so the page cannot point FevLock elsewhere.
+    pub fn choose_phone_vault(&mut self, file_name: &str) -> Result<StartupState, CommandError> {
+        if !self.phone_vaults().iter().any(|v| v.file_name == file_name) {
+            return Err(CommandError::vault_not_found());
+        }
+        let path = vaults_dir(&self.paths.app_data_dir).join(file_name);
+        self.remember_existing(Location::File(path))
     }
 
     /// "Save recovery copy as…" when the vault file is missing (US-02 AC 4, TD-02).
@@ -1243,6 +1315,204 @@ mod tests {
         unlock(&mut s).unwrap();
         // After unlock the display name is the vault's real name.
         assert_eq!(s.config.vault.as_ref().unwrap().display_name, "Personal");
+    }
+
+    // ----- Vaults on this phone (US-18 AC 1–9) -----------------------------------
+
+    /// A vault created on the phone, in app storage (US-16 AC 10), then locked.
+    fn create_on_phone(s: &mut Session, name: &str) -> PathBuf {
+        let path = s.private_vault_path(name);
+        let vault = create_vault_file(name, &path, &pw(MASTER), s.kdf()).unwrap();
+        s.install_created(path.clone(), vault);
+        s.lock();
+        path
+    }
+
+    fn changed_ago(path: &Path, ago: Duration) {
+        fs::File::options()
+            .write(true)
+            .open(path)
+            .unwrap()
+            .set_modified(SystemTime::now() - ago)
+            .unwrap();
+    }
+
+    fn listed(s: &Session) -> Vec<String> {
+        s.phone_vaults()
+            .into_iter()
+            .map(|v| v.display_name)
+            .collect()
+    }
+
+    /// Every file in a folder with its bytes, to show that nothing was changed.
+    fn folder_snapshot(dir: &Path) -> Vec<(String, Vec<u8>)> {
+        let mut files: Vec<_> = fs::read_dir(dir)
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .filter(|p| p.is_file())
+            .map(|p| (file_name(&p), fs::read(&p).unwrap()))
+            .collect();
+        files.sort();
+        files
+    }
+
+    #[test]
+    fn phone_vaults_lists_the_other_vaults_newest_first() {
+        let dir = TempDir::new().unwrap();
+        let mut s = session(&dir);
+        assert_eq!(s.phone_vaults(), []);
+        let old = create_on_phone(&mut s, "Old");
+        let work = create_on_phone(&mut s, "Work");
+        create_on_phone(&mut s, "Personal");
+        changed_ago(&old, Duration::from_secs(3 * 86_400));
+        changed_ago(&work, Duration::from_secs(3_600));
+
+        // The remembered vault (Personal, created last) is not listed (AC 3).
+        let vaults = s.phone_vaults();
+        assert_eq!(listed(&s), ["Work", "Old"]);
+        assert_eq!(vaults[0].file_name, "Work.fevlock");
+        let changed = time::OffsetDateTime::parse(&vaults[1].changed_at, &Rfc3339).unwrap();
+        let ago = time::OffsetDateTime::now_utc() - changed;
+        assert!((ago.whole_hours() - 72).abs() <= 1, "{ago}");
+
+        // With no vault remembered (the welcome screen), every vault is listed.
+        s.config.vault = None;
+        assert_eq!(listed(&s), ["Personal", "Work", "Old"]);
+    }
+
+    #[test]
+    fn phone_vaults_skip_temporary_and_backup_files_other_files_and_recovery_copies() {
+        let dir = TempDir::new().unwrap();
+        let mut s = session(&dir);
+        let personal = create_on_phone(&mut s, "Personal");
+        let vaults = personal.parent().unwrap().to_path_buf();
+        let bytes = fs::read(&personal).unwrap();
+        fs::write(vaults.join("Work.fevlock.tmp"), &bytes).unwrap();
+        fs::write(vaults.join("Work.fevlock.bak"), &bytes).unwrap();
+        fs::write(vaults.join("Work.txt"), &bytes).unwrap();
+        fs::write(vaults.join("Notes.fevlock"), b"not a vault").unwrap();
+        fs::write(vaults.join("Empty.fevlock"), b"").unwrap();
+        fs::create_dir(vaults.join("Folder.fevlock")).unwrap();
+        let recovery = recovery::recovery_path(&dir.path().join("data"), Uuid::new_v4());
+        fs::create_dir_all(recovery.parent().unwrap()).unwrap();
+        fs::write(&recovery, &bytes).unwrap();
+
+        // Nothing but the remembered vault: Open another vault goes to the picker (AC 7).
+        assert_eq!(s.phone_vaults(), []);
+    }
+
+    #[test]
+    fn phone_vaults_know_the_remembered_vault_under_another_path() {
+        let dir = TempDir::new().unwrap();
+        let mut s = session(&dir);
+        create_on_phone(&mut s, "Work");
+        let personal = create_on_phone(&mut s, "Personal");
+        // As Android's /data/data/<app> is /data/user/0/<app>.
+        let roundabout = personal
+            .parent()
+            .unwrap()
+            .join("..")
+            .join("vaults")
+            .join("Personal.fevlock");
+        s.config.vault.as_mut().unwrap().path = roundabout;
+        assert_eq!(listed(&s), ["Work"]);
+    }
+
+    #[test]
+    fn choosing_a_phone_vault_remembers_it_and_changes_no_file() {
+        let dir = TempDir::new().unwrap();
+        let mut s = session(&dir);
+        let work = create_on_phone(&mut s, "Work");
+        let work_id = store::read_header(&work)
+            .unwrap()
+            .unwrap()
+            .unwrap()
+            .vault_id;
+        create_on_phone(&mut s, "Personal");
+        let vaults = work.parent().unwrap().to_path_buf();
+        let before = folder_snapshot(&vaults);
+
+        let state = s.choose_phone_vault("Work.fevlock").unwrap();
+
+        // The unlock screen shows it (AC 4).
+        assert_eq!(
+            state,
+            StartupState::Unlock {
+                display_name: "Work".into(),
+                file_name: "Work.fevlock".into()
+            }
+        );
+        let remembered = RememberedVault {
+            path: work.clone(),
+            vault_id: work_id,
+            display_name: "Work".into(),
+            file_name: None,
+        };
+        assert_eq!(s.config.vault.as_ref(), Some(&remembered));
+        assert_eq!(
+            Config::load(&dir.path().join("config").join("config.json")).vault,
+            Some(remembered)
+        );
+        // No vault file was changed, renamed or deleted (AC 9).
+        assert_eq!(folder_snapshot(&vaults), before);
+        // Personal is listed now, in Work's place.
+        assert_eq!(listed(&s), ["Personal"]);
+    }
+
+    #[test]
+    fn only_a_listed_phone_vault_can_be_chosen() {
+        let dir = TempDir::new().unwrap();
+        let mut s = session(&dir);
+        create_on_phone(&mut s, "Work");
+        create_on_phone(&mut s, "Personal");
+        fs::write(s.private_vault_path("Notes"), b"not a vault").unwrap();
+        let before = s.config.clone();
+        for name in [
+            "Personal.fevlock",
+            "Notes.fevlock",
+            "Gone.fevlock",
+            "../config/config.json",
+            "",
+        ] {
+            assert_eq!(
+                s.choose_phone_vault(name).unwrap_err().code,
+                ErrorCode::VaultNotFound,
+                "{name}"
+            );
+        }
+        assert_eq!(s.config, before);
+    }
+
+    #[test]
+    fn a_chosen_phone_vault_saves_in_place_and_finds_its_recovery_copy() {
+        let dir = TempDir::new().unwrap();
+        let mut s = session(&dir);
+        let work = create_on_phone(&mut s, "Work");
+        create_on_phone(&mut s, "Personal");
+        s.choose_phone_vault("Work.fevlock").unwrap();
+        let result = unlock(&mut s).unwrap();
+        assert_eq!(result.overview.name, "Work");
+        assert_eq!(result.recovery, None);
+        let saved_before = nonce_on_disk(&work);
+
+        // A change is saved in place, with the version before as `.bak`, and with no
+        // recovery copy (TD-02 A, AC 5).
+        add(&mut s, "GitHub");
+        assert_ne!(nonce_on_disk(&work), saved_before);
+        assert_eq!(nonce_on_disk(&store::bak_path(&work)), saved_before);
+        let recovery_dir = recovery::recovery_dir(&dir.path().join("data"));
+        assert!(!recovery_dir.exists() || fs::read_dir(&recovery_dir).unwrap().next().is_none());
+
+        // A recovery copy that is the next version of the file is found by the vault id
+        // (US-02 AC 11): the saved version becomes the copy, the version before the file.
+        s.lock();
+        let id = s.config.vault.as_ref().unwrap().vault_id;
+        let copy = recovery::recovery_path(&dir.path().join("data"), id);
+        fs::create_dir_all(copy.parent().unwrap()).unwrap();
+        fs::copy(&work, &copy).unwrap();
+        fs::copy(store::bak_path(&work), &work).unwrap();
+        let result = unlock(&mut s).unwrap();
+        assert_eq!(result.recovery.map(|r| r.kind), Some(RecoveryKind::Newer));
     }
 
     #[test]

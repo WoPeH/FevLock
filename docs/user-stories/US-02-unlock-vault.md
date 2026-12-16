@@ -15,7 +15,7 @@ so that **I can get to my entries**.
 6. **Given** the file was made with a newer FevLock format version, **then** I see "This vault was made with a newer version of FevLock".
 7. **Given** the file uses a key-derivation or cipher type this version does not know, **then** I see "This vault uses settings this version of FevLock doesn't support".
 8. **Given** any of the errors in 4–7, **then** the file is not changed.
-9. **Given** I am on the unlock screen, **when** I choose **Open another vault** and pick a file, **then** that file becomes the remembered vault. On Android the file is picked with the system file picker (see US-16).
+9. **Given** I am on the unlock screen, **when** I choose **Open another vault** and pick a file, **then** that file becomes the remembered vault. On Android the file is picked with the system file picker (see US-16); when the app stores other vaults, a list of them comes first (see US-18).
 10. **Given** the key is being derived, **then** a progress indicator is shown and the UI does not freeze. Unlock takes **about 1 second or less on a mid-range Android phone** (checked in spike S1).
 11. **Given** a recovery copy exists for this vault (US-17), **when** I unlock, **then** it is compared with the vault file using the nonce rules in TD-02:
     - **Same version:** nothing is asked.

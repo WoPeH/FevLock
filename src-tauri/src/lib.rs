@@ -138,6 +138,8 @@ pub fn run() {
             commands::create_vault,
             commands::unlock_vault,
             commands::choose_existing_vault,
+            commands::phone_vaults,
+            commands::choose_phone_vault,
             commands::save_recovery_copy_as,
             commands::resolve_recovery,
             commands::vault_overview,

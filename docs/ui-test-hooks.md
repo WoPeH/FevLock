@@ -47,6 +47,7 @@ Exactly one screen root is shown at a time (during a transition the old one fade
 | `screen-create` | Create a new vault (US-01) |
 | `screen-unlock` | Unlock the remembered vault (US-02) |
 | `screen-vault-missing` | The remembered vault file is gone (US-02 AC 4) |
+| `screen-phone-vaults` | Android: "Vaults on this phone", before the picker (US-18 AC 1) |
 | `screen-main` | The vault is open (US-14 layout) |
 
 ## Welcome
@@ -103,6 +104,20 @@ After a wrong password, the field's wrapper has the class `shake` for 300 ms, an
 | `missing-create-new` | **Create new vault** |
 | `missing-save-recovery` | **Save recovery copy as…** (only when a recovery copy exists) |
 | `missing-error` | Error from one of the actions |
+
+## Vaults on this phone (Android, US-18)
+
+Shown instead of the picker when app storage holds a vault other than the remembered one.
+Back closes it, like **Cancel**.
+
+| `data-testid` | Element |
+|---------------|---------|
+| `phone-vault-row` | One vault, newest first; `data-file-name` holds its file name in `vaults/` |
+| `phone-vault-name` | In a row: the file name without `.fevlock` |
+| `phone-vault-changed` | In a row: when the file was last changed ("3d ago") |
+| `phone-vaults-browse` | **Browse files…**: the system picker |
+| `phone-vaults-cancel` | **Cancel** |
+| `phone-vaults-error` | Why a picked file could not be opened |
 
 ## Recovery dialog (after unlock, US-02 AC 11)
 

@@ -44,6 +44,23 @@ export function seedVault(file: string, fileName = 'E2E'): string {
   return vaultId;
 }
 
+/** Places a file in the app's `vaults/` folder without remembering it, as a vault created on
+ *  the phone before (US-16 AC 10). `changedAgo` (ms) sets when it was last changed. */
+export function placeInAppStorage(data: string | Buffer, fileName: string, { changedAgo = 0 } = {}): void {
+  adb.pushToApp(config.appId, data, `vaults/${fileName}`);
+  if (changedAgo > 0) setChangedAgo(`vaults/${fileName}`, changedAgo);
+}
+
+/** Sets when a file in the app's storage was last changed, `ms` before the device's clock.
+ *  `touch -t` takes the device's local time on API 28 and 37 (API 28 has no `-d @seconds`). */
+export function setChangedAgo(relPath: string, ms: number): void {
+  const [seconds, zone] = adb.shell("date '+%s %z'").trim().split(' ');
+  const offsetMin = (zone.startsWith('-') ? -1 : 1) * (Number(zone.slice(1, 3)) * 60 + Number(zone.slice(3, 5)));
+  const local = new Date(Number(seconds) * 1000 - ms + offsetMin * 60_000).toISOString();
+  const stamp = `${local.slice(0, 4)}${local.slice(5, 7)}${local.slice(8, 10)}${local.slice(11, 13)}${local.slice(14, 16)}.${local.slice(17, 19)}`;
+  adb.runAs(config.appId, `touch -t ${stamp} '${relPath}'`);
+}
+
 /** The app's private folder on the device. */
 export const appDir = () => `/data/user/0/${config.appId}`;
 

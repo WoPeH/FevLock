@@ -17,7 +17,7 @@ once it exists. The rules behind it are in [test-strategy.md](test-strategy.md).
 gate (release gate), perf (phase 8). Tests are named after the criterion, for example
 `US-08 AC3: …`, so a search for `US-08 AC3` finds them.
 
-Last updated: 2026-12-15.
+Last updated: 2026-12-16.
 
 ---
 
@@ -46,7 +46,7 @@ Last updated: 2026-12-15.
 | 6 | Newer version → its message | reg | automated | `specs/us-02-unlock-vault.e2e.ts` |
 | 7 | Unknown KDF or cipher → its message | reg | automated | `specs/us-02-unlock-vault.e2e.ts` |
 | 8 | Files from 5–7 unchanged (sha256 before and after); for 4, nothing is written in place of the missing file | reg, save | automated | `specs/us-02-unlock-vault.e2e.ts` |
-| 9 | Open another vault with the picker → the unlock screen shows the file's name, then (after an unlock) the vault's name; `config.json` holds its `content://` address and vault id; the vault opened before is unchanged | plat | automated | `specs/us-02-unlock-vault.e2e.ts` |
+| 9 | Open another vault with the picker → the unlock screen shows the file's name, then (after an unlock) the vault's name; `config.json` holds its `content://` address and vault id; the vault opened before is unchanged. With other vaults in app storage, a list comes first: US-18 | plat | automated | `specs/us-02-unlock-vault.e2e.ts` |
 | 10 | Progress shown during unlock; the page keeps drawing frames (slow-KDF vault, about 1 s) | reg | automated | `specs/us-02-unlock-vault.e2e.ts` |
 | 10 | About 1 s on a mid-range phone | — | manual | — |
 | 11 | Recovery copy of a picked file (its older version written back while locked): same version → nothing asked. Newer → "Restore unsaved changes from <date, time>?" (today's date, phone's format); Restore saves it to the file; Discard leaves the file and deletes the copy; neither is asked again. Changed since → Restore anyway saves it over the file; Save as a copy writes a new file (new vault id) that becomes the remembered vault, the picked file unchanged | save | automated | `specs/us-02-unlock-vault.e2e.ts` |
@@ -253,6 +253,29 @@ Last updated: 2026-12-15.
 | 8 | Change check by header nonce | — | lower-level | — |
 | 9 | Each US-17 test ends by checking with `check_vault` which complete version every file it touched holds | save | automated | `specs/us-17-save-problems.e2e.ts` |
 | 9 | A save interrupted midway (leftover `.tmp`, `.bak`) | — | lower-level | — |
+
+## US-18 Get back to a vault on Android
+
+| AC | What is checked on Android | Suite | Status | Test |
+|---|---|---|---|---|
+| 1 | Open another vault (unlock screen, "Vault file not found") and Open existing vault (welcome) show "Vaults on this phone" when app storage holds another vault | reg | automated | `specs/us-18-android-vault-access.e2e.ts` |
+| 2 | Each row: the file name without `.fevlock` and the change time ("2h ago", "3d ago"), newest first | reg | automated | `specs/us-18-android-vault-access.e2e.ts` |
+| 3 | Not listed: the remembered vault, `.bak` and `.tmp` files, a `.fevlock` file that is not a vault, a recovery copy | reg | automated | `specs/us-18-android-vault-access.e2e.ts` |
+| 3 | The same rules, and the remembered vault under another path | — | lower-level | — |
+| 4 | A chosen vault is remembered (path, vault id, file name as display name); the unlock screen shows it with the password field focused | reg | automated | `specs/us-18-android-vault-access.e2e.ts` |
+| 5 | A chosen vault is saved in place with a `.bak` and no recovery copy; a recovery copy with its vault id is offered at the next unlock | reg | automated | `specs/us-18-android-vault-access.e2e.ts` |
+| 6 | Browse files… opens the picker; the picked file is remembered by its `content://` address | reg | automated | `specs/us-18-android-vault-access.e2e.ts` |
+| 7 | With no other vault in app storage, the picker opens at once | reg | automated | `specs/us-18-android-vault-access.e2e.ts` |
+| 8 | Cancel and system back return to the unlock screen; the app stays in front; `config.json` unchanged | reg | automated | `specs/us-18-android-vault-access.e2e.ts` |
+| 8 | The page holds back only while the list is shown | — | lower-level | — |
+| 9 | No file in `vaults/` changes when a vault is chosen | reg | automated | `specs/us-18-android-vault-access.e2e.ts` |
+| 10 | Save it here again on Android 9, where FevLock can still write the old address | save | planned | 18b |
+| 11 | Android 10 and later: the button reads Save it again…; the "create file" picker opens with the old file name | save | planned | 18b |
+| 12 | The new file holds the vault with its vault id; recovery copy first; Saved | save | planned | 18b |
+| 13 | A lasting permission for the new file; `config.json` holds its address and name; later changes are saved there | save | planned | 18b |
+| 14 | Cancelling the picker writes nothing; the banner and Not saved stay | save | planned | 18b |
+| 15 | Writing to the new file fails → the US-17 AC 1 flow | — | lower-level | — |
+| 16 | The background lock waits while that picker is open | save | planned | 18b |
 
 ## Release build
 

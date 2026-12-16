@@ -59,6 +59,15 @@ export const entryList = {
     return (await this.row(title)).$('[data-testid="entry-favorite"]');
   },
 
+  /** Taps the row's heart (a change that is saved at once, US-13) and waits for it to turn. */
+  async toggleHeart(title: string): Promise<void> {
+    await this.scrollTo(title);
+    const heart = await this.heart(title);
+    const was = await heart.getAttribute('data-favorite');
+    await heart.click();
+    await expect(heart).toHaveAttribute('data-favorite', was === 'true' ? 'false' : 'true');
+  },
+
   /** Brings the row with this title into the DOM: if it isn't there, scrolls the windowed list
    *  from the top until it is, then to the middle of the view. A row already in the DOM leaves
    *  the scroll position alone. */

@@ -41,6 +41,16 @@ export type StartupState =
   | { kind: 'unlock'; displayName: string; fileName: string }
   | { kind: 'vaultMissing'; displayName: string; path: string; hasRecovery: boolean };
 
+/** A vault in app storage, for "Vaults on this phone" (Android, US-18 AC 2). */
+export interface PhoneVault {
+  /** The file's name in app storage: what `choosePhoneVault` takes. */
+  fileName: string;
+  /** The file name without `.fevlock`. */
+  displayName: string;
+  /** When the file was last changed (RFC 3339). */
+  changedAt: string;
+}
+
 export type Strength = 'Weak' | 'Fair' | 'Strong';
 
 /** Spike S1: Argon2 timings on this device (`kdf_benchmark`). */
@@ -210,6 +220,9 @@ export const api = {
     call<VaultOverview>('create_vault', args),
   unlockVault: (password: string) => call<UnlockResult>('unlock_vault', { password }),
   chooseExistingVault: () => call<StartupState | null>('choose_existing_vault'),
+  /** Android: the vaults in app storage other than the remembered one, newest first (US-18). */
+  phoneVaults: () => call<PhoneVault[]>('phone_vaults'),
+  choosePhoneVault: (fileName: string) => call<StartupState>('choose_phone_vault', { fileName }),
   saveRecoveryCopyAs: () => call<StartupState | null>('save_recovery_copy_as'),
   resolveRecovery: (choice: RecoveryChoice) =>
     call<VaultOverview | null>('resolve_recovery', { choice }),

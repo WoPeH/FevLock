@@ -38,7 +38,7 @@ picker, the clipboard, the app lifecycle, system back and the file on disk.
 ## 3. Scope
 
 **In scope:** the Android app (Android 9 / API 28 and newer), every acceptance criterion of
-US-01…US-17 that applies to Android, and the shared Definition of Done (no secrets in logs or
+US-01…US-18 that applies to Android, and the shared Definition of Done (no secrets in logs or
 files, every change saved at once).
 
 **Out of scope:**
@@ -175,7 +175,7 @@ session. Every title also starts with its criterion, so `US-07` selects one stor
 
 | Tag | Stories |
 |---|---|
-| `@access` | US-01–03: create, unlock, lock |
+| `@access` | US-01–03, US-18: create, unlock, lock, get back to a vault |
 | `@browse` | US-04, US-11, US-13: list, search, favorites |
 | `@editing` | US-05, US-07, US-08, US-10: add, edit, delete, generator |
 | `@details` | US-06, US-09: view, copy |

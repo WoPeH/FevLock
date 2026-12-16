@@ -4,6 +4,7 @@
   import CreateVault from './screens/CreateVault.svelte';
   import Unlock from './screens/Unlock.svelte';
   import VaultMissing from './screens/VaultMissing.svelte';
+  import PhoneVaults from './screens/PhoneVaults.svelte';
   import MainShell from './screens/MainShell.svelte';
   import RecoveryDialog from './components/RecoveryDialog.svelte';
   import ConfirmDialog from './components/ConfirmDialog.svelte';
@@ -13,6 +14,7 @@
     onVaultLocked,
     subscribe,
     toCommandError,
+    type PhoneVault,
     type RecoveryOffer,
     type StartupState,
     type VaultOverview,
@@ -20,6 +22,7 @@
   import { installShortcuts } from './lib/shortcuts';
   import { installActivity } from './lib/activity';
   import { cardIn, cardOut, viewIn, viewOut } from './lib/motion';
+  import { isAndroid } from './lib/platform';
 
   type Screen =
     | { name: 'loading' }
@@ -27,6 +30,7 @@
     | { name: 'create'; back: Screen }
     | { name: 'unlock'; displayName: string }
     | { name: 'missing'; displayName: string; path: string; hasRecovery: boolean }
+    | { name: 'phoneVaults'; vaults: PhoneVault[]; back: Screen }
     | { name: 'main'; overview: VaultOverview; recovery: RecoveryOffer | null };
 
   let screen = $state<Screen>({ name: 'loading' });
@@ -108,13 +112,48 @@
     else await lock(true);
   }
 
+  /** "Open another vault" / "Open existing vault". On Android the vaults stored in the
+   *  app come first, when there are any besides the remembered one (US-18 AC 1, AC 7). */
   async function openOther() {
+    notice = null;
+    if (isAndroid) {
+      try {
+        const vaults = await api.phoneVaults();
+        if (vaults.length > 0) {
+          show({ name: 'phoneVaults', vaults, back: screen });
+          return;
+        }
+      } catch {
+        // The list is a shortcut: without it, the picker still works.
+      }
+    }
+    await pickFile();
+  }
+
+  /** The system file picker (US-02 AC 9; on Android also Browse files…, US-18 AC 6). */
+  async function pickFile() {
     notice = null;
     try {
       const state = await api.chooseExistingVault();
       if (state) show(fromStartup(state));
     } catch (e) {
       notice = toCommandError(e).message;
+    }
+  }
+
+  let choosing = false;
+
+  /** A vault chosen in "Vaults on this phone" (US-18 AC 4). */
+  async function choosePhoneVault(fileName: string) {
+    if (choosing) return;
+    choosing = true;
+    notice = null;
+    try {
+      show(fromStartup(await api.choosePhoneVault(fileName)));
+    } catch (e) {
+      notice = toCommandError(e).message;
+    } finally {
+      choosing = false;
     }
   }
 
@@ -178,6 +217,17 @@
           {reloads}
           onlock={() => void lock()}
           onoverview={(overview) => (current.overview = overview)}
+        />
+      </div>
+    {:else if screen.name === 'phoneVaults'}
+      {@const back = screen.back}
+      <div class="layer" in:viewIn out:viewOut>
+        <PhoneVaults
+          vaults={screen.vaults}
+          {notice}
+          onchoose={(fileName) => void choosePhoneVault(fileName)}
+          onbrowse={() => void pickFile()}
+          oncancel={() => show(back)}
         />
       </div>
     {:else if screen.name !== 'loading'}
