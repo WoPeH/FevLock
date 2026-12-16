@@ -32,8 +32,9 @@ export function removeAppFile(relPath: string): void {
   adb.runAs(config.appId, `rm '${relPath}'`);
 }
 
-/** Deletes a file in Downloads, as a file manager does. On Android 10 and later FevLock's
- *  lasting permission for a picked file ends with it (SP7). */
+/** Deletes a file in Downloads by its path, as another app can. On Android 10 and later the
+ *  picked address ends with the file; FevLock's permission may end with it too (SP7) or stay
+ *  for an address that no longer exists (seen in the US-18 work). */
 export function removeFromDownloads(fileName: string): void {
   adb.shell(`rm '${DOWNLOADS}/${fileName}'`);
 }
