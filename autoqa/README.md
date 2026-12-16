@@ -10,6 +10,9 @@ TypeScript. Strategy and plan: [docs/testing](../docs/testing/).
   (`aapt2`); `ANDROID_HOME` points to it.
 - The AVDs `fevlock-e2e` (API 37) and `fevlock-e2e-api28` (API 28, Android System WebView
   105), set up as described in [the plan](../docs/testing/android-e2e-plan.md#phase-0--setup-and-spikes).
+  `npm run autoqa:avd -- api37` (or `api28`) creates one with the expected hardware once its
+  system image is installed (`EMULATORS` in `support/config.ts`); WebView 105 on API 28 is a
+  separate step.
 - The e2e APK: `npm run android:e2e` (a debug x86_64 build installed as the separate app
   `io.github.wopeh.fevlock.e2e`, "FevLock E2E"; see [docs/android.md](../docs/android.md)).
 - For the release gate only: the x86_64 release APK, `npm run android:gate`.
@@ -31,6 +34,11 @@ After boot the emulator script turns off the Google app and closes the Play Stor
 API 28 Google Play image the Google app opens a Play Store window over FevLock that takes
 every touch.
 
+Before each test, `startFresh()` taps Wait when Android shows an "isn't responding" dialog,
+as a person would. On a slow emulator System UI, the launcher or a cold-starting FevLock can
+take more than Android's 5 s to answer, and the dialog would take every touch of the next
+tests. The output then shows `Android shows "<app> isn't responding"; tapping Wait.`
+
 WebdriverIO starts and stops Appium itself. The first run on a WebView version downloads the
 matching Chromedriver into `autoqa/.appium/`.
 
@@ -42,8 +50,10 @@ matching Chromedriver into `autoqa/.appium/`.
 | `AUTOQA_SCREENSHOTS` | `failures` | `all` also keeps a screenshot of each passing test |
 | `AUTOQA_ALLOWED_SERIALS` | (empty) | Comma-separated serials of physical devices allowed as targets |
 | `AUTOQA_APPIUM_PORT` | `4723` | Port of the Appium server |
-
 | `AUTOQA_RELEASE_APK` | `src-tauri/gen/android/app/build/outputs/apk/gate/fevlock-release-x86_64.apk` | Release APK for the release gate |
+| `AUTOQA_GREP` | (empty) | Mocha grep for the run, as `--mochaOpts.grep`; CI sets it from the run form |
+| `AUTOQA_RUN_ID` | date and time | Name of the run's folder in `autoqa/.artifacts/` |
+| `AUTOQA_PREBUILT_TOOLS` | (empty) | `1`: `make_test_vault` and `check_vault` are already built (CI), so AutoQA does not run Cargo |
 
 Example: `AUTOQA_DEVICE=emulator-5562 npm run autoqa` runs the tests on API 28.
 
@@ -58,7 +68,7 @@ npm run autoqa -- --spec specs/us-05-add-entry.e2e.ts # one file
 ```
 
 Area tags (`@access`, `@browse`, `@editing`, `@details`, `@groups`, `@android-platform`,
-`@save-problems`, `@security`) and suite tags (`@smoke`, `@slow`) are listed in
+`@save-problems`, `@security`) and suite tags (`@smoke`, `@slow`, `@timing`) are listed in
 [the strategy, §8](../docs/testing/test-strategy.md#8-suites).
 
 ### Release gate
@@ -103,6 +113,44 @@ Each run writes to `autoqa/.artifacts/<date>_<time>/`: `wdio-appium.log`, JUnit 
 `native.xml` (the native view tree) and `logcat.txt` (the device log since the test started).
 `autoqa/.artifacts/` is not committed.
 
+## CI
+
+`.github/workflows/android-e2e.yml` runs AutoQA on GitHub Actions, on Linux runners with an
+API 37 emulator:
+
+- **On push** (any branch, unless only `docs/` or Markdown files changed): `@smoke` without
+  `@timing`. A newer push to the same branch cancels a push run still going.
+- **By hand:** Actions → Android E2E → Run workflow. The form picks the API levels, the suite
+  (Smoke only, Full regression, or the areas ticked below it), whether to skip `@slow` and
+  `@timing` (on by default), and a title filter such as `US-05 AC3`. `scripts/ci-plan.ts`
+  turns it into `AUTOQA_GREP`.
+
+`@timing` tests depend on the emulator's speed: they act or check within an app timer, such
+as tapping Undo within its 5 s or reading a 3 s toast, or measure frame timing. A private
+repository's runner has 2 vCPUs, and there WebDriver commands take 2–6 times as long as on
+a desktop PC, so these tests fail there; they run locally.
+
+Jobs: **Plan** reads the form. **Build** makes the e2e APK and the vault tools once (Cargo,
+Gradle and npm caches). **Test** runs once per API level: it installs the emulator and the
+system image with `sdkmanager`, creates the AVD with `npm run autoqa:avd`, boots it with
+`npm run autoqa:emulator` and runs `npm run autoqa` with `AUTOQA_PREBUILT_TOOLS=1`.
+
+Results: the run's page shows the totals, each failed test with its message, and the secret
+scan (`scripts/ci-summary.ts`). The run's `autoqa/.artifacts/` folder, with JUnit XML, failure
+evidence and the Appium and emulator logs, is attached to the run as `evidence-api37` for 14
+days.
+
+A push run takes 16–19 minutes: Build about 6 (with warm caches), installing the emulator
+and image about 1.5, boot about 1.5, the smoke tests 7–8. GitHub counts each job in whole
+minutes, so a push uses about 18 of the account's runner minutes. A full regression takes about 1 hour 55 minutes (the tests alone about 1:45, three times as
+long as on a desktop PC), about 115 runner minutes.
+
+The workflow can read the repository and nothing else (`permissions: contents: read`). It
+uses no secrets, pins every action to a commit, and has no `pull_request` trigger, so code
+from a fork never runs in it.
+
+Not in CI yet: API 28 (its WebView 105 is not part of the Android SDK) and the release gate.
+
 ## Layout
 
 | Path | Content |
@@ -126,7 +174,7 @@ Each run writes to `autoqa/.artifacts/<date>_<time>/`: `wdio-appium.log`, JUnit 
 | `support/boundary.ts` | TD-03: the page's text and field values, and the Rust side's replies to the page, recorded |
 | `support/faults.ts` | Save problems caused from outside the app (US-17): read-only `vaults/` folder, recovery copies |
 | `support/screens/` | Screen objects: each screen's elements and actions (`unlock.unlockWith(password)`) |
-| `scripts/` | `emulator.ts` (start/stop AVDs), `setup.ts` (Appium driver install) |
+| `scripts/` | `emulator.ts` (start/stop AVDs), `avd.ts` (create an AVD), `setup.ts` (Appium driver install), `ci-plan.ts` and `ci-summary.ts` (CI: the run form read into a grep, the results written to the run page) |
 
 ## Writing a test
 
@@ -134,8 +182,8 @@ Each run writes to `autoqa/.artifacts/<date>_<time>/`: `wdio-appium.log`, JUnit 
   from a remembered vault: `startFresh({ launch: false })`, `seedVault(testVault(20))`,
   `launchApp()`. Generated vaults use `TEST_PASSWORD`.
 - Use the screen objects (`support/screens`) rather than test ids in specs.
-- Put the story's area tag on its `describe`, and `@smoke` / `@slow` on the tests that belong
-  there. Starting from a remembered, unlocked vault: `await startWithVault()`.
+- Put the story's area tag on its `describe`, and `@smoke` / `@slow` / `@timing` on the tests
+  that belong there. Starting from a remembered, unlocked vault: `await startWithVault()`.
 - System back is `systemBack()` (native), not `browser.back()` (WebView history). After typing,
   call `closeKeyboard()` first: while the soft keyboard is open, the first back press only
   closes it.

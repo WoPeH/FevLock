@@ -9,6 +9,7 @@
     "quick": "wdio run wdio.conf.ts --mochaOpts.grep @slow --mochaOpts.invert",
     "gate": "wdio run wdio.gate.conf.ts",
     "setup": "tsx scripts/setup.ts",
+    "avd": "tsx scripts/avd.ts",
     "emulator": "tsx scripts/emulator.ts",
     "check": "tsc --noEmit"
   },

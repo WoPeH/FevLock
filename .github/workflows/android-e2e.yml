@@ -1,0 +1,218 @@
+# Android E2E tests (AutoQA, docs/testing): the smoke tests on every push that changes more than
+# docs, and any selection by hand: Actions tab → Android E2E → Run workflow.
+#
+# Jobs: Plan turns the run form into API levels and a test filter (autoqa/scripts/ci-plan.ts);
+# Build makes the e2e APK and the vault tools once; Test runs on one emulator per API level.
+name: Android E2E
+
+on:
+  push:
+    paths-ignore:
+      - 'docs/**'
+      - '**/*.md'
+  workflow_dispatch:
+    inputs:
+      api37:
+        description: API 37 (Android 17)
+        type: boolean
+        default: true
+      suite:
+        description: What to run
+        type: choice
+        options:
+          - Smoke only
+          - Full regression
+          - Areas ticked below
+        default: Full regression
+      area_access:
+        description: '@access: create, unlock, lock (US-01–03)'
+        type: boolean
+      area_browse:
+        description: '@browse: list, search, favorites (US-04, US-11, US-13)'
+        type: boolean
+      area_editing:
+        description: '@editing: add, edit, delete, generator (US-05, US-07, US-08, US-10)'
+        type: boolean
+      area_details:
+        description: '@details: view, copy (US-06, US-09)'
+        type: boolean
+      area_groups:
+        description: '@groups (US-12)'
+        type: boolean
+      area_android_platform:
+        description: '@android-platform: lifecycle, clipboard, gestures, pickers, layout'
+        type: boolean
+      area_save_problems:
+        description: '@save-problems (US-17)'
+        type: boolean
+      area_security:
+        description: '@security: TD-03 security boundary'
+        type: boolean
+      skip_slow:
+        description: Skip @slow tests (real 30–60 s waits)
+        type: boolean
+      skip_timing:
+        description: Skip @timing tests (they depend on the emulator's speed; too fast for this runner)
+        type: boolean
+        default: true
+      title:
+        description: Only tests whose title contains (optional), for example US-05 AC3
+        type: string
+
+permissions:
+  contents: read
+
+# A newer push cancels a smoke run still going on the same branch; runs started by hand are kept.
+concurrency:
+  group: android-e2e-${{ github.ref }}-${{ github.event_name == 'push' && 'push' || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  plan:
+    name: Plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      apis: ${{ steps.plan.outputs.apis }}
+      grep: ${{ steps.plan.outputs.grep }}
+      label: ${{ steps.plan.outputs.label }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: autoqa/scripts
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - id: plan
+        name: Read the run form
+        run: node autoqa/scripts/ci-plan.ts
+        env:
+          EVENT: ${{ github.event_name }}
+          API37: ${{ inputs.api37 }}
+          SUITE: ${{ inputs.suite }}
+          AREA_ACCESS: ${{ inputs.area_access }}
+          AREA_BROWSE: ${{ inputs.area_browse }}
+          AREA_EDITING: ${{ inputs.area_editing }}
+          AREA_DETAILS: ${{ inputs.area_details }}
+          AREA_GROUPS: ${{ inputs.area_groups }}
+          AREA_ANDROID_PLATFORM: ${{ inputs.area_android_platform }}
+          AREA_SAVE_PROBLEMS: ${{ inputs.area_save_problems }}
+          AREA_SECURITY: ${{ inputs.area_security }}
+          SKIP_SLOW: ${{ inputs.skip_slow }}
+          SKIP_TIMING: ${{ inputs.skip_timing }}
+          TITLE: ${{ inputs.title }}
+
+  build:
+    name: Build
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 25
+      - name: Add the Android Rust target
+        run: rustup target add x86_64-linux-android
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+      - run: npm ci
+      - name: Build the e2e APK
+        # The runner's newest NDK; NDK_HOME comes from the runner, so it is set here.
+        run: NDK_HOME="$ANDROID_NDK_LATEST_HOME" npm run android:e2e
+      - name: Build the vault tools
+        run: cargo build -q -p fevlock-core --example make_test_vault --example check_vault
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-build
+          path: |
+            src-tauri/gen/android/app/build/outputs/apk/e2e/fevlock-e2e.apk
+            target/debug/examples/make_test_vault
+            target/debug/examples/check_vault
+          if-no-files-found: error
+          retention-days: 1
+
+  test:
+    name: Test on ${{ matrix.api }}
+    needs: [plan, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ github.event_name == 'push' && 45 || 240 }}
+    strategy:
+      fail-fast: false
+      matrix:
+        api: ${{ fromJSON(needs.plan.outputs.apis) }}
+    env:
+      API: ${{ matrix.api }}
+      AUTOQA_DEVICE: ${{ matrix.api == 'api28' && 'emulator-5562' || 'emulator-5560' }}
+      AUTOQA_RUN_ID: ci-${{ matrix.api }}
+      AUTOQA_GREP: ${{ needs.plan.outputs.grep }}
+      AUTOQA_PREBUILT_TOOLS: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: e2e-build
+      - name: Make the vault tools executable
+        # Artifacts do not keep file permissions.
+        run: chmod +x target/debug/examples/make_test_vault target/debug/examples/check_vault
+
+      - name: Turn on KVM for the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Find the system image
+        run: |
+          image=$(node --input-type=module -e "import { EMULATORS } from './autoqa/support/config.ts'; console.log(EMULATORS[process.env.API].image)")
+          echo "IMAGE=$image" >> "$GITHUB_ENV"
+      - name: Install the emulator and the system image
+        # About 50 s of downloads; a cache of the image would save little and fill the cache quota.
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install emulator platform-tools "$IMAGE" > /dev/null
+          "$ANDROID_HOME/emulator/emulator" -accel-check
+      - name: Create the AVD
+        run: npm run autoqa:avd -- "$API"
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: autoqa/.appium
+          key: appium-${{ hashFiles('autoqa/scripts/setup.ts', 'package-lock.json') }}
+      - name: Install the Appium driver
+        run: npm run autoqa:setup
+      - name: Boot the emulator
+        run: npm run autoqa:emulator -- "$API"
+
+      - name: Run the tests (${{ needs.plan.outputs.label }})
+        run: npm run autoqa
+
+      - name: Write the summary
+        if: always()
+        run: node autoqa/scripts/ci-summary.ts "autoqa/.artifacts/$AUTOQA_RUN_ID" "${API/api/API } · $LABEL"
+        env:
+          LABEL: ${{ needs.plan.outputs.label }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: evidence-${{ matrix.api }}
+          path: |
+            autoqa/.artifacts/
+            !autoqa/.artifacts/tmp/
+          # .artifacts starts with a dot, and the action skips hidden folders unless told otherwise.
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 14

@@ -61,10 +61,13 @@ export const config: WebdriverIO.Config = {
     ui: 'bdd',
     // The first run on a WebView version downloads its Chromedriver (about 25 s).
     timeout: 120_000,
+    ...(run.grep ? { grep: run.grep } : {}),
   },
   reporters: [
     'spec',
-    ['junit', { outputDir: join(RUN_DIR, 'junit'), outputFileFormat: ({ cid }) => `results-${cid}.xml` }],
+    // suiteNameFormat: names keep their punctuation ("US-02 AC11: …"); the reporter's default
+    // splits them at anything but letters and digits.
+    ['junit', { outputDir: join(RUN_DIR, 'junit'), outputFileFormat: ({ cid }) => `results-${cid}.xml`, suiteNameFormat: /[\x00-\x1f]+/ }],
   ],
 
   async onPrepare() {
@@ -75,7 +78,7 @@ export const config: WebdriverIO.Config = {
       await resetDisplay(adb);
       // Room for a whole test's log, for the secret scan and failure evidence (default 2 MiB).
       adb.run(['logcat', '-G', '8M']);
-      buildVaultTools();
+      if (!run.prebuiltVaultTools) buildVaultTools();
       console.log(`AutoQA: device ${target}; APK ${apk}; evidence in ${RUN_DIR}`);
     } catch (e) {
       // WebdriverIO only logs other errors thrown here and starts the tests anyway.

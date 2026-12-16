@@ -7,10 +7,11 @@ export const REPO_DIR = resolve(AUTOQA_DIR, '..');
 
 const env = (name: string, fallback: string) => process.env[name]?.trim() || fallback;
 
-/** Emulator profiles started by `npm run autoqa:emulator`; the port fixes the adb serial. */
+/** Emulator profiles: created by `npm run autoqa:avd`, started by `npm run autoqa:emulator`; the
+ *  port fixes the adb serial. */
 export const EMULATORS = {
-  api37: { avd: 'fevlock-e2e', port: 5560 },
-  api28: { avd: 'fevlock-e2e-api28', port: 5562 },
+  api37: { avd: 'fevlock-e2e', port: 5560, image: 'system-images;android-37.0;google_apis_playstore;x86_64' },
+  api28: { avd: 'fevlock-e2e-api28', port: 5562, image: 'system-images;android-28;google_apis_playstore;x86_64' },
 } as const;
 export type EmulatorName = keyof typeof EMULATORS;
 
@@ -34,6 +35,11 @@ export const config = {
   appiumHome: join(AUTOQA_DIR, '.appium'),
   appiumPort: Number(env('AUTOQA_APPIUM_PORT', '4723')),
   artifactsDir: join(AUTOQA_DIR, '.artifacts'),
+  /** Mocha grep for the run (a regular expression over "describe title + test title"); CI sets it
+   *  from the run form. `--mochaOpts.grep` on the command line does the same. */
+  grep: env('AUTOQA_GREP', ''),
+  /** `1`: make_test_vault and check_vault are already built (CI builds them once, in another job). */
+  prebuiltVaultTools: env('AUTOQA_PREBUILT_TOOLS', '') === '1',
 } as const;
 
 /** The run id is created by the launcher and inherited by the workers, so all write to one folder. */

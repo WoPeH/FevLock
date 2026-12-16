@@ -10,16 +10,18 @@ describe('US-08 Delete an entry @editing', () => {
     source = await startWithVault();
   });
 
-  it('US-08 AC3, US-16 AC5: after a left swipe, Undo brings the entry back with all its data @smoke', async () => {
+  it('US-08 AC3, US-16 AC5: after a left swipe, Undo brings the entry back with all its data @smoke @timing', async () => {
     const original = checkVault(source);
     const [title] = await entryList.titles();
+    // Undo lasts 5 s, so nothing comes between the swipe and the tap, as for a person: the page
+    // records the list count, and the checks follow the tap.
+    await main.recordCounts();
 
     await entryList.swipeToDelete(title);
-    await expect(toast.of('undo')).toBeDisplayed();
-    expect(await main.countValue()).toBe(19);
     await toast.undo().click();
 
     await browser.waitUntil(async () => (await main.countValue()) === 20, { timeoutMsg: 'The entry did not come back' });
+    expect(await main.recordedCounts()).toEqual([20, 19, 20]);
     expect(await entryList.titles()).toContain(title);
     // Stored side: the saved vault has exactly the original content again.
     await browser.waitUntil(() => {
@@ -35,7 +37,7 @@ describe('US-08 Delete an entry @editing', () => {
     return saved.titles;
   };
 
-  it('US-08 AC1, AC2: Delete in the details removes the entry at once, saves the vault and offers Undo', async () => {
+  it('US-08 AC1, AC2: Delete in the details removes the entry at once, saves the vault and offers Undo @timing', async () => {
     const [title] = await entryList.titles();
     await entryList.open(title);
 
@@ -66,7 +68,7 @@ describe('US-08 Delete an entry @editing', () => {
   // The 5 s are timed with the page's clock from the toast appearing (toast.watch): timing from
   // when the test sees it would add the WebDriver round trips to every wait.
 
-  it('US-08 AC4: Undo still works 4 s after the delete', async () => {
+  it('US-08 AC4: Undo still works 4 s after the delete @timing', async () => {
     const [title] = await entryList.titles();
     await toast.watch('undo');
     await entryList.swipeToDelete(title);
@@ -92,7 +94,7 @@ describe('US-08 Delete an entry @editing', () => {
     expect(tappedAt).toBeLessThan(5000);
   });
 
-  it('US-08 AC4: the Undo toast is there at 4 s and gone at 6 s; the deletion stays', async () => {
+  it('US-08 AC4: the Undo toast is there at 4 s and gone at 6 s; the deletion stays @timing', async () => {
     const [title] = await entryList.titles();
     await toast.watch('undo');
     await entryList.swipeToDelete(title);

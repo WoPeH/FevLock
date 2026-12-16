@@ -212,7 +212,7 @@ describe('US-16 Android layout @android-platform', () => {
     return [!!hit && (hit === el || el.contains(hit))];
   }), selector);
 
-  it('D-03: a toast never covers a bottom sheet; it steps back while the sheet is open', async () => {
+  it('D-03: a toast never covers a bottom sheet; it steps back while the sheet is open @timing', async () => {
     const source = await startWithVault();
     const entry = vaultEntries(source).find((e) => e.username)!;
     await entryList.openMenu(entry.title);
@@ -495,7 +495,7 @@ describe('US-16 Android layout @android-platform', () => {
       expect(sizeOf(picked)).toBeLessThan(sizeBefore);
     });
 
-    it('US-16 AC12: Save a copy… writes the vault to a new file with a new vault id; FevLock stays on its own vault', async () => {
+    it('US-16 AC12: Save a copy… writes the vault to a new file with a new vault id; FevLock stays on its own vault @timing', async () => {
       await startWithVault();
       const own = rememberedVaultPath();
 
@@ -536,7 +536,7 @@ describe('US-16 Android layout @android-platform', () => {
       expect(downloadsVaults()).toEqual([]);
     });
 
-    it('US-16 AC13: Save a copy in the "stored only on this phone" banner saves a copy, and the banner goes', async () => {
+    it('US-16 AC13: Save a copy in the "stored only on this phone" banner saves a copy, and the banner goes @timing', async () => {
       await startFresh();
       await toWebview();
       await welcome.createButton().click();

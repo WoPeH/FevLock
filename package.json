@@ -21,6 +21,7 @@
     "autoqa:smoke": "npm run smoke -w autoqa --",
     "autoqa:quick": "npm run quick -w autoqa --",
     "autoqa:gate": "npm run gate -w autoqa --",
+    "autoqa:avd": "npm run avd -w autoqa --",
     "autoqa:emulator": "npm run emulator -w autoqa --",
     "autoqa:setup": "npm run setup -w autoqa"
   },

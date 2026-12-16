@@ -16,6 +16,22 @@ export function resetAppData(): void {
   adb.shell(`pm clear ${config.appId}`);
 }
 
+/** Taps Wait on Android's "<app> isn't responding" dialog, as a person would, when one shows.
+ *  On a slow emulator (CI runners) System UI, the launcher or a cold-starting FevLock can take
+ *  more than Android's 5 s to answer; the dialog then stays and takes every touch. Wait lets
+ *  the app go on (Close app would end it). Call in the native context. */
+async function waitOnNotResponding(): Promise<void> {
+  // The dialog in focus is the one that takes the touches. (A dialog whose app answers again
+  // closes by itself.)
+  const dialog = () => adb.shell("dumpsys window displays | grep -o 'mCurrentFocus=.*Application Not Responding: [^ }]*' || true").trim().replace(/^.*Application Not Responding: /, '');
+  for (let shown = dialog(), tries = 0; shown && tries < 3; shown = dialog(), tries++) {
+    console.warn(`Android shows "${shown} isn't responding"; tapping Wait.`);
+    const wait = $('id=android:id/aerr_wait');
+    if (await wait.isExisting()) await wait.click();
+    await browser.waitUntil(() => !dialog(), { timeout: 5000 }).catch(() => undefined);
+  }
+}
+
 export async function launchApp(): Promise<void> {
   await driver.execute('mobile: activateApp', { appId: config.appId });
 }
@@ -26,6 +42,7 @@ export async function startFresh({ launch = true } = {}): Promise<void> {
   markTestStart();
   // Leave the WebView before its app is stopped, so the next switch reconnects to the new page.
   await driver.switchContext(NATIVE);
+  await waitOnNotResponding();
   resetAppData();
   if (launch) await launchApp();
 }

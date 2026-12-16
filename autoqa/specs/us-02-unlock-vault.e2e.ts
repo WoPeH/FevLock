@@ -61,7 +61,7 @@ describe('US-02 Unlock a vault @access', () => {
     });
   });
 
-  it('US-02 AC10: while the key is derived, progress is shown and the page keeps drawing', async () => {
+  it('US-02 AC10: while the key is derived, progress is shown and the page keeps drawing @timing', async () => {
     // Slow key settings (within the safe limits): about a second of derivation to watch.
     await startWithVault({ count: 5, unlocked: false, kdf: 'slow' });
     // Watch from inside the page: the longest gap between frames while the progress is shown.

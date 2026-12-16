@@ -73,6 +73,14 @@ files, every change saved at once).
 The target device is selected by `AUTOQA_DEVICE` (an adb serial). Tests contain no
 device-specific values.
 
+### CI
+
+GitHub Actions (`.github/workflows/android-e2e.yml`; usage in `autoqa/README.md`) runs AutoQA
+on Linux runners with KVM. The emulator is `fevlock-e2e` with the same hardware profile as on
+the desktop (`npm run autoqa:avd`), on the same API 37 Google Play image. API 28 is not in CI:
+its WebView 105 is not part of the Android SDK. A private repository's runner has 2 vCPUs, and
+WebDriver commands there take 2–6 times as long as on the desktop.
+
 ### Data safety
 
 Tests wipe app data before each test. Therefore:
@@ -140,6 +148,8 @@ their real values, since they are the requirements under test.
    6 s).
 5. **`data-testid` selectors only.** The ids are a contract documented in
    `docs/ui-test-hooks.md`. Missing ids are added to the app and that document together.
+   The exception is the release gate: the release build has no WebView debugging, so it sees
+   the page natively, through Android's accessibility tree, by role and visible text.
 6. **One behaviour per test**, structured Arrange / Act / Assert. Titles start with the
    criterion: `US-08 AC3: Undo restores the entry with all its fields`.
 7. **Screen objects.** Each screen is a module in `autoqa/support/screens/` that owns its
@@ -175,12 +185,13 @@ session. Every title also starts with its criterion, so `US-07` selects one stor
 
 | Suite | Content | Time budget | Local | CI |
 |---|---|---|---|---|
-| `@smoke` | Main user path as short independent tests, both AVDs | < 10 min | Before commits that touch the app | Every push |
-| regression | All automated criteria | < 45 min | Before release APKs and large changes | Nightly, on demand |
+| `@smoke` | Main user path as short independent tests, both AVDs | < 10 min | Before commits that touch the app | Every push (API 37) |
+| regression | All automated criteria | < 45 min | Before release APKs and large changes | By hand (run form) |
 | `@android-platform` | Lifecycle, clipboard, gestures, system back, pickers, layout | in regression | as regression | as regression |
 | `@save-problems` | US-17 fault injection, recovery copies | in regression | as regression | as regression |
-| `@slow` | Tests waiting on real timers (30 s background lock and clipboard clear, 60 s idle lock in the e2e APK) | — | in regression | excluded from push runs |
-| release gate | Release APK checks (`*.gate.ts`, `npm run autoqa:gate`) | < 5 min | Before distributing an APK | Release builds |
+| `@slow` | Tests waiting on real timers (30 s background lock and clipboard clear, 60 s idle lock in the e2e APK) | — | in regression | not in push runs; can be skipped in the run form |
+| `@timing` | Tests that depend on the emulator's speed: they act or check within an app timer (Undo's 5 s, a 3 s toast, a 1 s checkmark, the 30 s clipboard clear or copy toast while other steps run) or measure frame timing (US-02 AC 10). 10 tests | — | in smoke and regression | left out (a run form option, on by default): the 2-vCPU runner is too slow for them |
+| release gate | Release APK checks (`*.gate.ts`, `npm run autoqa:gate`) | < 5 min | Before distributing an APK | Not yet |
 
 ## 9. Evidence and reporting
 
@@ -192,6 +203,8 @@ session. Every title also starts with its criterion, so `US-07` selects one stor
 - AutoQA sets the device's logcat buffer to 8 MiB, so one test's log fits for the scan and
   the evidence.
 - `autoqa/.artifacts/` is not committed.
+- In CI the run's page lists the totals, each failed test with its message and the secret
+  scan; the run's `autoqa/.artifacts/` is attached to the run and kept 14 days.
 
 ## 10. Flaky tests
 
@@ -231,7 +244,8 @@ session. Every title also starts with its criterion, so `US-07` selects one stor
 | Timer-based tests are unstable on slow emulators | Margins on both sides of each limit, `@slow` tag, no silent retries |
 | Emulator behaviour differs from physical phones | Manual checklist |
 | Tests reach personal data | Data safety rules (§5) |
-| CI minutes on a private repository | Smoke on push, regression nightly, Linux runners |
+| CI minutes on a private repository | Smoke on push (API 37 only, not for docs-only changes), regression by hand, Linux runners |
+| Slow CI runners: a test can miss a short timer in the app, and System UI or the launcher can stop responding | Tests that depend on the emulator's speed are tagged `@timing` and left out in CI until the runner is faster; steps inside a timer act at once and check afterwards. before each test AutoQA taps Wait on an "isn't responding" dialog, as a person would |
 
 ## 14. Terms
 

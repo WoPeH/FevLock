@@ -122,5 +122,6 @@ export function secretScanSummary(junitDir: string): { line: string; failed: boo
     + `  <testsuite name="Secret scan" tests="1" failures="${findings.length ? 1 : 0}" errors="0" skipped="0" time="${total / 1000}">\n`
     + `    <testcase classname="Secret scan" name="${xml(name)}" time="${total / 1000}">${failure}</testcase>\n`
     + '  </testsuite>\n</testsuites>\n');
+  writeFileSync(join(RUN_DIR, 'secret-scan.txt'), `${line}\n`);
   return { line, failed: findings.length > 0 };
 }

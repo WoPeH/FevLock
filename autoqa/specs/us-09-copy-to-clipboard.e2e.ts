@@ -46,7 +46,7 @@ describe('US-09 Copy username / password @details', () => {
     expect(perSecond).toBeLessThan(1 / 15);
   });
 
-  it('US-09 AC4: a copy button shows a checkmark for about a second', async () => {
+  it('US-09 AC4: a copy button shows a checkmark for about a second @timing', async () => {
     for (const button of [details.copyUsername, details.copyPassword, details.copyUsernameLarge, details.copyPasswordLarge]) {
       // Timed inside the page, from the checkmark appearing to it going: WebDriver round trips
       // and the copy itself would otherwise be counted too.
@@ -90,7 +90,7 @@ describe('US-09 Copy username / password @details', () => {
       });
     }
 
-    it('US-09 AC5: in the foreground the copied password is cleared at 30 s @slow', async () => {
+    it('US-09 AC5: in the foreground the copied password is cleared at 30 s @slow @timing', async () => {
       const { password, copiedAt } = await copyPassword();
 
       await pauseUntil(copiedAt, 25_000);

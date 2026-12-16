@@ -3,7 +3,7 @@
 Work items, order and status of the Android E2E suite. Approach: [test-strategy.md](test-strategy.md).
 Coverage: [traceability.md](traceability.md).
 
-**Status (2026-12-15):** phases 0–6 complete.
+**Status (2026-12-15):** phases 0–6 and 7a complete.
 
 Each phase is reviewed before it is committed.
 
@@ -14,7 +14,7 @@ Each phase is reviewed before it is committed.
 | # | Topic | Decision |
 |---|---|---|
 | D1 | Tools | Appium (UiAutomator2) + WebdriverIO + TypeScript + Mocha |
-| D2 | Execution | Local Windows machine with an emulator; CI added in phase 7 |
+| D2 | Execution | Local Windows machine with an emulator; GitHub Actions for smoke on push and runs by hand (phase 7) |
 | D3 | APKs | Debug e2e APK with the UI bundled and test hooks, for UI tests; release APK for the release gate only |
 | D4 | Devices | AVD `fevlock-e2e` (API 37, 360 dp) for the full suite, AVD `fevlock-e2e-api28` for smoke, manual checks on a physical phone. Devices are selected by adb serial |
 | D5 | Test data | `make_test_vault` with fixed seeds, committed fixtures, canary secrets |
@@ -34,7 +34,7 @@ Each phase is reviewed before it is committed.
 | 4 | `@android-platform` | done |
 | 5 | `@save-problems` (US-17) | done |
 | 6 | Release gate, secret scans, traceability complete | done |
-| 7 | CI on GitHub Actions | — |
+| 7 | CI on GitHub Actions | 7a done |
 | 8 (optional) | Performance trends | — |
 
 ### Phase 0 — Setup and spikes
@@ -217,10 +217,18 @@ In two parts: 6a checks the release build, 6b adds checks on the e2e APK.
 
 ### Phase 7 — CI
 
-- [ ] GitHub Actions workflow on a Linux runner with KVM and an emulator action.
-- [ ] e2e APK built in CI; Gradle and Cargo caches.
-- [ ] Smoke on every push; regression nightly and on demand; artifacts uploaded on failure; JUnit results published.
-- [ ] Actions minutes monitored (private repository).
+In two parts: 7a runs AutoQA on GitHub Actions on API 37, 7b adds API 28 and the release gate.
+No scheduled runs: smoke on push, everything else by hand.
+
+- [x] **7a — workflow:** `.github/workflows/android-e2e.yml`, usage in the AutoQA README.
+  - Push (unless only docs or Markdown changed): `@smoke` on API 37; a newer push cancels the older push run. By hand: a run form with API levels, the suite (Smoke only, Full regression, areas), Skip `@slow` and a title filter, turned into a Mocha grep by `scripts/ci-plan.ts` (`AUTOQA_GREP`).
+  - Jobs: Plan; Build (e2e APK and vault tools once, as an artifact; Cargo, Gradle and npm caches); Test per API level (emulator and image from `sdkmanager`, AVD from the new `npm run autoqa:avd`, boot, `npm run autoqa`). The emulator is the desktop's: same image and hardware profile.
+  - Results: `scripts/ci-summary.ts` writes totals, failed tests with their messages and the secret scan to the run's page; `autoqa/.artifacts/` is attached for 14 days.
+  - Safety: read-only token, actions pinned to commits, no `pull_request` trigger, no secrets, job time limits.
+  - Found on the runners: `avdmanager` writes the AVD's `.ini` under `$XDG_CONFIG_HOME/.android/avd`, where the emulator does not look (`ANDROID_AVD_HOME` does not change it), so `autoqa:avd` writes it. `upload-artifact` skips hidden folders such as `.artifacts` unless told otherwise. The image install takes about 50 s, so it is not cached.
+  - The runner (2 vCPUs, private repository) is slow: WebDriver commands take 2–6 times as long as on the desktop, slowest in the first minutes after boot. The US-08 AC 3 smoke test spent Undo's 5 s on checks and missed it (7 s); it now taps Undo right after the swipe and checks afterwards, with the list count recorded by the page (`main.recordCounts()`). Even so, the tap cannot be made reliably fast there: a native tap found through the accessibility tree took 6.7 s on the runner, as Chromium rebuilt the page's tree. Tests that depend on the emulator's speed are tagged `@timing`: US-08 AC 3 and the two AC 4 timing tests, and the 7 that failed in a full regression on the runner (US-02 AC 10, frame gaps of 1,033 ms against 400; US-08 AC 1–2, Undo gone; US-09 AC 4, the 1 s checkmark; US-09 AC 5, the "before 30 s" check came after 30 s; D-03, more than 30 s of steps inside the copy toast; US-16 AC 12 and 13, the 3 s "Copy saved" toast read after the picker). Push runs leave them out, and the run form leaves them out unless unticked. In two runs System UI or the launcher stopped responding, and the "isn't responding" dialog took the native input (system back, the swipe) of the two smoke tests that use it; WebDriver clicks inside the page still worked. Hiding error dialogs (`hide_error_dialogs`) was tried and dropped: Android then ends a stuck app instead, and it ended FevLock during its first, slow start (more than 5 s for its first focus event). `ro.hw_timeout_multiplier`, which lengthens Android's limits on slow devices, cannot be set on the emulator (`-prop` takes `qemu.*` only). Now `startFresh()` taps Wait (`android:id/aerr_wait`) when the dialog has focus, as a person would; a dialog whose app answers again closes by itself. Checked on API 37 with the e2e app stopped by `kill -STOP` during a session.
+  - Times: a push run takes 16–19 min (for example Plan 9 s, Build 5:52 with warm caches, emulator and image 1:20, boot 1:26, 12 smoke tests 6:41), about 18–20 runner minutes as GitHub counts them. A full regression with `@slow` but without the first three `@timing` tests: 138 tests in 1:43:22 (35:51 on the desktop, 2.9 times as long), the whole run 1:55, about 116 runner minutes; 130 passed, 1 skipped (API 28 only), and the 7 that failed are now `@timing` too.
+- [ ] **7b — API 28 and the release gate:** WebView 105 for the API 28 AVD from a release asset in a private repository, read with a read-only token kept as a secret, its signing certificate checked before install; a release gate option in the run form.
 
 ### Phase 8 — Performance trends (optional)
 
