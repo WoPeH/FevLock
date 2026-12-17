@@ -145,13 +145,16 @@ the [test plan](docs/testing/android-e2e-plan.md). The 12 logged bugs are listed
   its test or check in one table.
 - **12 bugs logged and fixed**, each now guarded by a regression test.
 - **One suite for two Android versions.** The same 152 tests run on Android 9 and Android 17,
-  locally and in CI, with no device-specific code.
+  locally and in CI, where a full run of both takes about an hour. Four of them check
+  behaviour that differs between the versions (what happens when a picked vault file is
+  deleted), so each version skips the ones meant for the other: 1 on Android 17, 3 on
+  Android 9.
 - **A hybrid app automated end to end.** One framework drives both the web page and
   Android's own screens: file picker, back button, Home, clipboard and app lifecycle.
 - **Stable runs on slow machines.** Failures on GitHub's slow runners were traced to their
-  causes, such as Android's "isn't responding" dialogs and Google Play updating apps in the
-  background on a fresh emulator, and fixed at the source rather than hidden behind longer
-  timeouts.
+  causes, such as Android's "isn't responding" dialogs, Google Play updating apps in the
+  background on a fresh emulator and Android 17's adb restarting just as boot completes, and
+  fixed at the source rather than hidden behind longer timeouts.
 - **Security checks in every run.** Each test is followed by a scan for leaked passwords,
   and the release build is checked for its security settings before it is shared.
 - **CI that anyone on the project can run.** Smoke tests on every push, and a form to run
@@ -248,8 +251,10 @@ Building the app for Android: [docs/android.md](docs/android.md).
   phone from CI (device clouds are paid), so a real phone is checked by hand with a short
   checklist.
 - Cloud storage such as Google Drive was not tested, and iOS is not supported.
-- Ten tests that depend on the machine's speed are left out of CI runs by default: while the
-  repository was private, GitHub's runner (2 vCPUs) was too slow for them. They run locally.
+- Ten tests that depend on the machine's speed (`@timing`) are left out of CI runs by default.
+  On GitHub's public runners (4 vCPUs) they mostly pass, but now and then one misses its short
+  app timer, more often on a slow runner; on the 2-vCPU runner of the private repository most
+  of them failed. They run locally, and the run form can include them.
 - Speed is not tracked over time yet (planned as an optional later phase).
 
 ## License

@@ -94,7 +94,10 @@ WebView 105 is not part of the Android SDK, so CI downloads Google's APK from a 
 repository with a token that can only read it, and `npm run autoqa:webview` checks the APK's
 signing certificate before installing it. The release gate also runs when chosen, on a release
 build signed with the runner's debug key. While the repository was private, the runner had
-2 vCPUs, and WebDriver commands there took 2–6 times as long as on the desktop.
+2 vCPUs, and WebDriver commands there took 2–6 times as long as on the desktop. Since it became
+public, the runner has 4 vCPUs and runs take about half as long; WebDriver commands are still
+slower than on the desktop, most of all while the page animates (0.3–0.5 s each while a
+toast's bar moves).
 
 ### Data safety
 
@@ -207,7 +210,7 @@ session. Every title also starts with its criterion, so `US-07` selects one stor
 | `@android-platform` | Lifecycle, clipboard, gestures, system back, pickers, layout | in regression | as regression | as regression |
 | `@save-problems` | US-17 fault injection, recovery copies | in regression | as regression | as regression |
 | `@slow` | Tests waiting on real timers (30 s background lock and clipboard clear, 60 s idle lock in the e2e APK) | — | in regression | not in push runs; can be skipped in the run form |
-| `@timing` | Tests that depend on the emulator's speed: they act or check within an app timer (Undo's 5 s, a 3 s toast, a 1 s checkmark, the 30 s clipboard clear or copy toast while other steps run) or measure frame timing (US-02 AC 10). 10 tests | — | in smoke and regression | left out (a run form option, on by default): the 2-vCPU runner of the private repository was too slow for them |
+| `@timing` | Tests that depend on the emulator's speed: they act or check within an app timer (Undo's 5 s, a 3 s toast, a 1 s checkmark, the 30 s clipboard clear or copy toast while other steps run) or measure frame timing (US-02 AC 10). 10 tests | — | in smoke and regression | left out (a run form option, on by default): on the public 4-vCPU runners they still fail now and then, more often on a slow runner; on the 2-vCPU runner of the private repository most failed |
 | release gate | Release APK checks (`*.gate.ts`, `npm run autoqa:gate`) | < 5 min | Before distributing an APK | By hand (a run form option; after the chosen tests) |
 
 ## 9. Evidence and reporting
@@ -261,7 +264,8 @@ session. Every title also starts with its criterion, so `US-07` selects one stor
 | Timer-based tests are unstable on slow emulators | Margins on both sides of each limit, `@slow` tag, no silent retries |
 | Emulator behaviour differs from physical phones | Manual checklist |
 | Tests reach personal data | Data safety rules (§5) |
-| CI minutes, limited while the repository was private | Smoke on push (API 37 only, not for docs-only changes), regression by hand, Linux runners |
+| CI time: a full regression takes about an hour on each API level (CI minutes were also limited while the repository was private) | Smoke on push (API 37 only, not for docs-only changes), regression by hand; the API levels run side by side, on Linux runners |
 | A WebView APK from outside the SDK could be altered or replaced | Before the install, its package, version and signature are checked, and it must be signed with Google's WebView certificate; in CI the token reads one private repository only and reaches one step |
+| On CI runners Android 17's adb daemon restarts just as boot completes, and a command sent in that gap fails | `npm run autoqa:emulator` counts the emulator as booted once adb has answered for 10 s in a row |
 | On a fresh emulator Android 9 compiles apps again after boot and the Play Store updates Google's apps; both hold the package manager, so wiping app data before a test waits for minutes on a slow runner | `npm run autoqa:emulator` turns the Play Store off, starts that compile right after boot and waits for it |
-| Slow CI runners: a test can miss a short timer in the app, and System UI or the launcher can stop responding | Tests that depend on the emulator's speed are tagged `@timing` and left out in CI until the runner is faster; steps inside a timer act at once and check afterwards. Before each test and each native action AutoQA taps Wait on an "isn't responding" dialog, as a person would |
+| Slow CI runners: a test can miss a short timer in the app, and System UI or the launcher can stop responding | Tests that depend on the emulator's speed are tagged `@timing` and left out in CI by default; steps inside a timer act at once and check afterwards, and what can be done before a timer starts (such as finding where the WebView is on the screen) is done before it. Before each test and each native action AutoQA taps Wait on an "isn't responding" dialog, as a person would |

@@ -5,8 +5,9 @@
 //   label  what runs, for the run page
 //   gate   "true" when the release gate runs too
 // A push runs the smoke tests on API 37 without @timing. Runs with plain Node (no packages
-// installed). @timing tests depend on the emulator's speed (short app timers, frame timing);
-// a private repository's 2-vCPU runner is too slow for them.
+// installed). @timing tests depend on the emulator's speed (short app timers, frame timing):
+// on GitHub's 4-vCPU runners they fail now and then, on a private repository's 2-vCPU runner
+// most of the time.
 import { appendFileSync } from 'node:fs';
 
 /** Area tags (test strategy §8) and the form inputs that tick them. */

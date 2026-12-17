@@ -57,7 +57,7 @@ on:
         description: Skip @slow tests (real 30–60 s waits)
         type: boolean
       skip_timing:
-        description: Skip @timing tests (they depend on the emulator's speed; too fast for this runner)
+        description: Skip @timing tests (they depend on the emulator's speed and fail now and then on these runners)
         type: boolean
         default: true
       gate:

@@ -158,9 +158,11 @@ API 37 emulator and, when chosen, an API 28 one.
   into `AUTOQA_GREP`. API 28 needs a secret (see [API 28 in CI](#api-28-in-ci)).
 
 `@timing` tests depend on the emulator's speed: they act or check within an app timer, such
-as tapping Undo within its 5 s or reading a 3 s toast, or they measure frame timing. While the
-repository was private, its runner had 2 vCPUs, and WebDriver commands there took 2–6 times
-as long as on a desktop PC, so these tests failed there. They run locally.
+as tapping Undo within its 5 s or reading a 3 s toast, or they measure frame timing. On the
+public repository's 4-vCPU runners they mostly pass: a full regression on API 28 passed all
+ten. But in runs of these ten alone, up to three failed in a run, more often on a slower
+runner. While the repository was private, its runner had 2 vCPUs, WebDriver commands there
+took 2–6 times as long as on a desktop PC, and most of them failed. They run locally.
 
 The workflow has three jobs:
 
@@ -179,15 +181,17 @@ secret scan result (`scripts/ci-summary.ts`); the release gate gets a section of
 The run's `autoqa/.artifacts/` folder (JUnit XML, failure evidence, the Appium and emulator
 logs) is attached to the run as `evidence-api37` or `evidence-api28` and kept for 14 days.
 
-**How long it takes.** Measured while the repository was private (2-vCPU runners). GitHub
-counts each job in whole minutes, and each API level ticked adds a Test job of its own.
+**How long it takes.** Measured on the public repository's runners (4 vCPUs), on which
+standard runners cost nothing. Each API level ticked adds a Test job of its own, and the Test
+jobs run side by side. While the repository was private, its 2-vCPU runners took about twice
+as long: 16–20 min for a push run, about 1 h 55 min for a full regression on API 37.
 
 | Run | Time | Where the time goes |
 |---|---|---|
-| Push: smoke on API 37 | 16–20 min, about 18 runner minutes | Build about 6 (with warm caches), installing the emulator and image about 1.5, boot about 1.5, the tests 7–8 |
-| Smoke on API 28 (its Test job) | 9–12 min | Boot 1–2, Android's post-boot app compile 1–1.5, installing WebView 105 about 0.5, the tests 4–6 |
-| Full regression on API 37 | about 1 h 55 min, about 115 runner minutes | The tests about 1 h 45, three times as long as on a desktop PC |
-| Release gate | adds about 8 min to Build and 1 to each Test job | Building the release APK; the gate's checks |
+| Push: smoke on API 37 | 7–9 min | Build about 2.5 (with warm caches), installing the emulator and image about 1.5, boot about 1, the tests about 3.5 |
+| Full regression on both API levels, with the release gate | about 1 h | Build about 6.5; the tests 44–51 min on each API level, side by side. One run with `@timing` included took 1 h 9 min |
+| API 28's setup before its tests | about 2.5 min | Installing the emulator and image about 1, boot with Android's post-boot app compile about 1.5, installing WebView 105 under 0.5 |
+| Release gate | adds about 4 min to Build and under 30 s to each Test job | Building the release APK; the gate's checks |
 
 **Safety.** The workflow can read the repository and nothing else
 (`permissions: contents: read`). It pins every action to a commit and has no `pull_request`
