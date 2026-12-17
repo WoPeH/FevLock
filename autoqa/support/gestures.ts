@@ -86,7 +86,8 @@ async function untilTouchable(el: WebdriverIO.Element, what: string): Promise<vo
   });
 }
 
-async function isOnScreen(el: WebdriverIO.Element): Promise<boolean> {
+/** Whether the element's centre is inside the WebView's visible area. Call in the WebView context. */
+export async function isOnScreen(el: WebdriverIO.Element): Promise<boolean> {
   return driver.execute((e: HTMLElement) => {
     const r = e.getBoundingClientRect();
     const [x, y] = [r.x + r.width / 2, r.y + r.height / 2];

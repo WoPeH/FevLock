@@ -8,7 +8,7 @@ import { copiedBy } from '../support/clipboard.ts';
 import { config } from '../support/config.ts';
 import { closeKeyboard, inNative, systemBack, toNative, toWebview, waitForKeyboard } from '../support/contexts.ts';
 import { cutoutTop, mainColour, setRemoveAnimations, simulateCutout, systemBars } from '../support/display.ts';
-import { swipe, tap, webViewBounds } from '../support/gestures.ts';
+import { isOnScreen, swipe, tap, webViewBounds } from '../support/gestures.ts';
 import { scrollToEnd, scrollToStart, touchTargets, widerThanScreen } from '../support/layout.ts';
 import { cancelPicker, saveToDownloads } from '../support/picker.ts';
 import {
@@ -261,9 +261,15 @@ describe('US-16 Android layout @android-platform', () => {
     await details.edit().click();
     await entryForm.title().setValue(`${entry.title} renamed`);
     await waitForKeyboard();
-    // On a 360 × 728 dp window the keyboard leaves Save below the fold.
-    await swipe(await entryForm.root(), 'up');
-    await tap(await entryForm.save());
+    // On a 360 × 728 dp window the keyboard leaves Save below the fold. How far a swipe scrolls
+    // varies: on a CI runner one stopped about 150 px short of Save. A person swipes again, and
+    // so does the test, up to three swipes.
+    const save = await entryForm.save();
+    let swipes = 0;
+    do {
+      await swipe(await entryForm.root(), 'up');
+    } while (!(await isOnScreen(save)) && ++swipes < 3);
+    await tap(save);
 
     await expect(details.title()).toHaveText(`${entry.title} renamed`);
   });
