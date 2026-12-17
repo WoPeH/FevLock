@@ -12,11 +12,11 @@ terms are explained in the [glossary](../glossary.md).
 | `planned` | An Android E2E test will cover it; not written yet |
 | `automated` | An E2E test covers it (see the Test column) |
 | `lower-level` | Covered by Rust or Vitest tests; no E2E needed |
-| `manual` | Not automated; left to a check by hand. The checks in strategy §12 are done on a phone for each release APK; rows in the perf suite are planned as performance trends (phase 8) |
+| `manual` | Not automated. The checks in strategy §12 are done by hand on a phone for each release APK; speed on a phone is not checked (strategy §12, [plan, phase 8](android-e2e-plan.md#phase-8--performance-trends-optional-rejected)) |
 | `n/a` | Does not apply to Android (desktop-only: keyboard shortcuts, hover, window size…) |
 
 **Suites:** smoke, reg (regression), plat (`@android-platform`), save (`@save-problems`),
-gate (release gate), perf (phase 8). Tests are named after the criterion, for example
+gate (release gate). Tests are named after the criterion, for example
 `US-08 AC3: …`, so a search for `US-08 AC3` finds them.
 
 **Summary:** the user stories have 158 acceptance criteria. 13 are desktop-only (`n/a`). Of
@@ -82,7 +82,7 @@ Last updated: 2026-12-16.
 | 4 | Hover and click (desktop) | — | n/a | — |
 | 5 | Arrow keys and Enter (desktop) | — | n/a | — |
 | 6 | Empty state with Add entry: an empty vault, and Favorites with no favorites | reg | automated | `specs/us-04-browse-entries.e2e.ts` |
-| 7 | 60 fps with 1,000 entries | perf | manual | — |
+| 7 | 60 fps with 1,000 entries | — | manual | — |
 
 ## US-05 Add an entry
 
@@ -168,7 +168,7 @@ Last updated: 2026-12-16.
 | 4 | Matches highlighted | reg | automated | `specs/us-11-search.e2e.ts` |
 | 5 | "No entries match" message | reg | automated | `specs/us-11-search.e2e.ts` |
 | 6 | × or system back clears and restores the view | reg | automated | `specs/us-11-search.e2e.ts` |
-| 7 | Under 50 ms with 1,000 entries | perf | manual | — |
+| 7 | Under 50 ms with 1,000 entries | — | manual | — |
 | 8 | The query is not in `config.json`, the app's folder, Downloads or logcat (searched on the computer, as UTF-8 and UTF-16LE) | reg | automated | `specs/us-11-search.e2e.ts` |
 | 9 | ↓ to the first result (keyboard) | — | n/a | — |
 | 10 | Older results never replace newer ones | — | lower-level | — |
@@ -203,18 +203,18 @@ Last updated: 2026-12-16.
 | AC | What is checked on Android | Suite | Status | Test |
 |---|---|---|---|---|
 | 1–3, 5, 6, 8 | Desktop window, keyboard and hover rules | — | n/a | — |
-| 4 | Text contrast (optional axe-core scan in the WebView) | perf | manual | — |
+| 4 | Text contrast (optional axe-core scan in the WebView) | — | manual | — |
 | 7 | Shared spacing and colour tokens (code review) | — | n/a | — |
 
 ## US-15 Animations and performance
 
 | AC | What is checked on Android | Suite | Status | Test |
 |---|---|---|---|---|
-| 1 | 60 fps | perf | manual | — |
+| 1 | 60 fps | — | manual | — |
 | 2 | Input never blocked by an animation | — | manual | — |
 | 3 | Feedback within 100 ms | — | manual | — |
 | 4 | Remove animations is followed (US-16 AC 16) | plat | automated | `specs/us-16-android-layout.e2e.ts` |
-| 5 | Cold start within 2 s on a phone | perf | manual | — |
+| 5 | Cold start within 2 s on a phone | — | manual | — |
 | 5 | The release build starts cold to the welcome screen within 10 s on the emulator; first-frame time (`am start -W`) and time to the welcome screen recorded, median of 3 (not judged) | gate | automated | `specs/release-gate.gate.ts` |
 | 6 | UI responsive while the key is derived | — | manual | — |
 

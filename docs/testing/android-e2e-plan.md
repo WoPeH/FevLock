@@ -56,7 +56,7 @@ are counted apart.
 | 6 | Release gate, secret scans, traceability complete | 141, and the 6 gate tests | — | done |
 | 7 | CI on GitHub Actions | 141 | — | done |
 | US-18 | Get back to a vault on Android: the app change and its tests | 152 | — | done |
-| 8 (optional) | Performance trends | — | — | — |
+| 8 (optional) | Performance trends | — | — | rejected |
 
 **Final totals:** 152 end-to-end tests and 6 release-gate tests; 12 defects logged and fixed
 (D-01 to D-12, listed in [defects.md](defects.md)), plus 7 earlier fixes in part 3d that came
@@ -311,11 +311,26 @@ tests go together, in two parts.
   - Finding: a file saved through the "create file" picker into Downloads also gets an entry in Android's download list, which outlives the file; the picker then showed a later file of the same name as that old entry, twice after two runs. `clearDownloads()` now clears the download list too (`pm clear com.android.providers.downloads`), and the picker helpers choose the Downloads root by its id.
   - Results: API 37, US-18 11 of 11 (2:57), US-17 15 of 15, US-16 22 of 22, US-02 18 of 18; API 28, US-18 8 of 8 (1:18, the three tests above skipped), US-17 16 of 16, US-16 22 of 22, US-02 18 of 18. `src-tauri` Rust tests 76 of 76 and clippy clean; UI 296 tests, svelte-check clean.
 
-### Phase 8 — Performance trends (optional)
+### Phase 8 — Performance trends (optional, rejected)
 
 - [ ] Search latency with 1,000 entries from WebView performance marks (US-11 AC 7).
 - [ ] Frame timing while scrolling via `dumpsys gfxinfo` (US-04 AC 7, US-15 AC 1).
 - [ ] Cold-start trend (US-15 AC 5). Emulator figures are tracked as trends, not pass/fail.
+
+**Rejected (2026-12-17).** A trend shows a change in the app only when the
+machine stays the same from run to run, and in CI it does not:
+
+- GitHub's runners differ from run to run. In the full runs of 2026-12-17 the same tests took
+  44–51 min on API 37, and the secret scan, the same work in every run, took 0.42–0.80 s a
+  test on API 28. A slower app would be lost in the difference between runners.
+- The emulator draws frames in software (`-gpu swiftshader_indirect`), so frame timing
+  measures the computer's CPU, not a phone's GPU. US-02 AC 10's frame-gap check measured
+  517–783 ms on the runners, against 400 ms, and passes on a desktop PC.
+- The criteria (60 fps, search under 50 ms, cold start within 2 s) are about a phone, which
+  CI cannot reach for free. With no scheduled runs, a trend would also have few points.
+
+These criteria stay `manual` in the [traceability matrix](traceability.md). The release gate
+records the emulator's cold-start times in each run without judging them (US-15 AC 5).
 
 ## 3. Spikes
 

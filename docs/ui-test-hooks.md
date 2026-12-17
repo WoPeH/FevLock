@@ -229,7 +229,7 @@ closing the gap, so two rows never show in one spot. Nothing moves while scrolli
 
 **End to end:** the sort order after renaming an entry (US-07 AC 9,
 `specs/us-07-edit-entry.e2e.ts`). Not automated: smooth scrolling with 1,000 entries (AC 7,
-checked by hand) and ↑/↓/Home/End/Enter (AC 5, desktop only).
+not checked; see the strategy, §12) and ↑/↓/Home/End/Enter (AC 5, desktop only).
 
 ## Favorites (US-13)
 

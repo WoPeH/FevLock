@@ -50,14 +50,15 @@ screens) and a little Kotlin (Android's file picker, clipboard and screenshot bl
 | Component tests | Each screen and its states, with the Rust side faked | Vitest, Testing Library | 296 |
 | **Android end-to-end tests** | The real app on Android emulators, used as a person would use it | Appium (UiAutomator2), WebdriverIO, TypeScript, Mocha | 152 |
 | Release gate | The settings of the release build, checked from outside the app | the same, plus Android SDK tools | 6 |
-| Manual checks | What only a real phone shows, such as smoothness and real unlock speed | a phone and a checklist | 7 |
+| Manual checks | What only a real phone shows, such as the blank card in recent apps and a vault kept after a phone restart | a phone and a checklist | 4 |
 
 The end-to-end suite is called **AutoQA** and lives in [`autoqa/`](autoqa/README.md). It is
 the largest part of the project. What it does:
 
 - **Traces the requirements to tests.** 134 of the 145 acceptance criteria that apply to
   Android are covered by automated tests, end-to-end or lower-level. The other 11, mostly
-  about animations, speed and how the app looks, are marked for checking by hand. The
+  about animations, speed and how the app looks, are not automated, and speed on a real phone
+  is not checked (see [Limits](#limits)). The
   [traceability matrix](docs/testing/traceability.md) shows the coverage criterion by
   criterion.
 - **Works across web and native.** Tests find page elements by stable test ids
@@ -255,7 +256,10 @@ Building the app for Android: [docs/android.md](docs/android.md).
   On GitHub's public runners (4 vCPUs) they mostly pass, but now and then one misses its short
   app timer, more often on a slow runner; on the 2-vCPU runner of the private repository most
   of them failed. They run locally, and the run form can include them.
-- Speed is not tracked over time yet (planned as an optional later phase).
+- Speed on a real phone (unlock time, smooth scrolling, cold start) is not checked. On a
+  project it would be an automated check on real phones in a device cloud, which is paid. The
+  emulators cannot stand in: GitHub's runners differ from run to run, and the emulator draws
+  frames in software, so the figures would show the machine more than the app.
 
 ## License
 

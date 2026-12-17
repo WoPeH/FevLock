@@ -32,7 +32,7 @@ Plain explanations of the words used in FevLock's documents.
 | **Smoke tests** | A short set of tests that checks the main path still works: create a vault, unlock, add, delete. Quick enough to run on every change |
 | **Regression test** | A test that fails if a fixed bug comes back. The *regression suite* is the full set of tests, run to make sure nothing that used to work has broken |
 | **Release gate** | Checks a release build must pass before it is shared. Here: no internet permission, cannot be debugged, screenshots blocked, no cloud backup |
-| **Manual check** | A check done by a person by hand, for things a test on an emulator cannot judge, such as how smooth scrolling feels on a real phone |
+| **Manual check** | A check done by a person by hand, for things a test on an emulator cannot judge, such as whether the recent-apps view hides the vault on a real phone |
 | **Suite, tag** | A suite is a named group of tests. A tag such as `@smoke`, `@slow` or `@security` in a test's title puts it in a group, so a run can pick it |
 | **Grep** | A filter on test titles: a run with the grep `@smoke` or `US-08` runs only the tests whose titles match |
 | **`@slow`, `@timing`** | `@slow` tests wait for real app timers (30 s, 60 s). `@timing` tests must act within a short app timer, such as tapping Undo within 5 s, so they depend on how fast the machine is |

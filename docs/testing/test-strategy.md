@@ -37,7 +37,7 @@ acceptance criterion that applies to Android is traced to its test or check.
 | Component tests | `ui/src/**/*.test.ts` (Vitest) | UI logic and states with the Rust side faked: validation, dialogs, keyboard handling | `npm test` |
 | **Android E2E** | `autoqa/` | The real app on an emulator: flows across UI, Rust, Kotlin and Android | `npm run autoqa` |
 | Release gate | `autoqa/` | The release APK, checked from outside the app: permissions, debuggable flag, backup rules, FLAG_SECURE, WebView debugging, cold start | `npm run autoqa:gate`, before a release APK is distributed |
-| Manual checks | §12 | How smooth the app feels, timing on a real phone, the recent-apps view, the keyboard's clipboard preview | Per release APK |
+| Manual checks | §12 | The recent-apps view, the keyboard's clipboard preview, a picked vault after a phone restart, moving to a new phone | Per release APK |
 
 Each behaviour is tested at the lowest level that can detect its failure. E2E covers one main
 path per acceptance criterion, plus the cases that only exist on a device: the system file
@@ -59,6 +59,9 @@ files, every change saved at once).
   checklist (§12).
 - Cloud storage providers (spike S3 covered local storage only), iOS, load testing and
   penetration testing.
+- Speed trends in CI ([plan, phase 8](android-e2e-plan.md#phase-8--performance-trends-optional-rejected)).
+  GitHub's runners differ from run to run, and the emulator draws frames in software, so the
+  figures would show the machine more than the app.
 
 ## 4. Tools
 
@@ -247,11 +250,14 @@ session. Every title also starts with its criterion, so `US-07` selects one stor
 
 1. Recents shows a blank card; screenshots are blocked (US-03 AC 6, US-16 AC 9).
 2. A copied password appears as dots in the keyboard's clipboard panel (US-09 AC 7, Android 13+).
-3. Unlocking takes about 1 s (US-02 AC 10).
-4. Scrolling a 1,000-entry vault and animations are smooth (US-04 AC 7, US-15).
-5. Cold start reaches the unlock screen within 2 s (US-15 AC 5).
-6. A picker-opened vault is remembered after a phone restart (US-16 AC 11).
-7. When changing phones: device-to-device transfer moves the vault (US-16 AC 14).
+3. A picker-opened vault is remembered after a phone restart (US-16 AC 11).
+4. When changing phones: device-to-device transfer moves the vault (US-16 AC 14).
+
+**Speed on a real phone is not checked:** unlock time (US-02 AC 10), smooth scrolling and
+animations with 1,000 entries (US-04 AC 7, US-15 AC 1) and cold start within 2 s
+(US-15 AC 5). On a project these would be automated checks on real phones in a device cloud,
+run for each release. This project has no device cloud (they are paid), and the emulator's
+figures do not stand in for a phone's ([plan, phase 8](android-e2e-plan.md#phase-8--performance-trends-optional-rejected)).
 
 ## 13. Risks
 
