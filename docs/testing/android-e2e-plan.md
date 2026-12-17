@@ -293,7 +293,7 @@ No scheduled runs: smoke on push, everything else by hand.
   - Full regressions on both API levels with the form's defaults (`@timing` left out, the release gate on), after these fixes:
     - The first: API 37 141 passed, 1 skipped; API 28 138 passed, 3 skipped, 1 failed. D-06's swipe on API 28 scrolled the form about 150 px short of Save; it passed in both earlier full runs. The test now swipes again while Save is off screen, up to three swipes, as a person does.
     - The second, on the fix: API 37 141 passed, 1 skipped; API 28 139 passed, 3 skipped; the gate 6 of 6 on both; no canary found. It took 1:00:27: Build 6:27 (the release APK 3:57), the tests 50:50 on API 37 and 43:53 on API 28, and the gate 27 s on each.
-    - All 7 API 37 boots after the boot fix succeeded, in 43–59 s. In none of them did adb drop after the boot was seen, so the 10 s wait has not yet been tested by a drop in CI.
+    - All 9 API 37 boots after the boot fix succeeded, in 43–62 s. In one of them adb dropped 52 s in, after the boot was seen; the wait held on until adb came back, and that push run's 12 smoke tests passed.
 
 ### US-18 — Get back to a vault on Android
 
