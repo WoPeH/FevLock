@@ -83,6 +83,24 @@ while (!adb.isBooted()) {
   }
   await new Promise((r) => setTimeout(r, 3000));
 }
+// On CI runners Android 17's adbd restarts just as boot completes: for a few seconds the device
+// is offline, then authorizing, then gone from adb, then back. The first commands after
+// `sys.boot_completed` sometimes fell into that gap and ended the script (3 of 7 boots), so
+// the boot counts once adb has answered for 10 s in a row.
+const STEADY_MS = 10_000;
+let steadySince = Date.now();
+let dropped = false;
+while (Date.now() - steadySince < STEADY_MS) {
+  const seconds = Math.round((Date.now() - started) / 1000);
+  if (exited) bootFailed(`The emulator stopped (${exited}) after ${seconds} s.`);
+  if (seconds > bootLimitMin * 60) bootFailed(`adb did not stay connected to the emulator within ${bootLimitMin} minutes.`);
+  if (!adb.isBooted()) {
+    if (!dropped) console.log(`adb lost ${adb.serial} after ${seconds} s, as boot completed; waiting until it stays connected.`);
+    dropped = true;
+    steadySince = Date.now();
+  }
+  await new Promise((r) => setTimeout(r, 1000));
+}
 console.log(`${adb.serial} booted in ${Math.round((Date.now() - started) / 1000)} s (API ${adb.getprop('ro.build.version.sdk')}).`);
 
 // Two Google apps of the Play image get in the tests' way, and the tests need neither, so they
