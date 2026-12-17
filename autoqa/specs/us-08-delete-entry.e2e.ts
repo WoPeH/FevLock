@@ -1,5 +1,5 @@
 import { rememberedVaultPath, startWithVault } from '../support/app.ts';
-import { tapAt, tapPoint } from '../support/gestures.ts';
+import { tapAt, tapPoint, webViewBounds } from '../support/gestures.ts';
 import { contextMenu, details, entryList, main, toast, unlock } from '../support/screens/index.ts';
 import { checkVault, pullAppFile, TEST_PASSWORD } from '../support/vault.ts';
 
@@ -70,16 +70,18 @@ describe('US-08 Delete an entry @editing', () => {
 
   it('US-08 AC4: Undo still works 4 s after the delete @timing', async () => {
     const [title] = await entryList.titles();
-    await toast.watch('undo');
-    await entryList.swipeToDelete(title);
-    await expect(toast.undo()).toBeDisplayed();
-    // Record when the tap really lands, to check the test's own timing.
+    // Everything that can be done before the 5 s start is done before them: where the WebView
+    // is on screen, and a record of when the tap really lands (to check the test's own timing).
+    const origin = await webViewBounds();
     await browser.execute(() => document.addEventListener('click', (e) => {
       if ((e.target as Element).closest('[data-testid="toast-undo"]')) (window as unknown as { undoAt: number }).undoAt = performance.now();
     }, { capture: true }));
+    await toast.watch('undo');
+    await entryList.swipeToDelete(title);
+    await expect(toast.undo()).toBeDisplayed();
     // A native tap, aimed before the wait: a WebDriver click on the toast can take over a
     // second to land, which would push "4 s" past the 5 s.
-    const undo = await tapPoint(await toast.undo());
+    const undo = await tapPoint(await toast.undo(), origin);
     await toast.waitUntilAge(3800);
 
     await tapAt(undo);

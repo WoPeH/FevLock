@@ -18,13 +18,16 @@ export async function webViewBounds(): Promise<{ x: number; y: number; width: nu
   });
 }
 
+/** Where the WebView's top left corner is on the screen (`webViewBounds`). */
+export type WebViewOrigin = { x: number; y: number };
+
 /** Screen rectangle (physical pixels) of a WebView element. Call in the WebView context. */
-async function screenRect(el: WebdriverIO.Element): Promise<Rect> {
+async function screenRect(el: WebdriverIO.Element, knownOrigin?: WebViewOrigin): Promise<Rect> {
   const css = await driver.execute((e: HTMLElement) => {
     const b = e.getBoundingClientRect();
     return { x: b.x, y: b.y, w: b.width, h: b.height, dpr: window.devicePixelRatio };
   }, el as unknown as HTMLElement);
-  const origin = await webViewBounds();
+  const origin = knownOrigin ?? (await webViewBounds());
   return {
     left: Math.round(origin.x + css.x * css.dpr),
     top: Math.round(origin.y + css.y * css.dpr),
@@ -120,9 +123,11 @@ export async function tap(el: WebdriverIO.Element): Promise<number> {
 export type ScreenPoint = { x: number; y: number };
 
 /** The screen point a native tap on this element hits (its centre). Get it before a timed
- *  wait, so the tap itself is the only thing left to do. */
-export async function tapPoint(el: WebdriverIO.Element): Promise<ScreenPoint> {
-  const r = await screenRect(el);
+ *  wait, so the tap itself is the only thing left to do. Inside an app timer, pass the
+ *  WebView's origin taken before the timer started: the native lookup waits for the screen to
+ *  be still, and an animation such as the Undo toast's bar made it take 2–3 s on a CI runner. */
+export async function tapPoint(el: WebdriverIO.Element, origin?: WebViewOrigin): Promise<ScreenPoint> {
+  const r = await screenRect(el, origin);
   return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
 }
 

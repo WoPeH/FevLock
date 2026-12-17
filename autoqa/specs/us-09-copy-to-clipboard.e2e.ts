@@ -49,7 +49,9 @@ describe('US-09 Copy username / password @details', () => {
   it('US-09 AC4: a copy button shows a checkmark for about a second @timing', async () => {
     for (const button of [details.copyUsername, details.copyPassword, details.copyUsernameLarge, details.copyPasswordLarge]) {
       // Timed inside the page, from the checkmark appearing to it going: WebDriver round trips
-      // and the copy itself would otherwise be counted too.
+      // and the copy itself would otherwise be counted too. Seen there too: on a CI runner the
+      // click returned after 1 s and the first attribute read came 1 s later, after the
+      // checkmark had gone.
       const el = (await button()) as unknown as HTMLElement;
       await browser.execute((b: HTMLElement) => {
         const w = window as unknown as { checkmark: { on?: number; off?: number } };
@@ -62,10 +64,11 @@ describe('US-09 Copy username / password @details', () => {
 
       await button().click();
 
-      await expect(button()).toHaveAttribute('data-copied', 'true');
+      const checkmark = () => browser.execute(() => (window as unknown as { checkmark: { on?: number; off?: number } }).checkmark);
+      await browser.waitUntil(async () => (await checkmark()).on !== undefined, { timeout: 5000, timeoutMsg: 'No checkmark appeared' });
       let shown = 0;
       await browser.waitUntil(async () => {
-        const { on, off } = await browser.execute(() => (window as unknown as { checkmark: { on?: number; off?: number } }).checkmark);
+        const { on, off } = await checkmark();
         shown = on && off ? off - on : 0;
         return shown > 0;
       }, { timeout: 5000, timeoutMsg: 'The checkmark did not go away' });
