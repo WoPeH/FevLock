@@ -14,11 +14,14 @@ describe('US-08 Delete an entry @editing', () => {
     const original = checkVault(source);
     const [title] = await entryList.titles();
     // Undo lasts 5 s, so nothing comes between the swipe and the tap, as for a person: the page
-    // records the list count, and the checks follow the tap.
+    // records the list count, and the checks follow the tap. The tap is native, aimed with the
+    // WebView's place taken before the swipe: on a CI runner a WebDriver click on Undo took 3.9 s
+    // and the toast was gone before it landed.
     await main.recordCounts();
+    const origin = await webViewBounds();
 
     await entryList.swipeToDelete(title);
-    await toast.undo().click();
+    await tapAt(await tapPoint(await toast.undo(), origin));
 
     await browser.waitUntil(async () => (await main.countValue()) === 20, { timeoutMsg: 'The entry did not come back' });
     expect(await main.recordedCounts()).toEqual([20, 19, 20]);

@@ -2,6 +2,10 @@
 import { swipe, longPress } from '../gestures.ts';
 import { allByTestId, byTestId } from '../selectors.ts';
 
+/** Text as an XPath 1.0 string literal, which has no escapes. */
+const xpathLiteral = (text: string) =>
+  !text.includes('"') ? `"${text}"` : !text.includes("'") ? `'${text}'` : `concat("${text.split('"').join(`", '"', "`)}")`;
+
 export const entryList = {
   rows: () => allByTestId('entry-row'),
   swipeStrip: () => byTestId('swipe-action'),
@@ -46,12 +50,12 @@ export const entryList = {
     }, (await byTestId('entry-list')) as unknown as HTMLElement);
   },
 
-  /** The row with this exact title (it must be in the DOM). */
+  /** The row with this exact title (it must be in the DOM). One query rather than one round trip
+   *  per row: on a CI runner each took 0.3–0.4 s while a toast's bar moved, 20 s for a list. */
   async row(title: string): Promise<WebdriverIO.Element> {
-    for (const row of await this.rows()) {
-      if ((await row.$('[data-testid="entry-title"]').getText()) === title) return row;
-    }
-    throw new Error(`No row titled "${title}" in the list`);
+    const row = $(`//*[@data-testid="entry-row"][.//*[@data-testid="entry-title"][normalize-space(.)=${xpathLiteral(title)}]]`);
+    if (!(await row.isExisting())) throw new Error(`No row titled "${title}" in the list`);
+    return row;
   },
 
   /** The heart of the row with this title (US-13): `data-favorite` is `true` or `false`. */
