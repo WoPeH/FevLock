@@ -3,7 +3,7 @@
 // the secret scan.   node autoqa/scripts/ci-summary.ts <run folder> <heading>
 import { appendFileSync, existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { testTotals } from '../support/summary.ts';
+import { countTests, testTotals } from '../support/summary.ts';
 
 const [runDir, heading] = process.argv.slice(2);
 const junit = join(runDir, 'junit');
@@ -17,6 +17,9 @@ if (!existsSync(junit)) {
   lines.push('No test results: the tests did not start. The job log shows why.');
 } else {
   lines.push(`**${testTotals(junit)}**`, '');
+  if (!countTests(junit)?.tests) {
+    lines.push('No test ran. Unless the job log shows another error, the title filter or the areas matched no test.', '');
+  }
   const failed: string[] = [];
   for (const file of readdirSync(junit).filter((f) => f.startsWith('results-') && f.endsWith('.xml'))) {
     const xml = readFileSync(join(junit, file), 'utf8');

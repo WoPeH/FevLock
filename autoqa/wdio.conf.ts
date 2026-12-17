@@ -9,7 +9,7 @@ import { assertSafeDevice, assertWebView, ensureApkInstalled } from './support/d
 import { resetDisplay } from './support/display.ts';
 import { saveEvidence } from './support/evidence.ts';
 import { scanAfterTest, secretScanSummary } from './support/secrets.ts';
-import { testTotals } from './support/summary.ts';
+import { countTests, testTotals } from './support/summary.ts';
 import { buildVaultTools } from './support/vault.ts';
 
 process.env.APPIUM_HOME = run.appiumHome;
@@ -104,12 +104,18 @@ export const config: WebdriverIO.Config = {
   },
 
   // A canary found by the secret scan fails the run: WebdriverIO turns an error thrown here into
-  // exit code 1.
-  onComplete() {
+  // exit code 1. So does a run that ended without errors but ran no test: a filter that matched
+  // nothing would otherwise pass with nothing tested.
+  onComplete(exitCode) {
     const junit = join(RUN_DIR, 'junit');
     console.log(testTotals(junit));
     const scan = secretScanSummary(junit);
     console.log(scan.line);
     if (scan.failed) throw new Error('Secret scan: a canary was found (see above)');
+    if (exitCode === 0 && !countTests(junit)?.tests) {
+      // WebdriverIO does not print the error's message: print it first.
+      console.log('No test matched this selection: check the grep (the run form\'s title filter or areas).');
+      throw new Error('No test ran (see above)');
+    }
   },
 };

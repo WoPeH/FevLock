@@ -92,6 +92,9 @@ Area tags (`@access`, `@browse`, `@editing`, `@details`, `@groups`, `@android-pl
 `@save-problems`, `@security`) and suite tags (`@smoke`, `@slow`, `@timing`) are listed in
 [the strategy, §8](../docs/testing/test-strategy.md#8-suites).
 
+A run in which no test ran fails ("No test matched this selection"), so a filter with a typo
+cannot pass with nothing tested. Tests skipped on this Android version still count as run.
+
 ### Release gate
 
 ```
@@ -154,8 +157,9 @@ API 37 emulator and, when chosen, an API 28 one.
 - **By hand:** Actions → Android E2E → Run workflow. The form sets the API levels; the suite
   (Smoke only, Full regression, or the areas ticked below it); whether to skip `@slow` tests;
   whether to skip `@timing` tests (ticked by default); an optional title filter such as
-  `US-05 AC3`; and whether the release gate runs too. `scripts/ci-plan.ts` turns the form
-  into `AUTOQA_GREP`. API 28 needs a secret (see [API 28 in CI](#api-28-in-ci)).
+  `US-05 AC3` (a filter that matches no test fails the run); and whether the release gate
+  runs too. `scripts/ci-plan.ts` turns the form into `AUTOQA_GREP`. API 28 needs a secret
+  (see [API 28 in CI](#api-28-in-ci)).
 
 `@timing` tests depend on the emulator's speed: they act or check within an app timer, such
 as tapping Undo within its 5 s or reading a 3 s toast, or they measure frame timing. On the
