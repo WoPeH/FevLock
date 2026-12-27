@@ -18,15 +18,14 @@ automated · **12** bugs logged and fixed · CI on GitHub Actions
 
 ## Goal
 
-The goal is to practise mobile test automation on an app close to real work, rather than on
-a demo login screen. A password manager suits this well. It has to save data safely, keep
+FevLock was built to practise mobile test automation on something closer to real work than a
+demo login screen. A password manager suits this well: it has to save data safely, keep
 secrets out of logs, and work with Android features such as the file picker, the clipboard,
 the back button and apps going into the background.
 
 FevLock is also a *hybrid* app: its screens are a web page running inside a native Android
-app. Tests have to work in both worlds, the web page and Android's own screens, and switch
-between them. This is one of the harder setups to automate, and a common one in real
-projects.
+app, so tests have to switch between the web page and Android's own screens. Hybrid apps are
+common in real projects, and among the harder ones to automate.
 
 ## The app
 
@@ -53,42 +52,40 @@ screens) and a little Kotlin (Android's file picker, clipboard and screenshot bl
 | Manual checks | What only a real phone shows, such as the blank card in recent apps and a vault kept after a phone restart | a phone and a checklist | 4 |
 
 The end-to-end suite is called **AutoQA** and lives in [`autoqa/`](autoqa/README.md). It is
-the largest part of the project. What it does:
+the largest part of the project.
 
-- **Traces the requirements to tests.** 134 of the 145 acceptance criteria that apply to
-  Android are covered by automated tests, end-to-end or lower-level. The other 11, mostly
-  about animations, speed and how the app looks, are not automated, and speed on a real phone
-  is not checked (see [Limits](#limits)). The
-  [traceability matrix](docs/testing/traceability.md) shows the coverage criterion by
-  criterion.
-- **Works across web and native.** Tests find page elements by stable test ids
-  (`data-testid`) and switch to Android's side for the file picker, the back button, Home
-  and the clipboard. Swipes and long-presses are real touch gestures.
-- **Checks the saved file, not just the screen.** After a change, a test copies the vault
-  file off the emulator and opens it with a separate tool, `check_vault`, to see what was
-  really saved, so the app is not judged only by what it shows.
-- **Looks for leaked passwords after every test.** Every password the tests make up contains
-  the marker `CANARY-`. After each test, the device log, the app's files and the Downloads
-  folder are copied to the computer and searched for it. One hit fails the run.
-- **Tests the oldest and newest supported Android.** Android 17 (API 37) and Android 9
-  (API 28), the latter with the oldest web engine the app supports (WebView 105).
-- **Waits for states, not the clock.** Tests wait for the app to reach a state rather than
-  for a set number of seconds. The few fixed pauses are there when time itself is the point:
-  to check that something does *not* happen (no file appears after the file picker is
-  cancelled), or to let one of the app's time rules pass. Rules like "locks after 30 seconds
-  in the background" are checked on both sides of the limit: still open after 20 seconds,
-  locked after 35.
-- **Causes problems on purpose.** A read-only folder, or a vault file deleted or changed by
+134 of the 145 acceptance criteria that apply to Android are covered by automated tests,
+end-to-end or lower-level. The other 11, mostly about animations, speed and how the app looks,
+are not automated, and speed on a real phone is not checked (see [Limits](#limits)). The
+[traceability matrix](docs/testing/traceability.md) shows the coverage criterion by criterion.
+
+How the tests work:
+
+- They find page elements by stable test ids (`data-testid`) and switch to Android's side for
+  the file picker, the back button, Home and the clipboard. Swipes and long-presses are real
+  touch gestures.
+- After a change, a test copies the vault file off the emulator and opens it with a separate
+  tool, `check_vault`, to see what was really saved.
+- Every password the tests make up contains the marker `CANARY-`. After each test, the device
+  log, the app's files and the Downloads folder are copied to the computer and searched for
+  it. One hit fails the run.
+- They run on the newest and oldest Android versions the app supports: Android 17 (API 37)
+  and Android 9 (API 28), the latter with the oldest web engine the app supports
+  (WebView 105).
+- They wait for the app to reach a state rather than for a set number of seconds. The few
+  fixed pauses are there to check that something does *not* happen (no file appears after the
+  file picker is cancelled), or to let one of the app's time rules pass. Rules like "locks
+  after 30 seconds in the background" are checked on both sides of the limit: still open
+  after 20 seconds, locked after 35.
+- Some cause problems on purpose. A read-only folder, or a vault file deleted or changed by
   "another app", checks that FevLock never loses data and tells the user what happened.
-- **Leaves evidence when a test fails:** a screenshot, the page's HTML, Android's view tree
-  and the device log, saved per test.
-- **Keeps personal data safe.** Tests wipe the app's data, so they run only on dedicated test
-  emulators, or on a phone whose id is listed on purpose. The test build installs as a
-  separate app.
-- **Runs in CI on GitHub Actions.** The smoke tests (a short check of the main path) run on
-  every push that changes code. A run form starts any mix of test areas, Android versions
-  and the release gate by hand. Each run's page shows the results, and the evidence is
-  attached to it.
+- A failed test leaves a screenshot, the page's HTML, Android's view tree and the device log.
+- Tests wipe the app's data, so they run only on dedicated test emulators, or on a phone whose
+  id is listed on purpose. The test build installs as a separate app.
+
+In CI, on GitHub Actions, the smoke tests (a short check of the main path) run on every push
+that changes code. A run form starts any mix of test areas, Android versions and the release
+gate by hand. Each run's page shows the results, with the evidence attached.
 
 ![A push run on GitHub Actions: the Plan, Build and Test jobs](docs/images/ci-run.png)
 
@@ -134,33 +131,32 @@ examples:
 - After **Discard** on unsaved changes, the app asked the same question again at every
   unlock.
 
-Before the defect list was started, 7 earlier problems had already been fixed, found partly
-by the tests and partly by hand on a real phone, for example Back leaving the app when it
-should have closed the open form. They are not numbered and are described in the notes of
-the [test plan](docs/testing/android-e2e-plan.md). The 12 logged bugs are listed in
+Another 7 problems were fixed before the defect list was started. They were found partly by
+the tests and partly by hand on a real phone, for example Back leaving the app when it should
+have closed the open form. They are not numbered; the notes of the
+[test plan](docs/testing/android-e2e-plan.md) describe them. The 12 logged bugs are listed in
 [defects.md](docs/testing/defects.md), with how each was found and the test that guards it.
 
 ## Achievements
 
-- **Over nine in ten Android acceptance criteria automated**, and every criterion traced to
-  its test or check in one table.
-- **12 bugs logged and fixed**, each now guarded by a regression test.
-- **One suite for two Android versions.** The same 152 tests run on Android 9 and Android 17,
-  locally and in CI, where a full run of both takes about an hour. Four of them check
-  behaviour that differs between the versions (what happens when a picked vault file is
-  deleted), so each version skips the ones meant for the other: 1 on Android 17, 3 on
-  Android 9.
-- **A hybrid app automated end to end.** One framework drives both the web page and
-  Android's own screens: file picker, back button, Home, clipboard and app lifecycle.
-- **Stable runs on slow machines.** Failures on GitHub's slow runners were traced to their
+- Over nine in ten Android acceptance criteria are automated, and one table traces every
+  criterion to its test or check.
+- All 12 logged bugs are fixed, each now guarded by a regression test.
+- The same 152 tests run on Android 9 and Android 17, locally and in CI, where a full run of
+  both takes about an hour. Four of them check behaviour that differs between the versions
+  (what happens when a picked vault file is deleted), so each version skips the ones meant
+  for the other: 1 on Android 17, 3 on Android 9.
+- One framework drives both sides of the hybrid app: the web page, and Android's file picker,
+  back button, Home, clipboard and app lifecycle.
+- Runs are stable on slow machines. Failures on GitHub's slow runners were traced to their
   causes, such as Android's "isn't responding" dialogs, Google Play updating apps in the
   background on a fresh emulator and Android 17's adb restarting just as boot completes, and
   fixed at the source rather than hidden behind longer timeouts.
-- **Security checks in every run.** Each test is followed by a scan for leaked passwords,
-  and the release build is checked for its security settings before it is shared.
-- **CI that anyone on the project can run.** Smoke tests on every push, and a form to run
-  any part of the suite on either Android version, with the release gate as an option. The
-  workflow can only read the repository, and its one secret reaches one step.
+- A scan for leaked passwords follows every test, and the release build's security settings
+  are checked before it is shared.
+- Anyone on the project can start any part of the suite from a form, on either Android
+  version, with the release gate as an option. The workflow can only read the repository, and
+  its one secret reaches one step.
 
 Coverage like this is hard to reach on a real project. Requirements change often and are not
 always written as testable rules. Deadlines leave little time for automation, so it tends to
@@ -185,8 +181,8 @@ Every change went through the same loop:
 3. A check by hand in the running app, on the emulator and on a real phone.
 4. A commit, only after that check passed.
 
-The AI made it possible to build a suite of this size quickly. It did not remove the need to
-check its work: some problems were caught only by a person using the app.
+The AI made it possible to build a suite of this size quickly, but its work still had to be
+checked: some problems were caught only by a person using the app.
 
 ## Project layout
 

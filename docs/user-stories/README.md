@@ -2,7 +2,7 @@
 
 FevLock is a cross-platform (desktop + Android) password manager written in Rust.
 Its features follow KeePass: one local, encrypted vault file opened with a master password.
-What makes it different is how it feels: a plain, modern interface with snappy, smooth animations
+It differs from KeePass in its interface, which is plain and modern, with quick, smooth animations
 (visual reference: the "mewsic" music player, which has a dark sidebar, a clean list and a side panel).
 
 > FevLock is a learning project for test automation (see the [main README](../../README.md)).

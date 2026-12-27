@@ -272,7 +272,8 @@ not checked; see the strategy, §12) and ↑/↓/Home/End/Enter (AC 5, desktop o
 **End to end:** filtering over each field and every group, highlights, the empty state,
 clearing, and that the query is never stored (AC 1–6, 8): `specs/us-11-search.e2e.ts`.
 Not automated end to end: AC 10 (older results never replace newer ones) has lower-level
-tests; AC 7 (results within 50 ms of a key press) is left to a check by hand.
+tests; AC 7 (results within 50 ms of a key press) is not checked (see the
+[plan, phase 8](testing/android-e2e-plan.md#phase-8--performance-trends-optional-rejected)).
 
 ## Details panel (US-06)
 
